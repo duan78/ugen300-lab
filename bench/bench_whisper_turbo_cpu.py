@@ -38,13 +38,14 @@ ap.add_argument("model_dir")
 ap.add_argument("audios", nargs="+")
 ap.add_argument("--cpu-threads", type=int, default=16)
 ap.add_argument("--beam", type=int, default=1)
+ap.add_argument("--out", default="results/turbo_cpu.json")
 a = ap.parse_args()
 
 from faster_whisper import WhisperModel
 model = WhisperModel(a.model_dir, device="cpu", compute_type="int8",
                      cpu_threads=a.cpu_threads)
 
-out = {"model": "whisper-large-v3-turbo", "device": "cpu int8",
+out = {"model": Path(a.model_dir).name, "device": "cpu int8",
        "cpu_threads": a.cpu_threads, "beam": a.beam, "clips": []}
 for f in a.audios:
     ref_path = Path(f).with_suffix(".txt")
@@ -63,6 +64,6 @@ for f in a.audios:
     print(rec, flush=True)
 
 Path("results").mkdir(exist_ok=True)
-Path("results", "turbo_cpu.json").write_text(json.dumps(out, ensure_ascii=False, indent=1),
-                                             encoding="utf-8")
-print("saved results/turbo_cpu.json")
+Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+Path(a.out).write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+print(f"saved {a.out}")

@@ -1,0 +1,35 @@
+{
+ "model": "fw_small_ct2",
+ "device": "cpu int8",
+ "cpu_threads": 16,
+ "beam": 1,
+ "clips": [
+  {
+   "audio": "fr_60s.wav",
+   "audio_s": 68.54,
+   "processing_s": 6.77,
+   "realtime_factor": 10.12,
+   "language": "fr",
+   "wer": 16.3,
+   "text": "Mesdames et messieurs, bienvenue à la conférence de ce soir sur elle histoire du chemin de fer.  En 1804, la première locomotive à vapeur attaque une charge de fonte le long des « Une  voie au pays de Galle » et au milie"
+  },
+  {
+   "audio": "fr_30s.wav",
+   "audio_s": 47.92,
+   "processing_s": 4.46,
+   "realtime_factor": 10.74,
+   "language": "fr",
+   "wer": 20.0,
+   "text": "Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour.  Pendant les trois dernières semaines, elle équipe des Ingeniries atteste la nouvelle  carte de capteur et les résultats sont encourageants.  L"
+  },
+  {
+   "audio": "en_60s.wav",
+   "audio_s": 62.12,
+   "processing_s": 5.79,
+   "realtime_factor": 10.73,
+   "language": "en",
+   "wer": 1.2,
+   "text": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway.  In 1804 the first steam locomotive pulled a load of iron along a track in south Wales,  and by the middle of the century trains we"
+  }
+ ]
+}

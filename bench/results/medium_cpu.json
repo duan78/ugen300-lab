@@ -1,0 +1,44 @@
+{
+ "model": "fw_medium_ct2",
+ "device": "cpu int8",
+ "cpu_threads": 16,
+ "beam": 1,
+ "clips": [
+  {
+   "audio": "fr_60s.wav",
+   "audio_s": 68.54,
+   "processing_s": 18.69,
+   "realtime_factor": 3.67,
+   "language": "fr",
+   "wer": 13.4,
+   "text": "Mesdames et messieurs, bienvenue à la conférence de ce soir sur  l'histoire du chemin de fer. En 1804, la première locomotive  à vapeur attracte une charge de fonte le long des  Une voie aux pays de Galles, et au milieu "
+  },
+  {
+   "audio": "fr_30s.wav",
+   "audio_s": 47.92,
+   "processing_s": 11.62,
+   "realtime_factor": 4.13,
+   "language": "fr",
+   "wer": 16.9,
+   "text": "Bonjour à tous, et merci d'être présents pour la revue de projet de ce jour.  Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouvelle carte  de capteur, et les résultats sont encourageants. La "
+  },
+  {
+   "audio": "en_60s.wav",
+   "audio_s": 62.12,
+   "processing_s": 14.54,
+   "realtime_factor": 4.27,
+   "language": "en",
+   "wer": 1.2,
+   "text": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway.  In 1804 the first steam locomotive pulled a load of iron along a track in South Wales,  and by the middle of the century trains we"
+  },
+  {
+   "audio": "fr_5s.wav",
+   "audio_s": 6.58,
+   "processing_s": 4.93,
+   "realtime_factor": 1.34,
+   "language": "fr",
+   "wer": 0.0,
+   "text": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+  }
+ ]
+}

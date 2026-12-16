@@ -1,0 +1,27 @@
+# global commands
+model_optimization_flavor(compression_level=0, optimization_level=0)
+model_optimization_config(globals, multiproc_policy=disabled)
+model_optimization_config(calibration, batch_size=1, calibset_size=64, use_saitama=True)
+
+# LoRA equalization commands
+pre_quantization_optimization(equalization, policy=disabled)
+pre_quantization_optimization(equalization, layers={*lora_add}, force_transparent=enabled)
+
+# LoRA shared_weights commands
+pre_quantization_optimization(shared_weights, layers={*input_layer*}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv1}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv2}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv3}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv5}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv6}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv7}, policy=enabled)
+pre_quantization_optimization(shared_weights, layers={*block*__conv8}, policy=enabled)
+
+pre_quantization_optimization(shared_weights, layers={*conv225*}, policy=enabled)
+
+# precision commands
+quantization_param({*lora_down}, precision_mode=a16_w16)
+quantization_param({*lora_up}, precision_mode=a16_w16)
+quantization_param({*lora_add}, precision_mode=a16_w16)
+
+model_optimization_config(negative_exponent, layers={*}, rank=0)

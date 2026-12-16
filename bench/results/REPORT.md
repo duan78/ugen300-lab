@@ -171,3 +171,27 @@ GenAI est interne) et le Dataflow Compiler public refuse un encodeur de cette ta
 À comparer au module : Whisper-Medium fait 1.0× temps réel avec 19.4% de mots faux (fr_30s).
 Le turbo sur CPU est 4-5× plus rapide ET deux fois plus précis en français. Le module ne se
 justifie pour la voix que pour libérer le CPU, avec Whisper-Medium.
+
+## Accélérer Whisper : mesures complémentaires (16/12)
+
+Question : 1x temps réel (Whisper-Medium module) est trop lent. Lever les options :
+
+**Sur le module** — `repetition_penalty` (exposé par l'API Hailo) ne change presque rien au
+temps (0.89x-1.03x selon le clip et la valeur) : le décodage reste limité par les 133 ms/token.
+Seul effet utile : en anglais, penalty 1.2 fait tomber le WER de 4.1% à 1.7% (en_60s), sans
+coût de temps (`results/whisper_penalty.json`). Un découpage du silence en amont (VAD) reste
+la seule accélération proportionnelle possible sur le module.
+
+**Sur le CPU de ce PC** (faster-whisper INT8, 16 threads, beam 1) — plus rapide ET plus précis :
+
+| Modèle | fr_60s | fr_30s | en_60s | WER fr_60s | WER fr_30s |
+|---|---|---|---|---|---|
+| Whisper-Medium **module** | 1.0x | 1.0x | 1.3x | 19.2% | 19.4% |
+| Whisper-Medium CPU | 3.7x | 4.1x | 4.3x | 13.4% | 16.9% |
+| Whisper-Small CPU | **10.1x** | **10.7x** | **10.7x** | 16.3% | 20.0% |
+| large-v3-turbo CPU | 4.7x | 4.7x | 4.5x | **8.8%** | 15.2% |
+
+Lecture : Whisper-Small sur CPU atteint 10x temps réel avec une précision française égale ou
+meilleure que Medium sur le module. large-v3-turbo sur CPU reste le meilleur compromis
+précision/vitesse pour la transcription de qualité ; Small CPU pour le temps réel de masse.
+Le module ne se justifie pour la voix que pour libérer le CPU.
