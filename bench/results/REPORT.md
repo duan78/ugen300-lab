@@ -153,3 +153,21 @@ Mesuré par `bench_whisper_scaling.py` : clips silencieux de 5 à 60 s, puis hui
 
 Projection pour **whisper-large-v3-turbo** (32 couches encodeur, 4 décodeur, même largeur que large-v3) à partir de Whisper-Medium, en supposant le temps proportionnel à couches × largeur² : encodeur × 2.08, décodeur × 0.26. Pour 60 s de parole (~230 tokens) : Medium 37 s, turbo estimé 21 s (2.9× temps réel). Hypothèse non vérifiée : ce modèle n'existe pas au format HEF.
 
+
+## whisper-large-v3-turbo : mesuré sur le CPU (pas sur le module)
+
+Ce modèle ne peut pas tourner sur le module : Hailo ne fournit pas de `.hef` turbo (l'outil
+GenAI est interne) et le Dataflow Compiler public refuse un encodeur de cette taille (voir
+`JOURNAL.md`). Mesuré ici avec faster-whisper, INT8, 16 threads CPU, beam 1 :
+
+| Audio | Durée s | Traitement s | × temps réel | Mots faux | 
+|---|---|---|---|---|
+| en_30s | 41.9 | 9.8 | 4.3 | 2.6% |
+| fr_30s | 47.9 | 10.2 | 4.7 | 15.2% |
+| en_60s | 62.1 | 13.9 | 4.5 | 1.2% |
+| fr_60s | 68.5 | 14.7 | 4.7 | 8.8% |
+| fr_5s | 6.6 | 6.4 | 1.0 (chargement inclus) | 0% |
+
+À comparer au module : Whisper-Medium fait 1.0× temps réel avec 19.4% de mots faux (fr_30s).
+Le turbo sur CPU est 4-5× plus rapide ET deux fois plus précis en français. Le module ne se
+justifie pour la voix que pour libérer le CPU, avec Whisper-Medium.

@@ -125,6 +125,34 @@ l'applique désormais), arguments non transmis à travers WSL.
 - L'USB ajoute 12 à 25 ms par appel synchrone : les modèles légers sont limités par le câble.
 - Contexte limité à 2 048 tokens pour tous les LLM et VLM fournis.
 
+## Whisper large-v3-turbo : l'essai complet (16 décembre)
+
+Demande d'Arnaud : tester openai/whisper-large-v3-turbo et créer le `.hef`.
+
+Ce qui est impossible et prouvé :
+
+- Le `.hef` complet : Whisper est GenAI, l'outil de Hailo est interne, le Dataflow Compiler
+  ne couvre que les modèles non-GenAI (constat du 16/12 déjà vérifié).
+- Le `.hef` de l'encodeur seul, pourtant le bon moitié (32 blocs transformeur sans cache) :
+  l'export ONNX a été résolu (implémentation OpenAI, attention réécrite dans la grammaire
+  exacte du ViT `deit_tiny` du zoo Hailo — graphe bit-exact, écart 0.00e+00), le parsing passe,
+  mais la quantification échoue. Sonde dans le compilateur : il écrase la structure des têtes
+  (k transposé vu comme `[1, 1500, 30000]`, tailles incohérentes). Cause : les tenseurs
+  d'attention de Whisper dépassent les limites documentées de l'outil — transposition
+  Height/Feature supportée seulement sous 1.5 Mo, alors que k fait 1.92 Mo et la matrice de
+  scores 45 Mo par couche (20 têtes × 1500 tokens). deit (3 têtes, 197 tokens, 0.24 Mo) passe ;
+  all_minilm passe ; l'encodeur Whisper-Large ne peut pas.
+
+Leçons de la session : transformers 5.x s'exporte mal (masques SDPA) — passer par l'implé
+mentation officielle openai-whisper ; exporter en opset 9 avec l'exporteur legacy (dynamo=False)
+dans la grammaire du zoo ; `torch.backends.mha.set_fastpath_enabled(False)` indispensable ;
+Docker Desktop ne voit pas les fichiers déplacés pendant qu'un conteneur tourne (recréer le
+conteneur) ; `openai-whisper` 128 mels (comme large-v3), pas 80.
+
+Ce qui marche, mesuré : whisper-large-v3-turbo sur le **CPU** de ce PC (faster-whisper INT8,
+16 threads) — 4.3-4.7× temps réel, 15.2% de mots faux en français contre 19% pour
+Whisper-Medium sur le module à 1× temps réel. Voir `bench/results/turbo_cpu.json`.
+
 ## Reste à faire
 
 - Retrouver une précision suffisante (≥ 95 % d'accord) sur le modèle compilé, puis compiler un
