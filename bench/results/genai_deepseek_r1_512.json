@@ -1,0 +1,24 @@
+{
+  "model": "DeepSeek-R1-Distill-Qwen-1.5B.hef",
+  "load_s": 7.41,
+  "rows": [
+    {
+      "test": "math_word",
+      "time_s": 38.92,
+      "finished_think": true,
+      "reply": "Pour calculer 17 multiplié par 24, je vais d'abord effectuer la multiplication. Donc, 17 × 20 est égal à 340, et 17 × 4 est égal à 68. En sommettant ces deux résultats, j'obtiens 340 + 68 = 408.\n\nEnsuite, je dois additionner ce résultat à 19. Donc, 408 + 19 = 427.\n</think>\n\nPour calculer \\(17 \\times 24 + 19\\), suivons les étapes en détail :\n\n1. **Multiplication de 17 par 24** :\n   \\[\n17 \\times 10 = 170\n\\]\n\\[\n17 \\times 20 = 340\n\\]\n\\[\n17 \\times 4 ="
+    },
+    {
+      "test": "logic_fr",
+      "time_s": 57.84,
+      "finished_think": true,
+      "reply": "Okay, so I'm trying this logic puzzle: \"Si tous les A sont B, et certains B sont C, peut-on conclure que certains A sont C?\" Hmm. Let's break it down.\n\nFirst, the phrase \"Sious tous les A\" means \"All A are B.\" So that tells me that every single A is a member of category or group B.\n\nNext, \"certains B\" meaning some B exist in terms of being C. Wait no, actually, the second part says \"certains B sont C,\" which might be a translation issue because \""
+    },
+    {
+      "test": "code_bug",
+      "time_s": 68.17,
+      "finished_think": true,
+      "reply": "Okay, so I have this question in Python about the length of the set created from a list. Let me break it all down.\n\nFirst, what is a set? Oh right, sets are collections of unique elements where each element appears once and only. So if you add multiple instances to the same set, duplicates get removed automatically because they don't want more than one of the exact same values.\n\nLet's see the input: [1], [2], another [2], then three [3]s, and fin"
+    }
+  ]
+}

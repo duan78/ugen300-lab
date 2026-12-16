@@ -1,0 +1,91 @@
+{
+  "model": "whisper-large-v3-turbo (100% .hef: 32L NPU encoder + 4L v2 NPU decoder)",
+  "dec_hef_load_s": 3.2788824000017485,
+  "enc_32L_ms_per_10s_window": 505.2,
+  "results": [
+    {
+      "audio": "en_30s",
+      "language": "en",
+      "duration_s": 41.9,
+      "chunks": 5,
+      "enc_32L_npu_s": 2.526,
+      "dec_4L_npu_s": 21.922050000001036,
+      "total_npu_s": 24.448050000001036,
+      "dec_steps": 139,
+      "ms_per_tok": 157.712589928065,
+      "speed_x_realtime": 1.713838117968436,
+      "wer": 0.1826086956521739,
+      "transcript": "Good morning, everyone. Good morning, everyone, and thank you for joining the project review. Over the past three weeks, the engineering engineering team has been testing the new sensor board and the results are encouraging. Power consumption. Power consumption dropped by 15% which gives us two extra days of battery life in the field. The remaining issue is the calibration is the calibration step, which still takes almost four minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality Asschance. and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned."
+    },
+    {
+      "audio": "en_5s",
+      "language": "en",
+      "duration_s": 5.765,
+      "chunks": 1,
+      "enc_32L_npu_s": 0.5052,
+      "dec_4L_npu_s": 3.1542773000001034,
+      "total_npu_s": 3.6594773000001033,
+      "dec_steps": 20,
+      "ms_per_tok": 157.71386500000517,
+      "speed_x_realtime": 1.5753615960399145,
+      "wer": 0.0,
+      "transcript": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "audio": "en_60s",
+      "language": "en",
+      "duration_s": 62.125,
+      "chunks": 8,
+      "enc_32L_npu_s": 4.0416,
+      "dec_4L_npu_s": 36.049824400000944,
+      "total_npu_s": 40.091424400000946,
+      "dec_steps": 229,
+      "ms_per_tok": 157.42281397380324,
+      "speed_x_realtime": 1.5495832570119044,
+      "wer": 0.22093023255813954,
+      "transcript": "Ladies and Gentlemen, Welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive, the first steam locomotive. pulled a load of iron along a track in South Wales and by the middle of the century, trains were carryinged, the The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge. They argued about safety breaks, they argued about safety breaks, and they worried that speeds of 30 miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, and thekadeeins and thes, and the other. The telegraph lines that ran beside the tracks were the first day-to-network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed but high-speed rail has brought the passengers back of the passengers back. Today a train a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a day a century ago."
+    },
+    {
+      "audio": "fr_30s",
+      "language": "fr",
+      "duration_s": 47.925,
+      "chunks": 7,
+      "enc_32L_npu_s": 3.5364,
+      "dec_4L_npu_s": 36.220094500000414,
+      "total_npu_s": 39.756494500000414,
+      "dec_steps": 230,
+      "ms_per_tok": 157.47867173913224,
+      "speed_x_realtime": 1.2054634243469202,
+      "wer": 0.4496124031007752,
+      "transcript": "Bonjour à tous et d'être presentes pour la revue de projet de ce jour. Pendant les trois dernières semaines, Elle équipe d'équpejau. L'équipedheterie l'a, l'équipe d'injeunry-mine. La consommation énergétne, la consommation énergétique à baisse de 15%, ce qui nous donne 2 d'a, des jours des autonomes de la Le point qui reste à résoudre est-t-il est un étalonnage, qui prend encore près de 4 minutes par une aïdre sur la chaîne La fabrication nous a demande de descendre sous la minute avant la fin de lass'er. L'assurance Qualité l'assurance Qualté lancera la prochaine campagne d'essai lundi lundi et le rapport est attendu Si les résultats, si les résultats se confirme, nous pourrons passer à la phase pilote comme prévus. Si les résultats, si les résultats"
+    },
+    {
+      "audio": "fr_5s",
+      "language": "fr",
+      "duration_s": 6.585,
+      "chunks": 1,
+      "enc_32L_npu_s": 0.5052,
+      "dec_4L_npu_s": 5.661046199998964,
+      "total_npu_s": 6.166246199998964,
+      "dec_steps": 36,
+      "ms_per_tok": 157.25128333330454,
+      "speed_x_realtime": 1.0679106520270154,
+      "wer": 0.7777777777777778,
+      "transcript": "Le renard brun rapier, le renr, le renard brun rapide, il sautte par-dessus le chien paresseux-être ce"
+    },
+    {
+      "audio": "fr_60s",
+      "language": "fr",
+      "duration_s": 68.54,
+      "chunks": 9,
+      "enc_32L_npu_s": 4.5468,
+      "dec_4L_npu_s": 49.4562279999991,
+      "total_npu_s": 54.0030279999991,
+      "dec_steps": 314,
+      "ms_per_tok": 157.5039108280226,
+      "speed_x_realtime": 1.2691880907122681,
+      "wer": 0.541871921182266,
+      "transcript": "Mesdames, mesdames et messes, bienvenue à la conférence de ce soir sur l'Histoire du Chemin de Fier. En 1804, la première locomotive à vapeur, attraque, à l'anier-e, la première. pays de Gulles, et au milieu du siècle suivant, et au milieu du siècle, les trains reliaient déjà déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque, on rencontre des problèmes qui nous sont familiiers. Il fallait se mettre d'accord sur les accords sur l'éc on debattinat, on debattait des freins de sécurité, et certains craignaient, une vitesse de 30 mille aL h a l l l Les gares sont devenu les portes firs de leurre de seh'hontenjaya, les gares sont de lai. Les gares, Les lignes de télégraphes, posgus-eux, les lignes de l'art, les lignes. Les l'r Quand l'automultenarie, quand telle'un'aimilenon l'autumpl'; quand l'automobusse Aujourd'hui, un train quitt, un train quitte Paris et arrive à Lyon deux heures plus tard, alors que le même voyage durait presque une journée il y"
+    }
+  ]
+}

@@ -1,0 +1,87 @@
+{
+  "model": "whisper-large-v3-turbo (Hybrid: b00_15 NPU .hef + b16_31 FP32 CPU + 4L CPU decoder)",
+  "note": "Blocks 0..15 run on UGen300 NPU (253 ms/10s, cos=0.99905); blocks 16..31 kept in FP32 due to +-278 massive-activation sink at block 20.",
+  "encoder_npu_load_s": 3.851709700000356,
+  "encoder_full_cosine_sim_vs_fp32": 0.9021832346916199,
+  "encoder_32L_all_npu_ms_per_10s": 505.2,
+  "results": [
+    {
+      "audio": "en_30s",
+      "language": "en",
+      "duration_s": 41.9,
+      "chunks": 5,
+      "enc_npu_b00_15_s": 1.264885399996274,
+      "enc_cpu_b16_31_s": 1.8786909999944328,
+      "dec_cpu_s": 6.812204400001065,
+      "total_s": 9.955780799991771,
+      "speed_x_realtime": 4.208610137341978,
+      "wer": 0.034782608695652174,
+      "transcript": "Good morning everyone and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost 4 minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality Assurance will start the next test campaign on Monday. and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned."
+    },
+    {
+      "audio": "en_5s",
+      "language": "en",
+      "duration_s": 5.765,
+      "chunks": 1,
+      "enc_npu_b00_15_s": 0.2524469999989378,
+      "enc_cpu_b16_31_s": 0.39172770000004675,
+      "dec_cpu_s": 0.9769239999986894,
+      "total_s": 1.621098699997674,
+      "speed_x_realtime": 3.556230104933322,
+      "wer": 0.0,
+      "transcript": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "audio": "en_60s",
+      "language": "en",
+      "duration_s": 62.125,
+      "chunks": 8,
+      "enc_npu_b00_15_s": 2.0239078999911726,
+      "enc_cpu_b16_31_s": 2.9847374000019045,
+      "dec_cpu_s": 10.38252459999785,
+      "total_s": 15.391169899990928,
+      "speed_x_realtime": 4.036405315754238,
+      "wer": 0.023255813953488372,
+      "transcript": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, They argued about safety brakes, and they worried that speeds of 30 miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables, and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first Dayton network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high-speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago."
+    },
+    {
+      "audio": "fr_30s",
+      "language": "fr",
+      "duration_s": 47.925,
+      "chunks": 7,
+      "enc_npu_b00_15_s": 1.770194699998683,
+      "enc_cpu_b16_31_s": 2.7339014999997744,
+      "dec_cpu_s": 11.436240299997735,
+      "total_s": 15.940336499996192,
+      "speed_x_realtime": 3.0065237330473824,
+      "wer": 0.3178294573643411,
+      "transcript": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, L'équipe des ingénieries atteste la nouvelle carte de capteur et les résultats sont encourageants. La consommation énergétique a baisse de 15%, ce qui nous donne deux jours d'autonomie supplémentaire sur le terrain. Le point qui reste à résoudre est-elle l'étalonnage, qui prend encore près de 4 minutes par une haïte sur la chaîne de production. La fabrication nous a demande de descendre sous la minute avant la fin du trimestre. L'Assurance Qualité lancera la prochaine campagne DSC lundi et le rapport est attendu sous 10 jours ouvrables. Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu. Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu."
+    },
+    {
+      "audio": "fr_5s",
+      "language": "fr",
+      "duration_s": 6.585,
+      "chunks": 1,
+      "enc_npu_b00_15_s": 0.25279269999737153,
+      "enc_cpu_b16_31_s": 0.3891083999988041,
+      "dec_cpu_s": 1.6866862000024412,
+      "total_s": 2.328587299998617,
+      "speed_x_realtime": 2.82789483563872,
+      "wer": 0.0,
+      "transcript": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "audio": "fr_60s",
+      "language": "fr",
+      "duration_s": 68.54,
+      "chunks": 9,
+      "enc_npu_b00_15_s": 2.27970049999567,
+      "enc_cpu_b16_31_s": 3.55228999999963,
+      "dec_cpu_s": 16.412478199999896,
+      "total_s": 22.244468699995195,
+      "speed_x_realtime": 3.0812154214326015,
+      "wer": 0.14285714285714285,
+      "transcript": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur l'histoire du chemin de fer. En 1804, la première locomotive à vapeur attraque une charge de fonte le long d'une voie haut. pays de Galles et au milieu du siècle suivant les trains reliaient déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontre des problems qui nous sont familiers. Il fallait se mettre d'accord sur l'écartement des rails, on debattait des freins de sécurité, et certains craignaient chou une vitesse de 30 000 à l heure ne soit nocif pour le corps humain. Les gares sont devenues les portes firs de leur ville et les hôtels, les horaires et les paniers repas se sont développés autour des ailes. Les lignes de télégraphes posées le long des voies formaient le premier réseau de danse qui permettait à un aiguilleur de savoir où se trouvait chaque train. Quand tel automobile est arrivé, beaucoup de lignes secondaires ont fermé, mais la grande vitesse a ramené les voyageurs. Aujourd'hui un train quitte Paris et arrive à Lyon deux heures plus tard alors que le même voyage durait presque une journée il y a un siècle."
+    }
+  ]
+}

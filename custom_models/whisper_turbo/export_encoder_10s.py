@@ -106,22 +106,50 @@ class Encoder10s(torch.nn.Module):
         return self.ln_post(h)
 
 
+class EncoderBody10s(torch.nn.Module):
+    """Pure Transformer blocks only (stem conv1/conv2 + pos_emb + ln_post run on host in <3 ms)."""
+    def __init__(self, enc, start_block=0, end_block=0):
+        super().__init__()
+        blocks = list(enc.blocks[start_block:end_block]) if end_block else list(enc.blocks[start_block:])
+        self.blocks = torch.nn.ModuleList([OldBlock(b) for b in blocks])
+
+    def forward(self, x):
+        # x: [B, 500, 1280]
+        h = x
+        for blk in self.blocks:
+            h = blk(h)
+        return h
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pt-dir", default="custom_models/_downloads/whisper_openai_pt")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--frames", type=int, default=1000, help="1000 = 10s, 3000 = 30s")
     ap.add_argument("--blocks", type=int, default=0, help="0 = all 32 blocks")
+    ap.add_argument("--start-block", type=int, default=0, help="start block index (inclusive, body-only)")
+    ap.add_argument("--end-block", type=int, default=0, help="end block index (exclusive, body-only; 0 = end)")
+    ap.add_argument("--body-only", action="store_true", help="export only Transformer blocks (input [1,500,1280])")
     ap.add_argument("--check", action="store_true")
     a = ap.parse_args()
 
     model = whisper.load_model("large-v3-turbo", download_root=a.pt_dir).float().eval()
-    enc10 = Encoder10s(model.encoder, n_frames=a.frames, n_blocks=a.blocks).float().eval()
+    if a.body_only:
+        end_b = a.end_block if a.end_block else a.blocks
+        enc10 = EncoderBody10s(model.encoder, start_block=a.start_block, end_block=end_b).float().eval()
+        x = torch.randn(1, a.frames // 2, 1280)
+        if a.start_block or a.end_block:
+            eb = end_b if end_b else len(model.encoder.blocks)
+            tag = f"whisper_turbo_body_{a.frames // 100}s_b{a.start_block:02d}_{eb-1:02d}"
+        else:
+            tag = f"whisper_turbo_body_{a.frames // 100}s" + (f"_{a.blocks}blk" if a.blocks else "")
+    else:
+        enc10 = Encoder10s(model.encoder, n_frames=a.frames, n_blocks=a.blocks).float().eval()
+        x = torch.randn(1, 128, 1, a.frames)
+        tag = f"whisper_turbo_enc_{a.frames // 100}s" + (f"_{a.blocks}blk" if a.blocks else "")
 
-    x = torch.randn(1, 128, 1, a.frames)
-    if a.check and a.blocks == 0:
+    if a.check and a.blocks == 0 and not a.body_only:
         with torch.no_grad():
-            # Compare against original OpenAI encoder with sliced positional embedding
             x_ref = x.squeeze(2)
             r = F.gelu(model.encoder.conv1(x_ref))
             r = F.gelu(model.encoder.conv2(r)).permute(0, 2, 1)
@@ -136,7 +164,6 @@ def main():
 
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    tag = f"whisper_turbo_enc_{a.frames // 100}s" + (f"_{a.blocks}blk" if a.blocks else "")
     onnx_path = out / f"{tag}.onnx"
     with torch.no_grad():
         torch.onnx.export(
@@ -153,10 +180,11 @@ def main():
         "input_name": "input",
         "output_name": "output",
         "input_shape_nchw": list(x.shape),
-        "input_shape_nhwc": [1, 1, a.frames, 128],
+        "input_shape_nhwc": [1, 1, a.frames // 2, 1280] if a.body_only else [1, 1, a.frames, 128],
         "output_shape": [1, a.frames // 2, 1280],
         "frames": a.frames,
         "blocks": len(enc10.blocks),
+        "body_only": bool(a.body_only),
     }
     (out / f"{tag}.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
 

@@ -2,8 +2,10 @@
 name: ugen300-usb-setup-facts
 description: ASUS UGen300 USB (Hailo-10H) on Arnaud's Windows PC — crashes were
   caused by Windows "USB 3 Link Power Management"; no persistent firmware
-  (hailo_usb_service loads it); GenAI models cannot be self-compiled; where
-  Hailo's HEFs live; measured performance laws; API and tooling pitfalls
+  (hailo_usb_service loads it); GenAI models cannot be self-compiled (whisper
+  turbo proven non-compilable even encoder-only; run Whisper on host CPU
+  instead); where Hailo's HEFs live; measured performance laws; API and
+  tooling pitfalls
 metadata:
   node_type: memory
   type: project
@@ -28,8 +30,7 @@ Workspace `C:\Users\Arnaud\Desktop\ugen300` (bench in `bench/`, HEF models in `m
 - **Whisper large-v3-turbo (asked 2026-12-16): proven non-compilable even encoder-only.** Encoder export solved: use openai-whisper impl (transformers 5.x SDPA export breaks; turbo = 128 mels, not 80), rebuild attention in the zoo deit_tiny grammar (packed qkv MatMul, Reshape, Transpose[2,0,3,1,4], 3× Gather, MatMul, Mul, Softmax axis=3, init constants not Constant nodes, no Cast), export legacy `dynamo=False, opset 9`, bit-exact vs original. DFC **parse passes**; quantization fails: corrupt head shapes captured via patched `matmul.py` (`[1,1500,30000]`) — attention tensors exceed documented DFC limits (Height/Feature transpose ≤ 1.5 MB; whisper k = 1.92 MB, scores = 45 MB per layer; deit 0.24 MB, all_minilm OK). No turbo HEF from Hailo (GenAI tooling internal). **Working alternative, measured: faster-whisper INT8 on the host CPU (Ryzen AI MAX+ 395, 16 threads): 4.3–4.7× realtime, fr WER 15.2 % vs Whisper-Medium-on-module 19.4 % at 1× realtime** (`bench/bench_whisper_turbo_cpu.py`, CT2 model from mobiuslabsgmbh/faster-whisper-large-v3-turbo; needs `av==12.3.0`, faster-whisper 1.2.1).
 - Mistral open weights that would fit 8 GB (Dec 2026): Ministral-3-3B-Instruct-2512 (3.85 B params incl. a 410 M vision tower, Apache-2.0), Ministral-3-8B, Mistral-7B-Instruct-v0.3. Mistral Small 4 is 119 B.
 - Arnaud's stated wish (2026-12-16): find the ideal model per category (vision, VLM, LLM, STT) for this card; priorities Whisper large-v3-turbo and Mistral. Only Hailo can produce those → request on the Hailo forum. Also asked (2026-12-16) to publish everything on the private repo `https://github.com/duan78/ugen300` (code, results, notes/memoire, JOURNAL.md; never models, installers, Hailo manuals): push after each step.
-- Arnaud's stated wish (2026-12-16): find the ideal model per category (vision, VLM, LLM, STT) for this card; priorities Whisper large-v3-turbo and Mistral. Only Hailo can produce those → request on the Hailo forum.
-- Extra findings of 2026-12-16 (numbers in README/REPORT.md): French quality probe ranks Qwen3-4B far above the rest (88 %) vs ≤ 59 % for the 1–2 B models; Whisper-Medium is the only usable one in French (19 % WER) at 1× realtime; projected whisper-large-v3-turbo ≈ 2.6–2.9× realtime; Qwen3-VL-4B (6.5 GB HEF) drops the module's server unless created with `optimize_memory_on_device=True`; the withdrawn `Llama3.2-3B-Instruct` v5.1.1 HEF still loads on 5.5.0 but runs at 2.7 tok/s; YOLO26 brings no speed gain over USB.
+- Extra findings of 2026-12-16 (numbers in README/REPORT.md): French quality probe ranks Qwen3-4B far above the rest (88 %) vs ≤ 59 % for the 1–2 B models; Whisper-Medium is the only usable one in French (19 % WER) at 1× realtime; Qwen3-VL-4B (6.5 GB HEF) drops the module's server unless created with `optimize_memory_on_device=True`; the withdrawn `Llama3.2-3B-Instruct` v5.1.1 HEF still loads on 5.5.0 but runs at 2.7 tok/s; YOLO26 brings no speed gain over USB.
 
 **Measured laws (2026-12-16)**
 - LLM decode is memory-bound: tok/s ≈ 14 GB/s ÷ HEF size in GB (12–19 on 8 models). Our figures match Hailo's published TPS within ~5%. Prefill ≈ 300 tok/s for 1.5 B models, 61 tok/s for Qwen3-4B.

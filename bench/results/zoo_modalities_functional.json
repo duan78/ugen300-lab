@@ -1,0 +1,615 @@
+{
+  "test_image": "c:\\Users\\Arnaud\\Desktop\\ugen300\\bench\\assets\\zidane.jpg",
+  "fast_depth": {
+    "hef": "fast_depth.hef",
+    "load_s": 0.018,
+    "mean_ms": 9.14,
+    "inputs": [
+      [
+        "fast_depth/input_layer1",
+        [
+          224,
+          224,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "fast_depth/conv20",
+        [
+          224,
+          224,
+          1
+        ]
+      ]
+    ],
+    "output_stats": {
+      "fast_depth/conv20": {
+        "min": 0.9284,
+        "max": 3.2969,
+        "mean": 1.3448,
+        "std": 0.3417
+      }
+    }
+  },
+  "depth_anything_v2_vits": {
+    "hef": "depth_anything_v2_vits.hef",
+    "load_s": 0.143,
+    "mean_ms": 19.67,
+    "inputs": [
+      [
+        "depth_anything_v2_vits/input_layer1",
+        [
+          224,
+          224,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "depth_anything_v2_vits/conv79",
+        [
+          224,
+          224,
+          1
+        ]
+      ]
+    ],
+    "output_stats": {
+      "depth_anything_v2_vits/conv79": {
+        "min": 0.058,
+        "max": 2.867,
+        "mean": 1.1024,
+        "std": 1.0054
+      }
+    }
+  },
+  "yolo26s_sem": {
+    "hef": "yolo26s_sem.hef",
+    "load_s": 0.08,
+    "mean_ms": 165.07,
+    "inputs": [
+      [
+        "yolo26s_sem/input_layer1",
+        [
+          1024,
+          2048,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "yolo26s_sem/conv59",
+        [
+          128,
+          256,
+          19
+        ]
+      ]
+    ],
+    "output_stats": {
+      "yolo26s_sem/conv59": {
+        "min": -13.0673,
+        "max": 15.3904,
+        "mean": 0.7512,
+        "std": 4.4457
+      }
+    },
+    "semantic_summary": {
+      "unique_classes": 9,
+      "top_class_pixel_counts": [
+        [
+          2,
+          17947
+        ],
+        [
+          11,
+          8567
+        ],
+        [
+          13,
+          6039
+        ],
+        [
+          8,
+          141
+        ],
+        [
+          14,
+          38
+        ],
+        [
+          0,
+          14
+        ],
+        [
+          1,
+          13
+        ],
+        [
+          9,
+          8
+        ]
+      ]
+    }
+  },
+  "fast_sam_s": {
+    "hef": "fast_sam_s.hef",
+    "load_s": 0.084,
+    "mean_ms": 85.02,
+    "inputs": [
+      [
+        "fast_sam_s/input_layer1",
+        [
+          640,
+          640,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "fast_sam_s/conv74",
+        [
+          20,
+          20,
+          64
+        ]
+      ],
+      [
+        "fast_sam_s/conv75",
+        [
+          20,
+          20,
+          1
+        ]
+      ],
+      [
+        "fast_sam_s/conv73",
+        [
+          20,
+          20,
+          32
+        ]
+      ],
+      [
+        "fast_sam_s/conv61",
+        [
+          40,
+          40,
+          64
+        ]
+      ],
+      [
+        "fast_sam_s/conv62",
+        [
+          40,
+          40,
+          1
+        ]
+      ],
+      [
+        "fast_sam_s/conv60",
+        [
+          40,
+          40,
+          32
+        ]
+      ],
+      [
+        "fast_sam_s/conv45",
+        [
+          80,
+          80,
+          64
+        ]
+      ],
+      [
+        "fast_sam_s/conv46",
+        [
+          80,
+          80,
+          1
+        ]
+      ],
+      [
+        "fast_sam_s/conv44",
+        [
+          80,
+          80,
+          32
+        ]
+      ],
+      [
+        "fast_sam_s/conv48",
+        [
+          160,
+          160,
+          32
+        ]
+      ]
+    ],
+    "output_stats": {
+      "fast_sam_s/conv74": {
+        "min": -7.1658,
+        "max": 11.1787,
+        "mean": 0.9998,
+        "std": 2.5085
+      },
+      "fast_sam_s/conv75": {
+        "min": 0.0,
+        "max": 0.7451,
+        "mean": 0.0877,
+        "std": 0.1603
+      },
+      "fast_sam_s/conv73": {
+        "min": -3.3209,
+        "max": 2.4907,
+        "mean": -0.1178,
+        "std": 0.5517
+      },
+      "fast_sam_s/conv61": {
+        "min": -6.3387,
+        "max": 12.3253,
+        "mean": 0.9997,
+        "std": 2.5998
+      },
+      "fast_sam_s/conv62": {
+        "min": 0.0,
+        "max": 0.7529,
+        "mean": 0.0275,
+        "std": 0.0997
+      },
+      "fast_sam_s/conv60": {
+        "min": -4.722,
+        "max": 3.6727,
+        "mean": -0.2216,
+        "std": 0.8235
+      },
+      "fast_sam_s/conv45": {
+        "min": -8.2438,
+        "max": 14.1502,
+        "mean": 1.0001,
+        "std": 2.8138
+      },
+      "fast_sam_s/conv46": {
+        "min": 0.0,
+        "max": 0.6431,
+        "mean": 0.0024,
+        "std": 0.0241
+      },
+      "fast_sam_s/conv44": {
+        "min": -4.5667,
+        "max": 2.9181,
+        "mean": -0.1515,
+        "std": 0.812
+      },
+      "fast_sam_s/conv48": {
+        "min": -0.2793,
+        "max": 5.9086,
+        "mean": 0.8972,
+        "std": 0.8362
+      }
+    }
+  },
+  "yolov11s_obb": {
+    "hef": "yolov11s_obb.hef",
+    "load_s": 0.085,
+    "mean_ms": 105.78,
+    "inputs": [
+      [
+        "yolov11s_obb/input_layer1",
+        [
+          1024,
+          1024,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "yolov11s_obb/conv53",
+        [
+          128,
+          128,
+          64
+        ]
+      ],
+      [
+        "yolov11s_obb/conv57",
+        [
+          128,
+          128,
+          15
+        ]
+      ],
+      [
+        "yolov11s_obb/conv67",
+        [
+          64,
+          64,
+          64
+        ]
+      ],
+      [
+        "yolov11s_obb/conv71",
+        [
+          64,
+          64,
+          15
+        ]
+      ],
+      [
+        "yolov11s_obb/conv85",
+        [
+          32,
+          32,
+          64
+        ]
+      ],
+      [
+        "yolov11s_obb/conv89",
+        [
+          32,
+          32,
+          15
+        ]
+      ],
+      [
+        "yolov11s_obb/conv54",
+        [
+          128,
+          128,
+          1
+        ]
+      ],
+      [
+        "yolov11s_obb/conv68",
+        [
+          64,
+          64,
+          1
+        ]
+      ],
+      [
+        "yolov11s_obb/conv86",
+        [
+          32,
+          32,
+          1
+        ]
+      ]
+    ],
+    "output_stats": {
+      "yolov11s_obb/conv53": {
+        "min": -3.7937,
+        "max": 13.0575,
+        "mean": 0.9995,
+        "std": 2.1571
+      },
+      "yolov11s_obb/conv57": {
+        "min": -33.554,
+        "max": -2.3141,
+        "mean": -17.5838,
+        "std": 2.3615
+      },
+      "yolov11s_obb/conv67": {
+        "min": -3.3323,
+        "max": 10.6028,
+        "mean": 0.9981,
+        "std": 1.6029
+      },
+      "yolov11s_obb/conv71": {
+        "min": -32.0535,
+        "max": -2.1134,
+        "mean": -15.2253,
+        "std": 1.9563
+      },
+      "yolov11s_obb/conv85": {
+        "min": -3.2864,
+        "max": 10.2915,
+        "mean": 0.9992,
+        "std": 1.1406
+      },
+      "yolov11s_obb/conv89": {
+        "min": -20.5314,
+        "max": 0.5008,
+        "mean": -13.4767,
+        "std": 1.7523
+      },
+      "yolov11s_obb/conv54": {
+        "min": -1.3363,
+        "max": 1.0664,
+        "mean": -0.4346,
+        "std": 0.6171
+      },
+      "yolov11s_obb/conv68": {
+        "min": -1.2105,
+        "max": 1.0071,
+        "mean": -0.5261,
+        "std": 0.5822
+      },
+      "yolov11s_obb/conv86": {
+        "min": -1.4856,
+        "max": 0.5777,
+        "mean": -0.9667,
+        "std": 0.2664
+      }
+    }
+  },
+  "paddle_ocr_v6_small_detection": {
+    "hef": "paddle_ocr_v6_small_detection.hef",
+    "load_s": 0.03,
+    "mean_ms": 60.22,
+    "inputs": [
+      [
+        "paddle_ocr_v6_small_detection/input_layer1",
+        [
+          544,
+          960,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "paddle_ocr_v6_small_detection/deconv2",
+        [
+          544,
+          960,
+          1
+        ]
+      ]
+    ],
+    "output_stats": {
+      "paddle_ocr_v6_small_detection/deconv2": {
+        "min": 0.0,
+        "max": 1.0,
+        "mean": 0.0023,
+        "std": 0.0461
+      }
+    },
+    "det_frac_above_0_3": 0.00244
+  },
+  "paddle_ocr_v6_medium_recognition": {
+    "hef": "paddle_ocr_v6_medium_recognition.hef",
+    "load_s": 0.111,
+    "mean_ms": 33.58,
+    "inputs": [
+      [
+        "paddle_ocr_v6_medium_recognition/input_layer1",
+        [
+          48,
+          320,
+          3
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "paddle_ocr_v6_medium_recognition/conv56",
+        [
+          1,
+          40,
+          18710
+        ]
+      ]
+    ],
+    "output_stats": {
+      "paddle_ocr_v6_medium_recognition/conv56": {
+        "min": -10.3184,
+        "max": 26.7063,
+        "mean": -0.5347,
+        "std": 1.4013
+      }
+    },
+    "ctc_nonzero_count": 9,
+    "ctc_first_20_ids": [
+      50,
+      43,
+      54,
+      54,
+      57,
+      34,
+      57,
+      50,
+      50
+    ]
+  },
+  "yamnet": {
+    "hef": "yamnet.hef",
+    "load_s": 0.021,
+    "mean_ms": 1.65,
+    "inputs": [
+      [
+        "yamnet/input_layer1",
+        [
+          96,
+          64,
+          1
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "yamnet/fc1",
+        [
+          521
+        ]
+      ]
+    ],
+    "output_stats": {
+      "yamnet/fc1": {
+        "min": -38.713,
+        "max": 0.0,
+        "mean": -14.472,
+        "std": 6.8464
+      }
+    },
+    "top5_sine_classes_idx": [
+      153,
+      147,
+      507,
+      154,
+      498
+    ],
+    "top5_sine_scores": [
+      0.0,
+      -0.7304,
+      -0.7304,
+      -1.0957,
+      -1.4609
+    ],
+    "top5_silence_classes_idx": [
+      498,
+      494,
+      453,
+      452,
+      428
+    ],
+    "sine_vs_silence_diff": 7.06741
+  },
+  "bert_base_uncased": {
+    "hef": "bert_base_uncased.hef",
+    "load_s": 0.464,
+    "mean_ms": 395.59,
+    "inputs": [
+      [
+        "bert_base_uncased/input_layer2",
+        [
+          1,
+          512,
+          768
+        ]
+      ],
+      [
+        "bert_base_uncased/input_layer1",
+        [
+          512
+        ]
+      ]
+    ],
+    "outputs": [
+      [
+        "bert_base_uncased/conv74",
+        [
+          1,
+          512,
+          30522
+        ]
+      ]
+    ],
+    "output_stats": {
+      "bert_base_uncased/conv74": {
+        "min": -23.6748,
+        "max": 17.7561,
+        "mean": -6.0653,
+        "std": 3.0558
+      }
+    },
+    "zeros_vs_025_cos": 0.83369
+  }
+}

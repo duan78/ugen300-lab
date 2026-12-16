@@ -1,0 +1,50 @@
+{
+  "model": "Llama3.2-3B-Instruct-v5.1.1.hef",
+  "load_s": 14.63,
+  "valid_json_rate": 0.667,
+  "schema_match_rate": 0.667,
+  "rows": [
+    {
+      "test": "weather_tool",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 8.53,
+      "raw": "{\"tool\": \"get_weather\", \"city\": \"Paris\", \"unit\": \"celsius\"}<|eom_id|>"
+    },
+    {
+      "test": "extract_invoice",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 17.12,
+      "raw": "{\"invoice_id\": \"4821\", \"vendor\": \"AcME Corp\", \"amount\": \"1299.50\", \"currency\": \"EUR\", \"due_date\": \"2026-5-1\"}<|eot_id|>"
+    },
+    {
+      "test": "sql_plan",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 14.15,
+      "raw": "{\n  \"table\": \"players\",\n  \"columns\": [\n    \"id\",\n    \"name\",\n    \"score\"\n  ],\n  \"limit\": 5\n}<|eom_id|>"
+    },
+    {
+      "test": "fr_sentiment",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 38.5,
+      "raw": "{\n  \"text\": \" Ce petit NPS USB consomme peu et tourne vite!\",\n  \"sentiment\": {\n    \"positif\": false,\n    \"negatif\": true,\n    \"neutre\": null\n  },\n  \"score\": 0.75,\n  \"mots_cles\": [\n    \"petit\",\n    \"NP"
+    },
+    {
+      "test": "device_cmd",
+      "valid_json": false,
+      "schema_match": false,
+      "time_s": 21.97,
+      "raw": "[\n  {\n    \"room\": \"Living Room\",\n    \"device\": \"Thermostat\",\n     \"value\": 21\n  },\n  {\n    \"room\": \"Kitchen\",\n    \"device\": \"Light\",\n     \"value\": 0\n  }\n]<|eom_id|>"
+    },
+    {
+      "test": "bug_triage",
+      "valid_json": false,
+      "schema_match": false,
+      "time_s": 48.57,
+      "raw": "```\n{\n  \"severity\": \"critical\",\n  \"component\": \"HAILO_RESOURCE_EXHAUSTED\",\n  \"error_code\": 81\n}\n```\n\nor\n\n```\n{\n  \"severity\": \"bug\",\n  \"component\": \"HAILO_RESOURCE_EXhausted\",\n  \"error_code\": 81\n}\n```\n"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+# Auto-generated Hailo-10H LLM Optimization Script for ministral_3b_4k
+# Context: cache_size=4096, prefill_size=64
+model_optimization_flavor(optimization_level=0, compression_level=0)
+model_optimization_config(globals, multiproc_policy=disabled)
+model_optimization_config(calibration, batch_size=1, calibset_size=8, use_saitama=True)
+pre_quantization_optimization(ew_add_fusing, policy=disabled)
+pre_quantization_optimization(layer_norm_decomposition, equalization=disabled, bit_decomposition_mode=uniform_precision)
+model_optimization_config(negative_exponent, layers={*}, rank=0)
+pre_quantization_optimization(quarot, policy=enabled)
+set_kv_cache_global_params(prefill_size=64, cache_size=4096, sliding_prefill_size=64, sliding_cache_size=2048)

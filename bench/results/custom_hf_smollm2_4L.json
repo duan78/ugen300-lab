@@ -1,0 +1,10 @@
+{
+  "model": "HuggingFaceTB/SmolLM2-135M-Instruct (4L real pretrained weights, GQA 9/3 + RoPE + RMSNorm + SwiGLU)",
+  "hef_size_mb": 17.42,
+  "load_s": 8.77,
+  "latency_mean_ms": 13.53,
+  "latency_min_ms": 13.05,
+  "prefill_64tok_speed_tok_s": 4729.3,
+  "cosine_sim_vs_hf_fp32": 0.93051,
+  "mae_vs_hf_fp32": 3.88567
+}

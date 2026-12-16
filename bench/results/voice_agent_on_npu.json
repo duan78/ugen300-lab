@@ -1,0 +1,29 @@
+{
+  "models": [
+    "Whisper-Small.hef",
+    "Qwen2.5-1.5B-Instruct.hef"
+  ],
+  "shared_vdevice": true,
+  "s2t_load_s": 3.24,
+  "llm_load_s": 7.14,
+  "results": [
+    {
+      "wav": "bench/audio/fr_5s.wav",
+      "lang": "fr",
+      "stt_s": 3.45,
+      "llm_s": 9.43,
+      "total_s": 12.87,
+      "transcript": "Le renaar brin rapide sautre par dessus, le chien paraît se, pendant que la pluie tombe doucement sur le village.",
+      "reply": "Le renaître saute par dessus un chien, alors que la pluie tombe doucement sur une ville. \n\nLes deux animaux mentionnés sont le renard et le chien. Le renaître se dresse au-dessus du chien, tandis qu'une ville"
+    },
+    {
+      "wav": "bench/audio/en_5s.wav",
+      "lang": "en",
+      "stt_s": 1.61,
+      "llm_s": 3.68,
+      "total_s": 5.28,
+      "transcript": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village.",
+      "reply": "The transcript mentions a quick brown dog and a lazy fox. The weather mentioned is rain falling gently on the village."
+    }
+  ]
+}

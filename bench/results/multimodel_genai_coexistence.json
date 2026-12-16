@@ -1,0 +1,24 @@
+{
+  "yolo26s": {
+    "ok": true,
+    "load_s": 0.43
+  },
+  "all_minilm_l6_v2": {
+    "ok": true,
+    "load_s": 0.14
+  },
+  "qwen25_1.5b_llm": {
+    "ok": true,
+    "load_s": 7.31,
+    "gen_s": 0.96,
+    "reply": "\"\u597d\u7684\"\u3002<|im_end|>"
+  },
+  "whisper_tiny_s2t": {
+    "ok": true,
+    "load_s": 1.21
+  },
+  "post_genai_infermodel_recheck": {
+    "ok": true,
+    "ms": 30.41
+  }
+}

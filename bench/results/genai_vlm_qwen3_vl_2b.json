@@ -1,0 +1,38 @@
+{
+  "model": "Qwen3-VL-2B-Instruct.hef",
+  "load_s": 11.5,
+  "input_frame_shape": [
+    288,
+    512,
+    3
+  ],
+  "rows": [
+    {
+      "task": "ocr",
+      "question": "Read all text in this image verbatim, especially the SERIAL number and TOTAL POWER.",
+      "ttft_s": 1.47,
+      "total_s": 14.3,
+      "tokens": 64,
+      "decode_tok_s": 4.99,
+      "answer": "ASUS GEN300 LAB REPORT\nCHIP: HAILO-10H (40 TOPS)\nMEMORY: 8 GB LPDDR4\nSERIAL: UGEN-20-96-42\nTOTAL POWER: 4.8 WATTS\nSTATUS: PASSED"
+    },
+    {
+      "task": "chart",
+      "question": "Which bar is the tallest and what are the numeric values for YOLO, POSE, and DEPTH?",
+      "ttft_s": 1.47,
+      "total_s": 12.06,
+      "tokens": 53,
+      "decode_tok_s": 5.0,
+      "answer": "The tallest bar is for the model with the highest FPS, which is 2200. The numeric values for YOLO, POSE, and DEPTH are 150, 90, and 220, respectively."
+    },
+    {
+      "task": "counting",
+      "question": "Count how many red circles and how many blue squares are in this image, and describe their positions (top vs bottom).",
+      "ttft_s": 1.47,
+      "total_s": 8.39,
+      "tokens": 35,
+      "decode_tok_s": 5.05,
+      "answer": "There are 3 red circles and 2 blue squares in the image. The red circles are positioned at the top, while the blue squares are positioned at the bottom."
+    }
+  ]
+}

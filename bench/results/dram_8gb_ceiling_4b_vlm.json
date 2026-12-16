@@ -1,0 +1,27 @@
+{
+  "qwen3_vl_4b": {
+    "ok": true,
+    "load_s": 26.96,
+    "size_mb": 6523.9
+  },
+  "whisper_small": {
+    "ok": false,
+    "size_mb": 408.2,
+    "error": "62"
+  },
+  "yolo26s": {
+    "ok": false,
+    "size_mb": 13.8,
+    "error": "Communication closed failure. Check server-client connection"
+  },
+  "depth_anything_v2": {
+    "ok": false,
+    "size_mb": 24.3,
+    "error": "Communication closed failure. Check server-client connection"
+  },
+  "qwen25_1.5b": {
+    "ok": false,
+    "size_mb": 2366.0,
+    "error": "98"
+  }
+}

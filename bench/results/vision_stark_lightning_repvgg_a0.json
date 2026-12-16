@@ -1,0 +1,41 @@
+[
+  {
+    "model": "stark_lightning_repvgg_a0",
+    "status": "ok",
+    "size_mb": 6.0,
+    "input_shape": [
+      320,
+      320,
+      3
+    ],
+    "extra_inputs": [
+      [
+        "stark_lightning_repvgg_a0/input_layer1",
+        [
+          128,
+          128,
+          3
+        ],
+        "<class 'numpy.uint8'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      4,
+      1
+    ],
+    "load_s": 0.09596890000102576,
+    "configure_s": 0.07477759999892442,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 4.675533333223332,
+      "median": 4.616749998604064,
+      "p95": 5.432599999039667,
+      "min": 4.253399998560781,
+      "max": 5.5012000011629425
+    },
+    "fps_sync": 213.76374901795666,
+    "fps_batch8": 349.9103354465054
+  }
+]

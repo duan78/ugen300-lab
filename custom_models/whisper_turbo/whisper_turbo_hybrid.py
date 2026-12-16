@@ -74,33 +74,42 @@ def split_audio_smart(audio, sr=16000, max_sec=10.0, min_sec=6.0):
 
 
 class HailoEncoder:
-    def __init__(self, hef_path):
+    def __init__(self, hef_paths):
         import bench_common as bc
         from hailo_platform import FormatType
 
         self.bc = bc
+        if isinstance(hef_paths, str):
+            hef_paths = [p.strip() for p in hef_paths.split(",") if p.strip()]
         t0 = time.perf_counter()
         vd = bc.get_vdevice()
-        model = vd.create_infer_model(str(Path(hef_path).resolve()))
-        inp = model.input()
-        inp.set_format_type(FormatType.FLOAT32)
-        out = model.output()
-        out.set_format_type(FormatType.FLOAT32)
-        self.in_shape = tuple(int(d) for d in inp.shape)
-        self.out_shape = tuple(int(d) for d in out.shape)
-        self.cfg = model.configure()
-        bc.keep(model, self.cfg)
+        self.stages = []
+        for p in hef_paths:
+            model = vd.create_infer_model(str(Path(p).resolve()))
+            inp = model.input()
+            inp.set_format_type(FormatType.FLOAT32)
+            out = model.output()
+            out.set_format_type(FormatType.FLOAT32)
+            in_shape = tuple(int(d) for d in inp.shape)
+            out_shape = tuple(int(d) for d in out.shape)
+            cfg = model.configure()
+            bc.keep(model, cfg)
+            bindings = cfg.create_bindings()
+            out_buf = np.zeros(out_shape, dtype=np.float32)
+            bindings.output().set_buffer(out_buf)
+            self.stages.append((in_shape, out_shape, cfg, bindings, out_buf))
+        self.in_shape = self.stages[0][0]
+        self.out_shape = self.stages[-1][1]
         self.load_s = time.perf_counter() - t0
-        self.bindings = self.cfg.create_bindings()
-        self.out_buf = np.zeros(self.out_shape, dtype=np.float32)
-        self.bindings.output().set_buffer(self.out_buf)
 
-    def encode(self, mel_nhwc):
-        # mel_nhwc: [1, 1000, 128] float32 contiguous
-        buf = np.ascontiguousarray(mel_nhwc.reshape(self.in_shape), dtype=np.float32)
-        self.bindings.input().set_buffer(buf)
-        self.cfg.run([self.bindings], 30000)
-        return np.array(self.out_buf, copy=True).reshape(1, -1, 1280)
+    def encode(self, x_nhwc):
+        cur = x_nhwc
+        for in_shape, _out_shape, cfg, bindings, out_buf in self.stages:
+            buf = np.ascontiguousarray(cur.reshape(in_shape), dtype=np.float32)
+            bindings.input().set_buffer(buf)
+            cfg.run([bindings], 30000)
+            cur = out_buf
+        return np.array(cur, copy=True).reshape(1, -1, 1280)
 
 
 def decode_cpu(model, enc_out_np, language="fr", max_tokens=60):
@@ -128,7 +137,7 @@ def decode_cpu(model, enc_out_np, language="fr", max_tokens=60):
     return tok.decode(tokens[len(sot):]).strip()
 
 
-def transcribe_hybrid(hailo_enc, pt_model, audio, language="fr", frames=1000):
+def transcribe_hybrid(hailo_enc, pt_model, audio, language="fr", frames=1000, body_only=True):
     win_samples = frames * 160
     chunks = split_audio_smart(audio, max_sec=frames / 100.0)
     t_enc = 0.0
@@ -139,10 +148,20 @@ def transcribe_hybrid(hailo_enc, pt_model, audio, language="fr", frames=1000):
             seg_pad = np.pad(seg, (0, win_samples - len(seg)))
         else:
             seg_pad = seg[:win_samples]
-        mel = whisper.log_mel_spectrogram(seg_pad, n_mels=128).numpy()[:, :frames]
-        mel_nhwc = mel.T[None, :, :].astype(np.float32)  # [1, 1000, 128]
         t0 = time.perf_counter()
-        enc_out = hailo_enc.encode(mel_nhwc)
+        if body_only:
+            mel = whisper.log_mel_spectrogram(seg_pad, n_mels=128)[:, :frames].unsqueeze(0)
+            with torch.no_grad():
+                h = torch.nn.functional.gelu(pt_model.encoder.conv1(mel))
+                h = torch.nn.functional.gelu(pt_model.encoder.conv2(h)).permute(0, 2, 1)
+                h = h + pt_model.encoder.positional_embedding[: frames // 2]
+            body_out = hailo_enc.encode(h.numpy())
+            with torch.no_grad():
+                enc_out = pt_model.encoder.ln_post(torch.from_numpy(body_out)).numpy()
+        else:
+            mel = whisper.log_mel_spectrogram(seg_pad, n_mels=128).numpy()[:, :frames]
+            mel_nhwc = mel.T[None, :, :].astype(np.float32)
+            enc_out = hailo_enc.encode(mel_nhwc)
         t_enc += time.perf_counter() - t0
         t1 = time.perf_counter()
         txt = decode_cpu(pt_model, enc_out, language=language)

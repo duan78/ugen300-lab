@@ -1,0 +1,93 @@
+{
+  "embedder_hef": "all_minilm_l6_v2_v2a.hef",
+  "llm_hef": "Qwen3-4B-Instruct-2507.hef",
+  "shared_vdevice": true,
+  "embedder_load_s": 0.18,
+  "llm_load_s": 20.24,
+  "chunks_indexed": 43,
+  "index_time_s": 0.4,
+  "embed_throughput_chunks_per_s": 107.4,
+  "embed_cosine_sim_vs_pytorch": 0.2227,
+  "qa_results": [
+    {
+      "question": "Quelle est la latence mesurée de l'encodeur Whisper large-v3-turbo 32 couches sur l'ASUS UGen300 ?",
+      "retrieve_ms": 11.67,
+      "top_sources": [
+        "README.md",
+        "REPORT.md",
+        "DISSECTION_REPORT.md"
+      ],
+      "top_scores": [
+        0.903,
+        0.87,
+        0.869
+      ],
+      "gen_s": 12.88,
+      "answer": "Non spécifiée dans le contexte fourni."
+    },
+    {
+      "question": "Pourquoi les blocs 20 à 31 de Whisper large-v3-turbo posent-ils un problème en INT8 ?",
+      "retrieve_ms": 13.41,
+      "top_sources": [
+        "REPORT.md",
+        "REPORT.md",
+        "REPORT.md"
+      ],
+      "top_scores": [
+        0.912,
+        0.895,
+        0.893
+      ],
+      "gen_s": 46.96,
+      "answer": "Les blocs 20 à 31 de Whisper large-v3-turbo posent un problème en INT8 parce que **le modèle ne peut pas tourner sur le module** : Hailo ne fournit pas de `.hef` turbo (l'outil GenAI est interne) et le Dataflow Compiler public refuse un encodeur de cette taille (voir `JOURNAL.md`)."
+    },
+    {
+      "question": "How does qwen2_1.5b_instruct_compilation.alls compile 28 transformer layers efficiently?",
+      "retrieve_ms": 12.83,
+      "top_sources": [
+        "DISSECTION_REPORT.md",
+        "REPORT.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.818,
+        0.803,
+        0.779
+      ],
+      "gen_s": 63.99,
+      "answer": "Le rapport de dissection indique que `qwen2_1.5b_instruct_compilation.alls` compile 28 couches transformateur avec des commandes comme `buffers`, `compilation_param`, `defuse`, `shortcut`, `join`, `place`, `concat`, `format_conversion`, `context`, `mirror` — mais **`mirror` est utilisé seulement 2 fois**, ce qui suggère une optimisation ou un déplacement minimal. La compilation est probablement structurée pour minimiser la répétition et maximiser l’eff"
+    },
+    {
+      "question": "What is the latency and cosine similarity of proto_tiny_4k.hef on the UGen300?",
+      "retrieve_ms": 12.63,
+      "top_sources": [
+        "README.md",
+        "DISSECTION_REPORT.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.795,
+        0.784,
+        0.781
+      ],
+      "gen_s": 23.76,
+      "answer": "Not provided in the context. The document does not contain latency or cosine similarity metrics for `proto_tiny_4k.hef` on UGen300."
+    },
+    {
+      "question": "Combien de modèles hétérogènes peuvent tenir en parallèle et quelle est la mémoire DRAM de l'UGen300 ?",
+      "retrieve_ms": 13.26,
+      "top_sources": [
+        "REPORT.md",
+        "README.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.839,
+        0.833,
+        0.829
+      ],
+      "gen_s": 26.13,
+      "answer": "Sur le UGen300, 2 modèles hétérogènes peuvent tenir en parallèle (100% de la mémoire DRAM est utilisée)."
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "model": "Qwen3-4B-Instruct-2507.hef",
+  "load_s": 20.28,
+  "valid_json_rate": 1.0,
+  "schema_match_rate": 1.0,
+  "rows": [
+    {
+      "test": "weather_tool",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 11.05,
+      "raw": "{\"tool\": \"get_weather\", \"city\": \"Paris\", \"unit\": \"celsius\"}"
+    },
+    {
+      "test": "extract_invoice",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 21.03,
+      "raw": "{\n  \"invoice_id\": \"4821\",\n  \"vendor\": \"Acme Corp\",\n  \"amount\": 1299.5,\n  \"currency\": \"EUR\"\n}"
+    },
+    {
+      "test": "sql_plan",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 12.49,
+      "raw": "{\n  \"table\": \"players\",\n  \"columns\": [\"score\"],\n  \"limit\": 5\n}"
+    },
+    {
+      "test": "fr_sentiment",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 23.88,
+      "raw": "{\n  \"sentiment\": \"positif\",\n  \"score\": 1,\n  \"mots_cles\": [\"petit\", \"NPU\", \"USB\", \"consomme peu\", \"tourne vite\"]\n}"
+    },
+    {
+      "test": "device_cmd",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 31.96,
+      "raw": "{\n  \"actions\": [\n    {\n      \"room\": \"living room\",\n      \"device\": \"thermostat\",\n      \"value\": \"21 degrees\"\n    },\n    {\n      \"room\": \"kitchen\",\n      \"device\": \"light\",\n      \"value\": \"off\"\n    }\n"
+    },
+    {
+      "test": "bug_triage",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 18.18,
+      "raw": "{\n  \"severity\": \"High\",\n  \"component\": \"Model Loading\",\n  \"error_code\": \"HAILO_RESOURCE_EXHAUSTED(81)\"\n}"
+    }
+  ]
+}

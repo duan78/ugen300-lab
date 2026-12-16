@@ -1,0 +1,14 @@
+{
+  "zoo_categories_total": 33,
+  "zoo_categories_covered": 33,
+  "zoo_missing_categories": [],
+  "zoo_total_urls": 249,
+  "zoo_hef_benchmarked": 84,
+  "custom_vision_hef_benchmarked": 2,
+  "total_vision_json_files": 86,
+  "unmapped_vision_files": [],
+  "genai_llms_benchmarked": 10,
+  "genai_vlms_benchmarked": 3,
+  "genai_stts_benchmarked": 4,
+  "custom_hefs_verified": 8
+}

@@ -1,0 +1,15 @@
+# Auto-generated Hailo-10H LLM Compilation Blueprint for ministral_3b_4k
+# Derived from qwen2_1.5b_instruct_compilation.alls dissection
+# Tile sizes: prefill=8x8 (64), kv_cache=504x8 (4032)
+# Scaled splits: attn_defuse=4, mlp_defuse=8, layers=26
+allocator_param(enable_fixer=max_adjcents, enable_auto_spatial_reshapes=False, disable_row_per_cut=True, enable_automatic_wgq=fast, enable_automatic_features_chunks=True, automatic_reshapes=disabled, enable_partial_row_buffers=disabled, splitter_timeout=300)
+spatial_reshape_flow_params(buffer_size_factor=4.0)
+compilation_param({*}, enable_nested_defuse=True)
+resources_param(max_apu_utilization=0.9, max_compute_16bit_utilization=1.0, max_compute_utilization=0.9, max_control_utilization=0.9, max_input_aligner_utilization=0.9, max_memory_utilization=0.85)
+hef_param(cfg_channel_count=3, dma_engine_count=3, enable_csm_crc=enabled, enable_ko=enabled, enable_lcu_from_sequencer=enabled, share_config=enabled)
+platform_param(hef_version=5)
+performance_param(compiler_optimization_level=1, optimize_for_batch=1)
+context_switch_param(mode=enabled, toposort_mode=pushdown, slotter_chances=20, share_buckets_partition=True, auto_partition_to_buckets=True, berkitizer_min_size=100)
+# Template mirror directives (once block0__ is scoped/placed, clones across all 25 remaining blocks):
+# mirror(ministral_3b_4k__prefill/block0__, [ministral_3b_4k__prefill/block1__, ministral_3b_4k__prefill/block2__, ministral_3b_4k__prefill/block3__, ministral_3b_4k__prefill/block4__, ministral_3b_4k__prefill/block5__, ministral_3b_4k__prefill/block6__, ministral_3b_4k__prefill/block7__, ministral_3b_4k__prefill/block8__, ministral_3b_4k__prefill/block9__, ministral_3b_4k__prefill/block10__, ministral_3b_4k__prefill/block11__, ministral_3b_4k__prefill/block12__, ministral_3b_4k__prefill/block13__, ministral_3b_4k__prefill/block14__, ministral_3b_4k__prefill/block15__, ministral_3b_4k__prefill/block16__, ministral_3b_4k__prefill/block17__, ministral_3b_4k__prefill/block18__, ministral_3b_4k__prefill/block19__, ministral_3b_4k__prefill/block20__, ministral_3b_4k__prefill/block21__, ministral_3b_4k__prefill/block22__, ministral_3b_4k__prefill/block23__, ministral_3b_4k__prefill/block24__, ministral_3b_4k__prefill/block25__])
+# mirror(ministral_3b_4k__tbt/block0__, [ministral_3b_4k__tbt/block1__, ministral_3b_4k__tbt/block2__, ministral_3b_4k__tbt/block3__, ministral_3b_4k__tbt/block4__, ministral_3b_4k__tbt/block5__, ministral_3b_4k__tbt/block6__, ministral_3b_4k__tbt/block7__, ministral_3b_4k__tbt/block8__, ministral_3b_4k__tbt/block9__, ministral_3b_4k__tbt/block10__, ministral_3b_4k__tbt/block11__, ministral_3b_4k__tbt/block12__, ministral_3b_4k__tbt/block13__, ministral_3b_4k__tbt/block14__, ministral_3b_4k__tbt/block15__, ministral_3b_4k__tbt/block16__, ministral_3b_4k__tbt/block17__, ministral_3b_4k__tbt/block18__, ministral_3b_4k__tbt/block19__, ministral_3b_4k__tbt/block20__, ministral_3b_4k__tbt/block21__, ministral_3b_4k__tbt/block22__, ministral_3b_4k__tbt/block23__, ministral_3b_4k__tbt/block24__, ministral_3b_4k__tbt/block25__])

@@ -1,0 +1,1064 @@
+{
+  "age_gender_classification": [
+    {
+      "name": "mivolo_d1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/mivolo_d1.hef"
+    }
+  ],
+  "audio_classification": [
+    {
+      "name": "yamnet",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yamnet.hef"
+    }
+  ],
+  "classification": [
+    {
+      "name": "cas_vit_m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/cas_vit_m.hef"
+    },
+    {
+      "name": "cas_vit_s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/cas_vit_s.hef"
+    },
+    {
+      "name": "cas_vit_t",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/cas_vit_t.hef"
+    },
+    {
+      "name": "davit_tiny",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/davit_tiny.hef"
+    },
+    {
+      "name": "deit_base",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/deit_base.hef"
+    },
+    {
+      "name": "deit_small",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/deit_small.hef"
+    },
+    {
+      "name": "deit_tiny",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/deit_tiny.hef"
+    },
+    {
+      "name": "dinov2_vits14_lc",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/dinov2_vits14_lc.hef"
+    },
+    {
+      "name": "efficientformer_l1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientformer_l1.hef"
+    },
+    {
+      "name": "efficientnet_l",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_l.hef"
+    },
+    {
+      "name": "efficientnet_lite0",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_lite0.hef"
+    },
+    {
+      "name": "efficientnet_lite1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_lite1.hef"
+    },
+    {
+      "name": "efficientnet_lite2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_lite2.hef"
+    },
+    {
+      "name": "efficientnet_lite3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_lite3.hef"
+    },
+    {
+      "name": "efficientnet_lite4",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_lite4.hef"
+    },
+    {
+      "name": "efficientnet_m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_m.hef"
+    },
+    {
+      "name": "efficientnet_s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientnet_s.hef"
+    },
+    {
+      "name": "fastvit_sa12",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/fastvit_sa12.hef"
+    },
+    {
+      "name": "hardnet39ds",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/hardnet39ds.hef"
+    },
+    {
+      "name": "hardnet68",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/hardnet68.hef"
+    },
+    {
+      "name": "inception_v1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/inception_v1.hef"
+    },
+    {
+      "name": "levit128",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/levit128.hef"
+    },
+    {
+      "name": "levit192",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/levit192.hef"
+    },
+    {
+      "name": "levit256",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/levit256.hef"
+    },
+    {
+      "name": "levit384",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/levit384.hef"
+    },
+    {
+      "name": "mobilenet_v1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/mobilenet_v1.hef"
+    },
+    {
+      "name": "mobilenet_v2_1.0",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/mobilenet_v2_1.0.hef"
+    },
+    {
+      "name": "mobilenet_v2_1.4",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/mobilenet_v2_1.4.hef"
+    },
+    {
+      "name": "mobilenet_v3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/mobilenet_v3.hef"
+    },
+    {
+      "name": "nextvit_base",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/nextvit_base.hef"
+    },
+    {
+      "name": "nextvit_small",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/nextvit_small.hef"
+    },
+    {
+      "name": "poolformer_s12",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/poolformer_s12.hef"
+    },
+    {
+      "name": "regnetx_1.6gf",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/regnetx_1.6gf.hef"
+    },
+    {
+      "name": "regnetx_800mf",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/regnetx_800mf.hef"
+    },
+    {
+      "name": "repghost_1_0x",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/repghost_1_0x.hef"
+    },
+    {
+      "name": "repghost_2_0x",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/repghost_2_0x.hef"
+    },
+    {
+      "name": "repvgg_a1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/repvgg_a1.hef"
+    },
+    {
+      "name": "repvgg_a2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/repvgg_a2.hef"
+    },
+    {
+      "name": "resmlp12_relu",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/resmlp12_relu.hef"
+    },
+    {
+      "name": "resnet_v1_18",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/resnet_v1_18.hef"
+    },
+    {
+      "name": "resnet_v1_34",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/resnet_v1_34.hef"
+    },
+    {
+      "name": "resnet_v1_50",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/resnet_v1_50.hef"
+    },
+    {
+      "name": "resnext26_32x4d",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/resnext26_32x4d.hef"
+    },
+    {
+      "name": "resnext50_32x4d",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/resnext50_32x4d.hef"
+    },
+    {
+      "name": "squeezenet_v1.1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/squeezenet_v1.1.hef"
+    },
+    {
+      "name": "swin_small",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/swin_small.hef"
+    },
+    {
+      "name": "swin_tiny",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/swin_tiny.hef"
+    },
+    {
+      "name": "vit_base",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_base.hef"
+    },
+    {
+      "name": "vit_base_bn",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_base_bn.hef"
+    },
+    {
+      "name": "vit_large",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_large.hef"
+    },
+    {
+      "name": "vit_small",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_small.hef"
+    },
+    {
+      "name": "vit_small_bn",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_small_bn.hef"
+    },
+    {
+      "name": "vit_tiny",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_tiny.hef"
+    },
+    {
+      "name": "vit_tiny_bn",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_tiny_bn.hef"
+    }
+  ],
+  "depth_estimation": [
+    {
+      "name": "fast_depth",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/fast_depth.hef"
+    },
+    {
+      "name": "scdepthv3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/scdepthv3.hef"
+    }
+  ],
+  "face_attribute": [
+    {
+      "name": "face_attr_resnet_v1_18",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/face_attr_resnet_v1_18.hef"
+    }
+  ],
+  "face_detection": [
+    {
+      "name": "lightface_slim",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/lightface_slim.hef"
+    },
+    {
+      "name": "retinaface_mobilenet_v1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/retinaface_mobilenet_v1.hef"
+    },
+    {
+      "name": "scrfd_10g",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/scrfd_10g.hef"
+    },
+    {
+      "name": "scrfd_10g_384_640",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/scrfd_10g_384_640.hef"
+    },
+    {
+      "name": "scrfd_2.5g",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/scrfd_2.5g.hef"
+    },
+    {
+      "name": "scrfd_2.5g_384_640",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/scrfd_2.5g_384_640.hef"
+    },
+    {
+      "name": "scrfd_500m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/scrfd_500m.hef"
+    }
+  ],
+  "face_recognition": [
+    {
+      "name": "arcface_mobilefacenet",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/arcface_mobilefacenet.hef"
+    },
+    {
+      "name": "arcface_r50",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/arcface_r50.hef"
+    }
+  ],
+  "facial_landmark_detection": [
+    {
+      "name": "face_landmarks_lite",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/face_landmarks_lite.hef"
+    },
+    {
+      "name": "tddfa_mobilenet_v1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tddfa_mobilenet_v1.hef"
+    }
+  ],
+  "hand_landmark_detection": [
+    {
+      "name": "hand_landmark_lite",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/hand_landmark_lite.hef"
+    }
+  ],
+  "image_denoising": [
+    {
+      "name": "dncnn3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/dncnn3.hef"
+    },
+    {
+      "name": "dncnn_color_blind",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/dncnn_color_blind.hef"
+    }
+  ],
+  "instance_segmentation": [
+    {
+      "name": "yolact_regnetx_1.6gf",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolact_regnetx_1.6gf.hef"
+    },
+    {
+      "name": "yolact_regnetx_800mf",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolact_regnetx_800mf.hef"
+    },
+    {
+      "name": "yolo26l_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26l_seg.hef"
+    },
+    {
+      "name": "yolo26m_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26m_seg.hef"
+    },
+    {
+      "name": "yolo26n_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26n_seg.hef"
+    },
+    {
+      "name": "yolo26s_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s_seg.hef"
+    },
+    {
+      "name": "yolov11l_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11l_seg.hef"
+    },
+    {
+      "name": "yolov11m_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11m_seg.hef"
+    },
+    {
+      "name": "yolov11n_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11n_seg.hef"
+    },
+    {
+      "name": "yolov11s_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11s_seg.hef"
+    },
+    {
+      "name": "yolov11x_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11x_seg.hef"
+    },
+    {
+      "name": "yolov5l_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5l_seg.hef"
+    },
+    {
+      "name": "yolov5m_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5m_seg.hef"
+    },
+    {
+      "name": "yolov5m_seg_hpp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5m_seg_hpp.hef"
+    },
+    {
+      "name": "yolov5n_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5n_seg.hef"
+    },
+    {
+      "name": "yolov5n_seg_hpp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5n_seg_hpp.hef"
+    },
+    {
+      "name": "yolov5s_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5s_seg.hef"
+    },
+    {
+      "name": "yolov5s_seg_hpp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5s_seg_hpp.hef"
+    },
+    {
+      "name": "yolov8m_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8m_seg.hef"
+    },
+    {
+      "name": "yolov8n_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8n_seg.hef"
+    },
+    {
+      "name": "yolov8s_seg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8s_seg.hef"
+    }
+  ],
+  "low_light_enhancement": [
+    {
+      "name": "zero_dce",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/zero_dce.hef"
+    },
+    {
+      "name": "zero_dce_pp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/zero_dce_pp.hef"
+    }
+  ],
+  "multiple_object_tracking": [
+    {
+      "name": "bytetrack_s_mot17",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/bytetrack_s_mot17.hef"
+    },
+    {
+      "name": "bytetrack_tiny_mot17",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/bytetrack_tiny_mot17.hef"
+    }
+  ],
+  "object_detection": [
+    {
+      "name": "centernet_resnet_v1_18_postprocess",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/centernet_resnet_v1_18_postprocess.hef"
+    },
+    {
+      "name": "centernet_resnet_v1_50_postprocess",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/centernet_resnet_v1_50_postprocess.hef"
+    },
+    {
+      "name": "damoyolo_tinynasL20_T",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/damoyolo_tinynasL20_T.hef"
+    },
+    {
+      "name": "damoyolo_tinynasL25_S",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/damoyolo_tinynasL25_S.hef"
+    },
+    {
+      "name": "damoyolo_tinynasL35_M",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/damoyolo_tinynasL35_M.hef"
+    },
+    {
+      "name": "detr_resnet_v1_18_bn",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/detr_resnet_v1_18_bn.hef"
+    },
+    {
+      "name": "efficientdet_lite0",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientdet_lite0.hef"
+    },
+    {
+      "name": "efficientdet_lite1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientdet_lite1.hef"
+    },
+    {
+      "name": "efficientdet_lite2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/efficientdet_lite2.hef"
+    },
+    {
+      "name": "nanodet_repvgg",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/nanodet_repvgg.hef"
+    },
+    {
+      "name": "nanodet_repvgg_a12",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/nanodet_repvgg_a12.hef"
+    },
+    {
+      "name": "nanodet_repvgg_a1_640",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/nanodet_repvgg_a1_640.hef"
+    },
+    {
+      "name": "ssd_mobilenet_v1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/ssd_mobilenet_v1.hef"
+    },
+    {
+      "name": "ssd_mobilenet_v2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/ssd_mobilenet_v2.hef"
+    },
+    {
+      "name": "tiny_yolov3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tiny_yolov3.hef"
+    },
+    {
+      "name": "tiny_yolov4",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tiny_yolov4.hef"
+    },
+    {
+      "name": "yolo26m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26m.hef"
+    },
+    {
+      "name": "yolo26n",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26n.hef"
+    },
+    {
+      "name": "yolo26s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s.hef"
+    },
+    {
+      "name": "yolo26s_768_448",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s_768_448.hef"
+    },
+    {
+      "name": "yolo26s_768_576",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s_768_576.hef"
+    },
+    {
+      "name": "yolov10b",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov10b.hef"
+    },
+    {
+      "name": "yolov10n",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov10n.hef"
+    },
+    {
+      "name": "yolov10s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov10s.hef"
+    },
+    {
+      "name": "yolov10x",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov10x.hef"
+    },
+    {
+      "name": "yolov11l",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11l.hef"
+    },
+    {
+      "name": "yolov11m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11m.hef"
+    },
+    {
+      "name": "yolov11n",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11n.hef"
+    },
+    {
+      "name": "yolov11s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11s.hef"
+    },
+    {
+      "name": "yolov11x",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11x.hef"
+    },
+    {
+      "name": "yolov12n",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov12n.hef"
+    },
+    {
+      "name": "yolov3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov3.hef"
+    },
+    {
+      "name": "yolov3_416",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov3_416.hef"
+    },
+    {
+      "name": "yolov3_gluon",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov3_gluon.hef"
+    },
+    {
+      "name": "yolov3_gluon_416",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov3_gluon_416.hef"
+    },
+    {
+      "name": "yolov4_leaky",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov4_leaky.hef"
+    },
+    {
+      "name": "yolov5m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5m.hef"
+    },
+    {
+      "name": "yolov5m6_6.1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5m6_6.1.hef"
+    },
+    {
+      "name": "yolov5m_6.1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5m_6.1.hef"
+    },
+    {
+      "name": "yolov5m_wo_spp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5m_wo_spp.hef"
+    },
+    {
+      "name": "yolov5s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5s.hef"
+    },
+    {
+      "name": "yolov5s_bbox_decoding_only",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5s_bbox_decoding_only.hef"
+    },
+    {
+      "name": "yolov5s_c3tr",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5s_c3tr.hef"
+    },
+    {
+      "name": "yolov5s_wo_spp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5s_wo_spp.hef"
+    },
+    {
+      "name": "yolov5xs_wo_spp",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov5xs_wo_spp.hef"
+    },
+    {
+      "name": "yolov6n",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov6n.hef"
+    },
+    {
+      "name": "yolov6n_0.2.1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov6n_0.2.1.hef"
+    },
+    {
+      "name": "yolov6n_0.2.1_nms_core",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov6n_0.2.1_nms_core.hef"
+    },
+    {
+      "name": "yolov7",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov7.hef"
+    },
+    {
+      "name": "yolov7_tiny",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov7_tiny.hef"
+    },
+    {
+      "name": "yolov7e6",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov7e6.hef"
+    },
+    {
+      "name": "yolov7x",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov7x.hef"
+    },
+    {
+      "name": "yolov8l",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8l.hef"
+    },
+    {
+      "name": "yolov8m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8m.hef"
+    },
+    {
+      "name": "yolov8n",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8n.hef"
+    },
+    {
+      "name": "yolov8s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8s.hef"
+    },
+    {
+      "name": "yolov8s_bbox_decoding_only",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8s_bbox_decoding_only.hef"
+    },
+    {
+      "name": "yolov8x",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8x.hef"
+    },
+    {
+      "name": "yolov9c",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov9c.hef"
+    },
+    {
+      "name": "yolox_l_leaky",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolox_l_leaky.hef"
+    },
+    {
+      "name": "yolox_s_leaky",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolox_s_leaky.hef"
+    },
+    {
+      "name": "yolox_s_wide_leaky",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolox_s_wide_leaky.hef"
+    },
+    {
+      "name": "yolox_tiny",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolox_tiny.hef"
+    }
+  ],
+  "oriented_object_detection": [
+    {
+      "name": "yolov11m_obb",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11m_obb.hef"
+    },
+    {
+      "name": "yolov11n_obb",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11n_obb.hef"
+    },
+    {
+      "name": "yolov11s_obb",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11s_obb.hef"
+    },
+    {
+      "name": "yolov11x_obb",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov11x_obb.hef"
+    }
+  ],
+  "person_attribute": [
+    {
+      "name": "person_attr_resnet_v1_18",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/person_attr_resnet_v1_18.hef"
+    }
+  ],
+  "person_re_id": [
+    {
+      "name": "osnet_x1_0",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/osnet_x1_0.hef"
+    },
+    {
+      "name": "repvgg_a0_person_reid_512",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/repvgg_a0_person_reid_512.hef"
+    }
+  ],
+  "pose_estimation": [
+    {
+      "name": "centerpose_regnetx_800mf",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/centerpose_regnetx_800mf.hef"
+    },
+    {
+      "name": "yolov8m_pose",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8m_pose.hef"
+    },
+    {
+      "name": "yolov8s_pose",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolov8s_pose.hef"
+    }
+  ],
+  "semantic_segmentation": [
+    {
+      "name": "bisenetv2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/bisenetv2.hef"
+    },
+    {
+      "name": "cabinet_mnv3l_uavid",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/cabinet_mnv3l_uavid.hef"
+    },
+    {
+      "name": "ddrnet_23_slim",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/ddrnet_23_slim.hef"
+    },
+    {
+      "name": "deeplab_v3_mobilenet_v2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/deeplab_v3_mobilenet_v2.hef"
+    },
+    {
+      "name": "deeplab_v3_mobilenet_v2_wo_dilation",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/deeplab_v3_mobilenet_v2_wo_dilation.hef"
+    },
+    {
+      "name": "fcn8_resnet_v1_18",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/fcn8_resnet_v1_18.hef"
+    },
+    {
+      "name": "pidnet_l",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/pidnet_l.hef"
+    },
+    {
+      "name": "pidnet_s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/pidnet_s.hef"
+    },
+    {
+      "name": "pp_liteseg_b",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/pp_liteseg_b.hef"
+    },
+    {
+      "name": "pp_liteseg_t",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/pp_liteseg_t.hef"
+    },
+    {
+      "name": "segformer_b0_bn",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/segformer_b0_bn.hef"
+    },
+    {
+      "name": "stdc1",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/stdc1.hef"
+    },
+    {
+      "name": "unet_mobilenet_v2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/unet_mobilenet_v2.hef"
+    },
+    {
+      "name": "yolo26l_sem",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26l_sem.hef"
+    },
+    {
+      "name": "yolo26m_sem",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26m_sem.hef"
+    },
+    {
+      "name": "yolo26n_sem",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26n_sem.hef"
+    },
+    {
+      "name": "yolo26n_sem_aeroscapes",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26n_sem_aeroscapes.hef"
+    },
+    {
+      "name": "yolo26n_sem_uavid",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26n_sem_uavid.hef"
+    },
+    {
+      "name": "yolo26s_sem",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s_sem.hef"
+    },
+    {
+      "name": "yolo26s_sem_aeroscapes",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s_sem_aeroscapes.hef"
+    },
+    {
+      "name": "yolo26s_sem_uavid",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo26s_sem_uavid.hef"
+    }
+  ],
+  "sentence_embedding_generation": [
+    {
+      "name": "all_minilm_l6_v2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/all_minilm_l6_v2.hef"
+    },
+    {
+      "name": "all_minilm_l6_v2_v2a",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/all_minilm_l6_v2_v2a.hef"
+    }
+  ],
+  "single_object_tracking": [
+    {
+      "name": "stark_lightning_repvgg_a0",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/stark_lightning_repvgg_a0.hef"
+    }
+  ],
+  "single_person_pose_estimation": [
+    {
+      "name": "mspn_regnetx_800mf",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/mspn_regnetx_800mf.hef"
+    },
+    {
+      "name": "vit_pose_small",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_pose_small.hef"
+    },
+    {
+      "name": "vit_pose_small_bn",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/vit_pose_small_bn.hef"
+    }
+  ],
+  "stereo_depth_estimation": [
+    {
+      "name": "stereonet",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/stereonet.hef"
+    }
+  ],
+  "super_resolution": [
+    {
+      "name": "espcn_x2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/espcn_x2.hef"
+    },
+    {
+      "name": "espcn_x3",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/espcn_x3.hef"
+    },
+    {
+      "name": "espcn_x4",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/espcn_x4.hef"
+    },
+    {
+      "name": "real_esrgan_x2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/real_esrgan_x2.hef"
+    },
+    {
+      "name": "span_x2",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/span_x2.hef"
+    },
+    {
+      "name": "span_x4",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/span_x4.hef"
+    },
+    {
+      "name": "spanf_x4",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/spanf_x4.hef"
+    }
+  ],
+  "text_classification": [
+    {
+      "name": "bert_base_uncased",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/bert_base_uncased.hef"
+    }
+  ],
+  "text_detection": [
+    {
+      "name": "paddle_ocr_v5_mobile_detection",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v5_mobile_detection.hef"
+    },
+    {
+      "name": "paddle_ocr_v6_medium_detection",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v6_medium_detection.hef"
+    },
+    {
+      "name": "paddle_ocr_v6_small_detection",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v6_small_detection.hef"
+    },
+    {
+      "name": "paddle_ocr_v6_tiny_detection",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v6_tiny_detection.hef"
+    }
+  ],
+  "text_image_retrieval": [
+    {
+      "name": "clip_resnet_50_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_resnet_50_text_encoder.hef"
+    },
+    {
+      "name": "clip_resnet_50x4_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_resnet_50x4_text_encoder.hef"
+    },
+    {
+      "name": "clip_vit_b_16_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_b_16_text_encoder.hef"
+    },
+    {
+      "name": "clip_vit_b_32_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_b_32_text_encoder.hef"
+    },
+    {
+      "name": "clip_vit_l_14_laion2B_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_l_14_laion2B_text_encoder.hef"
+    },
+    {
+      "name": "clip_vit_l_14_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_l_14_text_encoder.hef"
+    },
+    {
+      "name": "siglip2_b_16_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip2_b_16_text_encoder.hef"
+    },
+    {
+      "name": "siglip2_b_32_256_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip2_b_32_256_text_encoder.hef"
+    },
+    {
+      "name": "siglip2_l_16_256_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip2_l_16_256_text_encoder.hef"
+    },
+    {
+      "name": "siglip_b_16_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip_b_16_text_encoder.hef"
+    },
+    {
+      "name": "siglip_l_16_256_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip_l_16_256_text_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_39m_16_text_19m_yfcc15m_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_39m_16_text_19m_yfcc15m_text_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_40m_32_text_19m_laion400m_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_40m_32_text_19m_laion400m_text_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_61m_32_text_29m_laion400m_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_61m_32_text_29m_laion400m_text_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_8m_16_text_3m_yfcc15m_text_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_8m_16_text_3m_yfcc15m_text_encoder.hef"
+    }
+  ],
+  "text_recognition": [
+    {
+      "name": "paddle_ocr_v5_mobile_recognition",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v5_mobile_recognition.hef"
+    },
+    {
+      "name": "paddle_ocr_v6_medium_recognition",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v6_medium_recognition.hef"
+    },
+    {
+      "name": "paddle_ocr_v6_small_recognition",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v6_small_recognition.hef"
+    },
+    {
+      "name": "paddle_ocr_v6_tiny_recognition",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/paddle_ocr_v6_tiny_recognition.hef"
+    }
+  ],
+  "video_classification": [
+    {
+      "name": "r3d_18",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/r3d_18.hef"
+    }
+  ],
+  "zero_shot_classification": [
+    {
+      "name": "clip_resnet_50_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_resnet_50_image_encoder.hef"
+    },
+    {
+      "name": "clip_resnet_50x4_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_resnet_50x4_image_encoder.hef"
+    },
+    {
+      "name": "clip_vit_b_16_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_b_16_image_encoder.hef"
+    },
+    {
+      "name": "clip_vit_b_32_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_b_32_image_encoder.hef"
+    },
+    {
+      "name": "clip_vit_l_14_336_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_l_14_336_image_encoder.hef"
+    },
+    {
+      "name": "clip_vit_l_14_laion2B_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/clip_vit_l_14_laion2B_image_encoder.hef"
+    },
+    {
+      "name": "siglip2_b_32_256_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip2_b_32_256_image_encoder.hef"
+    },
+    {
+      "name": "siglip_b_16_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip_b_16_image_encoder.hef"
+    },
+    {
+      "name": "siglip_l_16_256_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/siglip_l_16_256_image_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_39m_16_text_19m_yfcc15m_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_39m_16_text_19m_yfcc15m_image_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_40m_32_text_19m_laion400m_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_40m_32_text_19m_laion400m_image_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_61m_32_text_29m_laion400m_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_61m_32_text_29m_laion400m_image_encoder.hef"
+    },
+    {
+      "name": "tinyclip_vit_8m_16_text_3m_yfcc15m_image_encoder",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/tinyclip_vit_8m_16_text_3m_yfcc15m_image_encoder.hef"
+    }
+  ],
+  "zero_shot_depth_estimation": [
+    {
+      "name": "depth_anything_v2_vits",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/depth_anything_v2_vits.hef"
+    },
+    {
+      "name": "depth_anything_vits",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/depth_anything_vits.hef"
+    }
+  ],
+  "zero_shot_instance_segmentation": [
+    {
+      "name": "fast_sam_s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/fast_sam_s.hef"
+    }
+  ],
+  "zero_shot_object_detection": [
+    {
+      "name": "yolo_world_v2m",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo_world_v2m.hef"
+    },
+    {
+      "name": "yolo_world_v2s",
+      "url": "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/yolo_world_v2s.hef"
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "models": [
+    "multilingual_e5_small.hef",
+    "ms_marco_reranker.hef",
+    "Qwen3-4B-Instruct-2507.hef"
+  ],
+  "shared_vdevice": true,
+  "load_s": {
+    "e5": 0.33,
+    "reranker": 0.25,
+    "qwen3_4b": 20.14
+  },
+  "qa_results": [
+    {
+      "question": "How many heterogeneous models run simultaneously on one VDevice before HAILO_RESOURCE_EXHAUSTED?",
+      "retrieve_ms": 61.1,
+      "rerank_6_ms": 227.9,
+      "gen_s": 16.42,
+      "rerank_top_scores": [
+        -1.54,
+        -6.76,
+        -7.19
+      ],
+      "answer": "17 modèles hétérogènes simultanés"
+    },
+    {
+      "question": "What is the measured latency of the 32-layer Whisper large-v3-turbo encoder on ASUS UGen300?",
+      "retrieve_ms": 64.1,
+      "rerank_6_ms": 230.2,
+      "gen_s": 12.04,
+      "rerank_top_scores": [
+        -0.94,
+        -6.33,
+        -6.93
+      ],
+      "answer": "670,1 ms"
+    },
+    {
+      "question": "What is the exact cosine similarity and speed of multilingual_e5_small.hef on UGen300?",
+      "retrieve_ms": 63.8,
+      "rerank_6_ms": 229.3,
+      "gen_s": 29.23,
+      "rerank_top_scores": [
+        0.68,
+        -7.53,
+        -8.73
+      ],
+      "answer": "The exact cosine similarity is **0.98863**, and the speed is **75.9 ms/doc** (13.2–16.3 docs/s)."
+    }
+  ]
+}

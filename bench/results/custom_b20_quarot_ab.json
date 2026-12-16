@@ -1,0 +1,35 @@
+{
+  "test": "whisper_large_v3_turbo_block20_quarot_ab",
+  "x_in_max": 1.0762394666671753,
+  "x_in_quarot_max": 1.015283226966858,
+  "y_ref_max": 248.59593200683594,
+  "raw": {
+    "size_mb": 21.7,
+    "load_s": 0.12,
+    "latency_ms_mean": 46.91,
+    "latency_ms_min": 46.35,
+    "cos_vs_fp32_ref": 0.746342,
+    "mae_vs_fp32_ref": 0.8488,
+    "max_err": 4.0928
+  },
+  "quarot": {
+    "size_mb": 24.74,
+    "load_s": 0.139,
+    "latency_ms_mean": 46.76,
+    "latency_ms_min": 46.3,
+    "cos_vs_fp32_ref": 0.990345,
+    "mae_vs_fp32_ref": 0.0992,
+    "max_err": 9.7703
+  },
+  "raw_vs_quarot_calib_cos": [
+    0.74637,
+    0.71853,
+    0.71181,
+    0.71527,
+    0.79013,
+    0.78277,
+    0.74374,
+    0.72756
+  ],
+  "delta_cos": 0.244003
+}

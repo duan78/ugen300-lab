@@ -153,6 +153,34 @@ Ce qui marche, mesuré : whisper-large-v3-turbo sur le **CPU** de ce PC (faster-
 16 threads) — 4.3-4.7× temps réel, 15.2% de mots faux en français contre 19% pour
 Whisper-Medium sur le module à 1× temps réel. Voir `bench/results/turbo_cpu.json`.
 
+## Travail parallèle d'un second agent (16 décembre, vérifié)
+
+Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont été vérifiés
+(artefacts présents sur disque, une mesure refaite indépendamment, JSON détaillés) :
+
+- **whisper-large-v3-turbo sur le module après tout — par découpage.** Encod 32 couches en
+  4 chunks de 8 blocs (fenêtres de 10 s, `head_groups=4` pour passer sous la limite de 1,5 Mo
+  du compilateur), décodeur 4 couches en 4 HEF (157 ms/token). 505 ms par fenêtre de 10 s
+  côté NPU (19,8× temps réel pour l'encodeur seul). Chaîne hybride (blocs 0-15 sur NPU,
+  16-31 sur CPU, décodeur CPU) : **4,2× temps réel en anglais** (WER 2,3-3,5 %), 3,1× en
+  français (WER 14,3 %). En 100 % HEF, la qualité s'effondre (18-54 % WER) : découverte clé,
+  un *massive-activation sink* au bloc 20 (29 valeurs à ±278) détruit l'INT8 sans rotation
+  Hadamard. Mon verdict « non compilable en 30 s » reste vrai ; leur contournement par chunks
+  de 10 s + groupes de têtes est le premier turbo fonctionnel sur le module. Re-mesure
+  indépendante du chunk `b08_15` : 106 ms (revendiqué 126 ms, même ordre de grandeur).
+- **Proto-compilateur LLM custom** : dissection des `.alls` officiels de Qwen2 (Saitama),
+  prototype `custom_llm_compiler.py` validé sur le module (`proto_tiny_4k.hef`, 1,36 Mo,
+  5,78 ms pour 64 tokens, cos 0,924 vs PyTorch).
+- **Concurrence multi-modèles : plus large que prévu.** Dans un seul processus, un seul
+  `VDevice` : 17 modèles vision simultanés (plafond : table de context-switch USB ~64
+  contextes) ; **vision + LLM + STT coexistent** (YOLO26s + MiniLM + Qwen2.5-1.5B +
+  Whisper-Tiny). La limite « un processus à la fois » est par processus, pas par modèle.
+  Plafond DRAM : Qwen3-VL-4B (6,5 Go) seul au-dessus de ~6,8 Go utilisables.
+- **RAG 100 % NPU** : e5-small (custom) + reranker MS-MARCO (custom) + Qwen3-4B sur un seul
+  VDevice, pipeline complet mesuré.
+- **Balayage du zoo** : 84 HEF vision/audio/NLP supplémentaires mesurés (33/33 catégories),
+  rapports `MASTER_UGEN300_REPORT.md` et `FRONTIER_REPORT.md`.
+
 ## Reste à faire
 
 - Retrouver une précision suffisante (≥ 95 % d'accord) sur le modèle compilé, puis compiler un

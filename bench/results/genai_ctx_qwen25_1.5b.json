@@ -1,0 +1,57 @@
+{
+  "model": "Qwen2.5-1.5B-Instruct.hef",
+  "load_s": 7.14,
+  "max_context_capacity": 2048,
+  "rows": [
+    {
+      "target_tokens": 128,
+      "actual_prompt_tokens": 190,
+      "generated_tokens": 33,
+      "ttft_s": 0.743,
+      "prefill_tok_s": 255.7,
+      "decode_tok_s": 7.36,
+      "needle_found": true,
+      "reply": "The value of the constant SECRET_CODE_128 is HAILO-384. The exact code requested is HAILO-384"
+    },
+    {
+      "target_tokens": 384,
+      "actual_prompt_tokens": 633,
+      "generated_tokens": 33,
+      "ttft_s": 2.554,
+      "prefill_tok_s": 247.8,
+      "decode_tok_s": 7.37,
+      "needle_found": true,
+      "reply": "The value of **SECRET_CODE_384** is HAILO-1152. The ASUS UGen300 uses a Hail"
+    },
+    {
+      "target_tokens": 768,
+      "actual_prompt_tokens": 1279,
+      "generated_tokens": 33,
+      "ttft_s": 5.1,
+      "prefill_tok_s": 250.8,
+      "decode_tok_s": 7.37,
+      "needle_found": true,
+      "reply": "The value of the SECRET_CODE_768 is HAILO-2304. The ASUS UGen300 uses a Hailo"
+    },
+    {
+      "target_tokens": 1200,
+      "actual_prompt_tokens": 2029,
+      "generated_tokens": 33,
+      "ttft_s": 8.013,
+      "prefill_tok_s": 253.2,
+      "decode_tok_s": 7.37,
+      "needle_found": true,
+      "reply": "The value of the constant SECRET_CODE_1200 is HAILO-3600. The code requested the secret code 120"
+    },
+    {
+      "target_tokens": 1650,
+      "actual_prompt_tokens": 2777,
+      "generated_tokens": 1,
+      "ttft_s": 10.56,
+      "prefill_tok_s": 263.0,
+      "decode_tok_s": 1716.44,
+      "needle_found": false,
+      "reply": ""
+    }
+  ]
+}

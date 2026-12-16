@@ -1,0 +1,79 @@
+{
+  "embedder_hef": "multilingual_e5_small.hef",
+  "embedder_size_mb": 22.16,
+  "llm_hef": "Qwen3-4B-Instruct-2507.hef",
+  "shared_vdevice": true,
+  "e5_load_s": 0.35,
+  "llm_load_s": 20.26,
+  "e5_ms_per_doc": 75.91,
+  "e5_docs_per_s": 13.2,
+  "e5_cosine_sim_vs_fp32": 0.98863,
+  "e5_min_cosine_sim": 0.98524,
+  "chunks_indexed": 27,
+  "qa_results": [
+    {
+      "question": "Quelle est la latence mesurée de l'encodeur Whisper large-v3-turbo 32 couches sur l'ASUS UGen300 ?",
+      "retrieve_ms": 60.17,
+      "top_sources": [
+        "README.md",
+        "README.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.9,
+        0.867,
+        0.866
+      ],
+      "gen_s": 27.58,
+      "answer": "La latence mesurée de l'encodeur Whisper large-v3-turbo 32 couches sur l'ASUS UGen300 est de **100 ms**."
+    },
+    {
+      "question": "Pourquoi les blocs 20 à 31 de Whisper large-v3-turbo posent-ils un problème en INT8 ?",
+      "retrieve_ms": 63.7,
+      "top_sources": [
+        "README.md",
+        "DISSECTION_REPORT.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.857,
+        0.855,
+        0.854
+      ],
+      "gen_s": 52.11,
+      "answer": "Les blocs 20 à 31 de Whisper large-v3-turbo posent un problème en INT8 parce qu’ils sont **plus lourds en mémoire** et **plus complexes à compiler** : ils nécessitent un **plus grand nombre de lignes de code** pour être optimisés, ce qui augmente le risque de **dégradation de la performance**."
+    },
+    {
+      "question": "How does qwen2_1.5b_instruct_compilation.alls compile 28 transformer layers efficiently?",
+      "retrieve_ms": 63.57,
+      "top_sources": [
+        "DISSECTION_REPORT.md",
+        "DISSECTION_REPORT.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.868,
+        0.847,
+        0.846
+      ],
+      "gen_s": 52.86,
+      "answer": "Le fichier `qwen2_1.5b_instruct_compilation.alls` compile 28 couches transformateurs efficacement via une architecture optimisée en 4 447 lignes, utilisant des techniques comme `buffers`, `compilation_param`, `defuse`, `shortcut`, `join`, `place`, `concat`, `format_conversion`, `context`, et `mirror` pour structurer et optimiser le code."
+    },
+    {
+      "question": "What is the latency and cosine similarity of proto_tiny_4k.hef on the UGen300?",
+      "retrieve_ms": 62.66,
+      "top_sources": [
+        "README.md",
+        "README.md",
+        "README.md"
+      ],
+      "top_scores": [
+        0.827,
+        0.825,
+        0.816
+      ],
+      "gen_s": 19.78,
+      "answer": "The provided context does not contain information about the latency and cosine similarity of `proto_tiny_4k.hef` on the UGen300."
+    }
+  ]
+}
