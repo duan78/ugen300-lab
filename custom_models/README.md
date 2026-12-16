@@ -106,11 +106,12 @@ Le compilateur quantifie en INT8 à partir d'un jeu de calibration. Sans GPU, il
 **niveau 0** (égalisation seulement) et affiche : « Reducing optimization level to 0 (the accuracy
 won't be optimized…) ». Mesuré sur MobileNetV4-Conv-Small, même classe que le modèle flottant :
 
-| Compilation | Sur le module (128 images) | Émulateur |
+| Compilation | Sur le module (128 images) | Émulateur (128 autres images) |
 |---|---|---|
 | niveau 0, 112 images de calibration | 51/128 | 6/16 |
 | niveau 0, 1 024 images | 56/128 | 52/128 |
-| niveau 1 (égalisation + correction de biais), 1 024 images | **89/128** | voir `notes/logs/` |
+| **niveau 1 (égalisation + correction de biais), 1 024 images** | **89/128** | **93/128** |
+| niveau 2 (+ réglage fin), 1 024 images, sur CPU | 1/128 : modèle détruit | non vérifié |
 
 Le nombre d'images n'est donc pas la cause : c'est le niveau. Un niveau demandé explicitement
 dans le script de modèle est conservé même sans GPU :
@@ -122,7 +123,15 @@ model_optimization_flavor(optimization_level=1)
 
 Niveaux (documentation du compilateur, `mo_config.py`) : 0 égalisation ; 1 + correction de
 biais ; 2 + réglage fin (4 époques, 1 024 images) ; 3 et 4 AdaRound (320 époques). Les niveaux 2
-et plus sont prévus pour GPU. Sur CPU : niveau 1 = 211 s, niveau 2 = en cours d'essai.
+et plus sont prévus pour GPU : sur CPU, le niveau 1 prend 211 s et fonctionne ; le niveau 2
+(363 s) rend le modèle inutilisable. Le `.hef` retenu est donc celui du niveau 1
+(`build_l1/`, copié dans `models/vision/mobilenetv4_conv_small_l1.hef` : 2,9 ms, 342 img/s,
+1 054 img/s en lot de 8).
+
+**Limite actuelle : 72 % d'accord, contre 88 % pour un modèle du zoo mesuré avec le même
+outil (regnetx_800mf).** Pour faire mieux : compiler avec un GPU (niveau 2 par défaut), ou
+niveaux 3 et 4 (AdaRound, très long, GPU quasi obligatoire). Une machine avec GPU NVIDIA n'a
+pas été essayée ici.
 
 À noter : ces images sont des photos COCO, éloignées d'ImageNet ; la marge moyenne entre les
 deux premières classes du modèle flottant n'y est que de 1,46, donc une partie des écarts vient

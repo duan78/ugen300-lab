@@ -92,7 +92,9 @@ Le jeu audio se régénère avec `powershell -File bench\make_audio.ps1`.
   installé ici dans le conteneur Docker `ugen300_dfc`. Chaîne vérifiée de bout en bout :
   MobileNetV4-Conv-Small (absent du zoo) compilé en 4 min sur CPU, 3,6 Mo, 354 img/s sur le
   module. Piège : sans GPU le compilateur quantifie au niveau 0 et la précision s'effondre
-  (44 % d'accord avec le modèle d'origine) ; demander `--level 1` la remonte à 70 %. Détails et
+  (44 % d'accord avec le modèle d'origine) ; demander `--level 1` la remonte à 72 % (88 % pour
+  un modèle du zoo au même outil). Le niveau 2, prévu pour GPU, détruit le modèle sur CPU :
+  aller au-delà demande une machine à GPU NVIDIA. Détails et
   mode d'emploi : `custom_models/README.md`.
 - **LLM, VLM, Whisper** : Hailo ne fournit pas l'outil, et seuls leurs 15 `.hef` existent.
   Ni Mistral ni Whisper turbo ne peuvent être produits ici : à demander sur le forum Hailo.

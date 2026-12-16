@@ -104,12 +104,15 @@ Recherche de la cause, dans l'ordre :
 | niveau 0, 112 images de calibration | 51 |
 | niveau 0, 1 024 images (COCO val2017 téléchargé) | 56 |
 | niveau 1 demandé dans le script de modèle | **89** |
+| niveau 2 (réglage fin) sur CPU | 1 : modèle détruit |
 
 Le compilateur annonce « Reducing optimization level to 0 (the accuracy won't be optimized) »
 dès qu'il n'y a pas de GPU. Le nombre d'images n'y change rien ; un niveau demandé explicitement
-est en revanche respecté (lu dans le code du compilateur, `mo_config.py`). Reste à 70 % :
-insuffisant pour un usage réel. Niveau 2 (réglage fin) à l'essai sur CPU ; sinon essayer un GPU,
-ou AdaRound (niveaux 3 et 4).
+est en revanche respecté (lu dans le code du compilateur, `mo_config.py`). Reste à 72 % (93/128
+dans l'émulateur), contre 88 % pour un modèle du zoo mesuré avec le même outil : insuffisant
+pour un usage réel. Le niveau 2, prévu pour GPU, casse le modèle sur CPU. Suite : compiler avec
+un GPU NVIDIA, ou essayer AdaRound (niveaux 3 et 4, très longs). Le `.hef` de niveau 1 est
+conservé comme référence (`models/vision/mobilenetv4_conv_small_l1.hef`, 342 img/s).
 
 Erreurs de ma part dans cette phase : `git add -f` qui a indexé les modèles pendant 20 min
 (dépôt refait), deux lancements de compilation partis avant ma correction et lus à tort comme

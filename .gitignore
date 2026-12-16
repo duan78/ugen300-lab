@@ -39,3 +39,4 @@ device_logs*.txt
 /.video_agent/
 bench/.video_agent/
 /custom_models/_downloads/mobilenetv4_conv_small/build_1024/
+/custom_models/_downloads/mobilenetv4_conv_small/build_l2/
