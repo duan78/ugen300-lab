@@ -10,7 +10,7 @@
 | Modèles | 40 fichiers `.hef` (41 Go) : 23 dans `models/vision`, 16 dans `models/genai`, 1 dans `models/genai_extra` |
 | Démos ASUS | clonées dans `repos/ugen300-demos`, modèles reliés par liens durs |
 | Docker | Docker Desktop installé ; intégré à WSL Ubuntu depuis le 16/12 (réglage `IntegratedWslDistros`, sauvegarde dans `_dl/docker_settings-store.backup.json`) |
-| Modèles hors zoo | vision : chaîne préparée dans `custom_models/`, compilateur Hailo à télécharger ; LLM/VLM/Whisper : compilation impossible |
+| Modèles hors zoo | vision : compilateur Hailo installé (conteneur Docker `ugen300_dfc`), chaîne vérifiée, un modèle compilé et mesuré ; LLM/VLM/Whisper : compilation impossible |
 
 ## Lancer le bench
 
@@ -88,8 +88,12 @@ Le jeu audio se régénère avec `powershell -File bench\make_audio.ps1`.
 
 ## Modèles hors du zoo Hailo
 
-- **Vision** : compilables avec le Dataflow Compiler (compte Hailo Developer Zone requis). La
-  chaîne est prête et un premier modèle est exporté : voir `custom_models/README.md`.
+- **Vision** : compilables avec le Dataflow Compiler (compte Hailo Developer Zone requis),
+  installé ici dans le conteneur Docker `ugen300_dfc`. Chaîne vérifiée de bout en bout :
+  MobileNetV4-Conv-Small (absent du zoo) compilé en 4 min sur CPU, 3,6 Mo, 354 img/s sur le
+  module. Piège : sans GPU le compilateur quantifie au niveau 0 et la précision s'effondre
+  (44 % d'accord avec le modèle d'origine) ; demander `--level 1` la remonte à 70 %. Détails et
+  mode d'emploi : `custom_models/README.md`.
 - **LLM, VLM, Whisper** : Hailo ne fournit pas l'outil, et seuls leurs 15 `.hef` existent.
   Ni Mistral ni Whisper turbo ne peuvent être produits ici : à demander sur le forum Hailo.
 - Avant de compiler, vérifier les 249 `.hef` vision déjà compilés par Hailo pour Hailo-10H.

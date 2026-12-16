@@ -94,10 +94,27 @@ le bench avant correction.
 Résultat `.hef` 3,5 Mo, tourne sur le module : 2,8 ms, 354 img/s, 1 068 img/s en lot de 8.
 
 **Échec en cours :** précision. Même classe que le modèle d'origine sur 51 images sur 128.
-Vérification étape par étape dans l'émulateur du compilateur : analyse 16/16, couche de
-normalisation 16/16, **quantification 6/16**. Le compilateur avait prévenu : niveau
-d'optimisation réduit à 0 faute de 1 024 images et de GPU. Piste en cours : plus d'images de
-calibration et niveau d'optimisation plus élevé.
+Diagnostic étape par étape dans l'émulateur du compilateur : analyse 128/128, couche de
+normalisation 128/128, **quantification 52/128**.
+
+Recherche de la cause, dans l'ordre :
+
+| Essai | Même classe (128 images, sur le module) |
+|---|---|
+| niveau 0, 112 images de calibration | 51 |
+| niveau 0, 1 024 images (COCO val2017 téléchargé) | 56 |
+| niveau 1 demandé dans le script de modèle | **89** |
+
+Le compilateur annonce « Reducing optimization level to 0 (the accuracy won't be optimized) »
+dès qu'il n'y a pas de GPU. Le nombre d'images n'y change rien ; un niveau demandé explicitement
+est en revanche respecté (lu dans le code du compilateur, `mo_config.py`). Reste à 70 % :
+insuffisant pour un usage réel. Niveau 2 (réglage fin) à l'essai sur CPU ; sinon essayer un GPU,
+ou AdaRound (niveaux 3 et 4).
+
+Erreurs de ma part dans cette phase : `git add -f` qui a indexé les modèles pendant 20 min
+(dépôt refait), deux lancements de compilation partis avant ma correction et lus à tort comme
+un échec du niveau 1, conteneur recréé sans son correctif `torchmetrics` (le script de démarrage
+l'applique désormais), arguments non transmis à travers WSL.
 
 ## Règles mesurées sur cette carte
 
@@ -107,6 +124,7 @@ calibration et niveau d'optimisation plus élevé.
 
 ## Reste à faire
 
-- Retrouver la précision du modèle compilé, puis compiler un modèle utile (détection, OCR).
+- Retrouver une précision suffisante (≥ 95 % d'accord) sur le modèle compilé, puis compiler un
+  modèle utile (détection, OCR).
 - Demander Whisper large-v3-turbo et Ministral-3 3B à Hailo sur leur forum.
 - Démos ASUS non essayées sous Python 3.12.

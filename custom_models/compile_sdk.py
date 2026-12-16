@@ -34,6 +34,9 @@ def main():
     ap.add_argument("--calib", default="calib_set.npy")
     ap.add_argument("--out", default="build")
     ap.add_argument("--calib-images", type=int, default=0, help="use only the first N images (0 = all)")
+    ap.add_argument("--level", type=int, default=None,
+                    help="optimization level written in the model script: 0 equalization only (the "
+                         "default without a GPU), 1 + bias correction, 2 + fine-tuning (slow on CPU)")
     a = ap.parse_args()
 
     folder = Path(a.model_dir)
@@ -50,6 +53,10 @@ def main():
     mean = [round(float(m) * 255, 3) if max(info["mean"]) <= 1 else float(m) for m in info["mean"]]
     std = [round(float(s) * 255, 3) if max(info["std"]) <= 1 else float(s) for s in info["std"]]
     alls = f"normalization1 = normalization({mean}, {std})\n"
+    if a.level is not None:
+        # without a GPU the compiler defaults to level 0 ("the accuracy won't be optimized"); a
+        # level asked explicitly is kept (hailo_model_optimization acceleras/.../mo_config.py)
+        alls += f"model_optimization_flavor(optimization_level={a.level})\n"
     (out / f"{stem}.alls").write_text(alls, encoding="utf-8")
 
     calib = np.load(folder / a.calib)

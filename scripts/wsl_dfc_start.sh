@@ -7,3 +7,6 @@ docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" -v /mnt/c/Users/Arnaud/Desktop/ugen300:/ugen300 -w /ugen300/custom_models \
   hailo_ai_sw_suite_2026-10:1 sleep infinity >/dev/null
 docker exec "$NAME" bash -c 'export PATH=/local/workspace/hailo_virtualenv/bin:$PATH; which python3 pip; ls /local/workspace | tr "\n" " "; echo'
+# the image lacks torchmetrics, which hailo_sdk_client imports; without dependencies, so pip
+# does not replace the suite's PyTorch. Idempotent, so harmless to run again.
+docker exec "$NAME" bash -c 'export PATH=/local/workspace/hailo_virtualenv/bin:$PATH; pip install -q --no-deps torchmetrics lightning-utilities 2>&1 | tail -1; python3 -c "import hailo_sdk_client; print(\"compiler SDK import OK\")" 2>&1 | tail -1'

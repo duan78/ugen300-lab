@@ -1,7 +1,7 @@
 """verify_har.py - accuracy of the intermediate models produced by compile_sdk.py, emulated in the
 Dataflow Compiler (no Hailo module needed). Runs INSIDE the compiler container.
 
-Usage: python3 verify_har.py <model folder>
+Usage: python3 verify_har.py <model folder> [build folder name, default "build"]
 On the images of test_set.npz (N x H x W x 3, RGB, 0..255), compares the classes given by
   1. the parsed model in floating point, fed the normalisation the ONNX expects (checks parsing)
   2. the model with the normalisation layer added, fed raw images (checks the model script)
@@ -19,7 +19,7 @@ from hailo_sdk_client import ClientRunner, InferenceContext
 folder = Path(sys.argv[1])
 info = json.loads(next(p for p in folder.glob("*.json") if "calib" not in p.name).read_text(encoding="utf-8"))
 stem = info["file"][:-5]
-build = folder / "build"
+build = folder / (sys.argv[2] if len(sys.argv) > 2 else "build")
 ref = np.load(folder / "test_set.npz")
 images, top1 = ref["images"].astype(np.float32), ref["top1"]
 n = len(images)

@@ -18,10 +18,13 @@
 /custom_models/_downloads/mobilenetv4_conv_small/*
 !/custom_models/_downloads/mobilenetv4_conv_small/*.json
 !/custom_models/_downloads/mobilenetv4_conv_small/*.onnx
-!/custom_models/_downloads/mobilenetv4_conv_small/build/
-/custom_models/_downloads/mobilenetv4_conv_small/build/*
-!/custom_models/_downloads/mobilenetv4_conv_small/build/*.alls
-!/custom_models/_downloads/mobilenetv4_conv_small/build/*.hef
+!/custom_models/_downloads/mobilenetv4_conv_small/build*/
+/custom_models/_downloads/mobilenetv4_conv_small/build*/*
+!/custom_models/_downloads/mobilenetv4_conv_small/build*/*.alls
+!/custom_models/_downloads/mobilenetv4_conv_small/build*/*.hef
+/custom_models/_downloads/coco_val2017/
+!/notes/logs/recompile_level1.log
+!/notes/logs/recompile_1024.log
 *.har
 *.npy
 *.npz
@@ -34,3 +37,5 @@ device_logs*.txt
 /diag.out
 /bench/audio_scaling/
 /.video_agent/
+bench/.video_agent/
+/custom_models/_downloads/mobilenetv4_conv_small/build_1024/
