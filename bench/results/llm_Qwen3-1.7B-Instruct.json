@@ -1,0 +1,129 @@
+[
+  {
+    "model": "Qwen3-1.7B-Instruct",
+    "status": "ok",
+    "size_mb": 2880.7,
+    "load_s": 10.35411490000115,
+    "max_context": 2048,
+    "max_generated_tokens": 256,
+    "cases": [
+      {
+        "case": "short",
+        "input_tokens": 12.0,
+        "output_tokens": 257.0,
+        "ttft_s": 0.6220841000006961,
+        "prefill_tok_s": 19.290015484125878,
+        "total_s": 53.01804993333159,
+        "decode_tok_s": 4.885872352350517,
+        "tok_s_end_to_end": 4.847405765612641,
+        "runs": [
+          {
+            "input_tokens": 12,
+            "output_tokens": 257,
+            "ttft_s": 0.6217408000011346,
+            "prefill_tok_s": 19.300647472351987,
+            "total_s": 53.02118849999897,
+            "decode_tok_s": 4.885547677251769,
+            "tok_s_end_to_end": 4.8471188079838115
+          },
+          {
+            "input_tokens": 12,
+            "output_tokens": 257,
+            "ttft_s": 0.6229548000010254,
+            "prefill_tok_s": 19.26303481405111,
+            "total_s": 53.0192810999979,
+            "decode_tok_s": 4.885838723391859,
+            "tok_s_end_to_end": 4.847293185950237
+          },
+          {
+            "input_tokens": 12,
+            "output_tokens": 257,
+            "ttft_s": 0.6215566999999282,
+            "prefill_tok_s": 19.306364165974536,
+            "total_s": 53.01368019999791,
+            "decode_tok_s": 4.886230656407921,
+            "tok_s_end_to_end": 4.847805302903875
+          }
+        ]
+      },
+      {
+        "case": "medium",
+        "input_tokens": 288.0,
+        "output_tokens": 84.0,
+        "ttft_s": 2.470374966665986,
+        "prefill_tok_s": 116.58149514681287,
+        "total_s": 19.53955149999941,
+        "decode_tok_s": 4.86256735617478,
+        "tok_s_end_to_end": 4.29897363553735,
+        "runs": [
+          {
+            "input_tokens": 288,
+            "output_tokens": 84,
+            "ttft_s": 2.470434099999693,
+            "prefill_tok_s": 116.57870169458711,
+            "total_s": 19.530308599998534,
+            "decode_tok_s": 4.865217502039985,
+            "tok_s_end_to_end": 4.3010073071762065
+          },
+          {
+            "input_tokens": 288,
+            "output_tokens": 84,
+            "ttft_s": 2.469870199998695,
+            "prefill_tok_s": 116.60531796373435,
+            "total_s": 19.53709230000095,
+            "decode_tok_s": 4.863122980041903,
+            "tok_s_end_to_end": 4.299513904635436
+          },
+          {
+            "input_tokens": 288,
+            "output_tokens": 84,
+            "ttft_s": 2.47082059999957,
+            "prefill_tok_s": 116.56046578211713,
+            "total_s": 19.551253599998745,
+            "decode_tok_s": 4.859361586442452,
+            "tok_s_end_to_end": 4.296399694800408
+          }
+        ]
+      },
+      {
+        "case": "long",
+        "input_tokens": 1392.0,
+        "output_tokens": 89.0,
+        "ttft_s": 9.253522599999997,
+        "prefill_tok_s": 150.42920082234744,
+        "total_s": 27.39497993333377,
+        "decode_tok_s": 4.8507679691866,
+        "tok_s_end_to_end": 3.248770403068485,
+        "runs": [
+          {
+            "input_tokens": 1392,
+            "output_tokens": 89,
+            "ttft_s": 9.25441210000281,
+            "prefill_tok_s": 150.41474109409688,
+            "total_s": 27.395003000001452,
+            "decode_tok_s": 4.850999644118902,
+            "tok_s_end_to_end": 3.2487676675923445
+          },
+          {
+            "input_tokens": 1392,
+            "output_tokens": 89,
+            "ttft_s": 9.252544899998611,
+            "prefill_tok_s": 150.44509538129438,
+            "total_s": 27.394946399999753,
+            "decode_tok_s": 4.850515517474049,
+            "tok_s_end_to_end": 3.2487743797885584
+          },
+          {
+            "input_tokens": 1392,
+            "output_tokens": 89,
+            "ttft_s": 9.253610799998569,
+            "prefill_tok_s": 150.42776599165109,
+            "total_s": 27.394990400000097,
+            "decode_tok_s": 4.85078874596685,
+            "tok_s_end_to_end": 3.248769161824553
+          }
+        ]
+      }
+    ]
+  }
+]

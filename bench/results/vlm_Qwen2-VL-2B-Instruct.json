@@ -1,0 +1,92 @@
+[
+  {
+    "model": "Qwen2-VL-2B-Instruct",
+    "status": "ok",
+    "size_mb": 3132.8,
+    "load_s": 11.924277099999017,
+    "frame_shape": [
+      336,
+      336,
+      3
+    ],
+    "max_generated_tokens": 128,
+    "cases": [
+      {
+        "case": "caption",
+        "text_tokens": 6.0,
+        "output_tokens": 129.0,
+        "ttft_s": 1.026475233335077,
+        "total_s": 19.079850433334894,
+        "decode_tok_s": 7.090087072439187,
+        "tok_s_end_to_end": 6.761059526776126,
+        "runs": [
+          {
+            "text_tokens": 6,
+            "output_tokens": 129,
+            "ttft_s": 1.0297883000021102,
+            "total_s": 19.083574600001157,
+            "decode_tok_s": 7.089925507759376,
+            "tok_s_end_to_end": 6.7597398655067575,
+            "answer": "The image depicts two individuals standing in what appears to be a stadium or a large indoor arena. Both individuals are dressed in formal attire, suggesting they might be part of a sports team or a corporate event. The person on the left is wearing a dark suit with a light-colored shirt and a tie, while the person on the right is dressed in a similar style but with a darker suit and a tie. They are both pointing towards something in front of them, indicating they are either directing the audience or engaging in a conversation.\n\nThe background is blurred, with colors that suggest a vibrant and lively atmosphere, possibly indicating a sports event or a public"
+          },
+          {
+            "text_tokens": 6,
+            "output_tokens": 129,
+            "ttft_s": 1.0249661000016204,
+            "total_s": 19.080958500002453,
+            "decode_tok_s": 7.089059253258996,
+            "tok_s_end_to_end": 6.760666661477379,
+            "answer": "The image depicts two individuals standing in what appears to be a stadium or a large indoor arena. Both individuals are dressed in formal attire, suggesting they might be part of a sports team or a corporate event. The person on the left is wearing a dark suit with a light-colored shirt and a tie, while the person on the right is dressed in a similar style but with a darker suit and a tie. They are both pointing towards something in front of them, indicating they are either directing the audience or engaging in a conversation.\n\nThe background is blurred, with colors that suggest a vibrant and lively atmosphere, possibly indicating a sports event or a public"
+          },
+          {
+            "text_tokens": 6,
+            "output_tokens": 129,
+            "ttft_s": 1.0246713000015006,
+            "total_s": 19.075018200001068,
+            "decode_tok_s": 7.09127645629919,
+            "tok_s_end_to_end": 6.762772053344241,
+            "answer": "The image depicts two individuals standing in what appears to be a stadium or a large indoor arena. Both individuals are dressed in formal attire, suggesting they might be part of a sports team or a corporate event. The person on the left is wearing a dark suit with a light-colored shirt and a tie, while the person on the right is dressed in a similar style but with a darker suit and a tie. They are both pointing towards something in front of them, indicating they are either directing the audience or engaging in a conversation.\n\nThe background is blurred, with colors that suggest a vibrant and lively atmosphere, possibly indicating a sports event or a public"
+          }
+        ]
+      },
+      {
+        "case": "count",
+        "text_tokens": 13.0,
+        "output_tokens": 9.0,
+        "ttft_s": 1.0235133333323272,
+        "total_s": 2.1620476666648756,
+        "decode_tok_s": 7.0265798285554375,
+        "tok_s_end_to_end": 4.16272366636772,
+        "runs": [
+          {
+            "text_tokens": 13,
+            "output_tokens": 9,
+            "ttft_s": 1.0252088999986881,
+            "total_s": 2.164445499998692,
+            "decode_tok_s": 7.022246300724515,
+            "tok_s_end_to_end": 4.158108855134231,
+            "answer": "There are two people in the image."
+          },
+          {
+            "text_tokens": 13,
+            "output_tokens": 9,
+            "ttft_s": 1.0232735999998113,
+            "total_s": 2.161913599997206,
+            "decode_tok_s": 7.025925665722533,
+            "tok_s_end_to_end": 4.162978576022479,
+            "answer": "There are two people in the image."
+          },
+          {
+            "text_tokens": 13,
+            "output_tokens": 9,
+            "ttft_s": 1.022057499998482,
+            "total_s": 2.159783899998729,
+            "decode_tok_s": 7.031567519219264,
+            "tok_s_end_to_end": 4.167083567946449,
+            "answer": "There are two people in the image."
+          }
+        ]
+      }
+    ]
+  }
+]

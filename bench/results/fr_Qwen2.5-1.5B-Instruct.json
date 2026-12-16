@@ -1,0 +1,324 @@
+[
+  {
+    "model": "Qwen2.5-1.5B-Instruct",
+    "status": "ok",
+    "load_s": 8.61720719999721,
+    "score": 0.3235294117647059,
+    "by_category": {
+      "culture": 0.5,
+      "langue": 0.2,
+      "logique": 0.0,
+      "lecture": 0.6666666666666666
+    },
+    "details": [
+      {
+        "category": "culture",
+        "question": "Quelle est la capitale de l'Australie ?",
+        "answer": null,
+        "raw": "La capitale de l'Australia est<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.38
+      },
+      {
+        "category": "culture",
+        "question": "Qui a écrit le roman « L'Étranger » ?",
+        "answer": "A",
+        "raw": "La bonne réponse est A) Albert Cam<|im_end|>",
+        "expected": "A",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "culture",
+        "question": "En quelle année le mur de Berlin est-il tombé ?",
+        "answer": "C",
+        "raw": "C) 1989.<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "culture",
+        "question": "Quel est le plus long fleuve de France ?",
+        "answer": null,
+        "raw": "La Loire.<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.94
+      },
+      {
+        "category": "culture",
+        "question": "Combien de planètes compte le système solaire ?",
+        "answer": "C",
+        "raw": "La bonne réponse est C) 9<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "culture",
+        "question": "Qui a peint « La Nuit étoilée » ?",
+        "answer": null,
+        "raw": "La question demandait de répondre à<|im_end|>",
+        "expected": "D",
+        "ok": false,
+        "s": 1.36
+      },
+      {
+        "category": "culture",
+        "question": "Quel pays d'Europe (hors Russie) a la plus grande population ?",
+        "answer": null,
+        "raw": "La France.<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.16
+      },
+      {
+        "category": "culture",
+        "question": "Quelle est la monnaie du Japon ?",
+        "answer": "C",
+        "raw": "C) Le yen\n\nLa bonne réponse<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 1.37
+      },
+      {
+        "category": "culture",
+        "question": "Qui a développé la théorie de la relativité ?",
+        "answer": "B",
+        "raw": "La bonne réponse est B) Albert Einstein<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 1.37
+      },
+      {
+        "category": "culture",
+        "question": "Quel océan borde la côte ouest du Portugal ?",
+        "answer": "A",
+        "raw": "La réponse correcte est A) L<|im_end|>",
+        "expected": "A",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "langue",
+        "question": "Quelle phrase est correctement orthographiée ?",
+        "answer": "D",
+        "raw": "La bonne réponse est **D) Ils<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Il faut qu'il ___ vite. »",
+        "answer": null,
+        "raw": "为了填写空格，我们需要知道句子<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot est un synonyme de « rapide » ?",
+        "answer": "B",
+        "raw": "La bonne réponse est B) vif<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Les livres que j'___ lus. »",
+        "answer": null,
+        "raw": "Pour compléter cette phrase, nous<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot prend un accent circonflexe ?",
+        "answer": "A",
+        "raw": "La bonne réponse est A) chaine<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Quelle phrase est au passé composé ?",
+        "answer": "B",
+        "raw": "La bonne réponse est B) \"J<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "langue",
+        "question": "Quel est le pluriel de « cheval » ?",
+        "answer": "D",
+        "raw": "La bonne réponse est **D) che<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot est un antonyme de « ancien » ?",
+        "answer": "A",
+        "raw": "La bonne réponse est A) vieux.<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Elle habite ___ Portugal. »",
+        "answer": null,
+        "raw": "为了填写空缺的答案，我们需要根据<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "langue",
+        "question": "Quelle est la bonne forme ?",
+        "answer": "B",
+        "raw": "La bonne réponse est B) Les enfants<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "logique",
+        "question": "Un train part à 14 h 35 et roule 2 h 50. À quelle heure arrive-t-il ?",
+        "answer": null,
+        "raw": "Pour résoudre ce problème, nous<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "logique",
+        "question": "Quel nombre continue la suite 2, 4, 8, 16, ... ?",
+        "answer": null,
+        "raw": "The next number in the sequence 2<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "logique",
+        "question": "Tous les chats sont des mammifères. Félix est un chat. Donc :",
+        "answer": "D",
+        "raw": "La bonne réponse est D) On ne<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "logique",
+        "question": "Combien font 15 % de 200 ?",
+        "answer": null,
+        "raw": "Pour résoudre cette question, nous<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 1.36
+      },
+      {
+        "category": "logique",
+        "question": "Pierre est plus grand que Paul. Paul est plus grand que Jacques. Qui est le plus petit ?",
+        "answer": "B",
+        "raw": "The correct answer is B) Paul.<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "logique",
+        "question": "Une pomme coûte 0,80 €. Combien coûtent 3 pommes ?",
+        "answer": null,
+        "raw": "Pour résoudre cette question, nous<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "logique",
+        "question": "Si aujourd'hui est mardi, quel jour serons-nous après 3 jours ?",
+        "answer": null,
+        "raw": "Pour résoudre cette question, nous<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "logique",
+        "question": "Sur 10 pièces, 3 sont usées. Combien sont en bon état ?",
+        "answer": "A",
+        "raw": "La bonne réponse est A) 3<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 1.73
+      },
+      {
+        "category": "lecture",
+        "question": "« Marie a acheté trois pommes et deux poires. » Combien de fruits a-t-elle achetés ?",
+        "answer": "C",
+        "raw": "C) 5\n\nLa réponse correct<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "lecture",
+        "question": "Dans « Le renard roux traverse le champ », qui traverse le champ ?",
+        "answer": "B",
+        "raw": "La bonne réponse est B) Le ren<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "lecture",
+        "question": "« Luc est parti avant Nina, mais après Sam. » Qui est parti en dernier ?",
+        "answer": null,
+        "raw": "根据题目中给出的描述，Luc<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "lecture",
+        "question": "Quel est le sujet principal de « Les abeilles pollinisent les fleurs et produisent du miel. » ?",
+        "answer": "B",
+        "raw": "La bonne réponse est B) Les ab<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 1.73
+      },
+      {
+        "category": "lecture",
+        "question": "Quel mot est un synonyme de « navire » ?",
+        "answer": "D",
+        "raw": "D) Avion\n\nUn avion<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.37
+      },
+      {
+        "category": "lecture",
+        "question": "« Il pleut depuis ce matin. » Quelle phrase résume le mieux la situation ?",
+        "answer": "C",
+        "raw": "La meilleure réponse est C) Le temps<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 1.73
+      }
+    ],
+    "sample": "Je suis désolé, mais je ne reçois pas de requête ou de message en français. Je n'ai que des informations en anglais pour répondre à votre question.<|im_end|>",
+    "sample_s": 5.49
+  }
+]

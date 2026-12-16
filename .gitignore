@@ -1,0 +1,36 @@
+# Only code, results and notes are published. Kept out of git: the models (41 Go),
+# installers, the virtual environment, downloaded archives, third-party clones and
+# Hailo's proprietary manuals (available from Hailo to registered developers).
+
+/models/
+/_dl/*
+!/_dl/genai_docs/
+/_dl/genai_docs/*
+!/_dl/genai_docs/*.rst
+!/_dl/genai_docs/*.json
+/repos/
+/.venv/
+/.video_agent/
+/_tmp/
+/elevated/
+/custom_models/_downloads/*
+!/custom_models/_downloads/mobilenetv4_conv_small/
+/custom_models/_downloads/mobilenetv4_conv_small/*
+!/custom_models/_downloads/mobilenetv4_conv_small/*.json
+!/custom_models/_downloads/mobilenetv4_conv_small/*.onnx
+!/custom_models/_downloads/mobilenetv4_conv_small/build/
+/custom_models/_downloads/mobilenetv4_conv_small/build/*
+!/custom_models/_downloads/mobilenetv4_conv_small/build/*.alls
+!/custom_models/_downloads/mobilenetv4_conv_small/build/*.hef
+*.har
+*.npy
+*.npz
+*.pdf
+__pycache__/
+*.pyc
+*.log
+device_logs*.txt
+*.out
+/diag.out
+/bench/audio_scaling/
+/.video_agent/

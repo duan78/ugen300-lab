@@ -1,0 +1,778 @@
+{
+  "sha": "e4ab0ff8d9fb08735f1c71ab80ba691ed5b38a91",
+  "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/e4ab0ff8d9fb08735f1c71ab80ba691ed5b38a91",
+  "tree": [
+    {
+      "path": "CMakeLists.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "51b816eda594b941ffdc6c37003cf7863d7aa8ae",
+      "size": 1428,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/51b816eda594b941ffdc6c37003cf7863d7aa8ae"
+    },
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8912b6d01df11cd33cedb682d30b68b81ce380aa",
+      "size": 1115,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/8912b6d01df11cd33cedb682d30b68b81ce380aa"
+    },
+    {
+      "path": "LICENSE-3RD-PARTY.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "20e834e4f852060b65bdd88dc516d2915343f9d5",
+      "size": 2114,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/20e834e4f852060b65bdd88dc516d2915343f9d5"
+    },
+    {
+      "path": "README.rst",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bc0970e7d2992a5f0a02f3a476170e11f79db61f",
+      "size": 11853,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/bc0970e7d2992a5f0a02f3a476170e11f79db61f"
+    },
+    {
+      "path": "cmake",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "bf408cc8cd02ff9c0a2440302fd876a54f237826",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/bf408cc8cd02ff9c0a2440302fd876a54f237826"
+    },
+    {
+      "path": "cmake/external",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "cdd390058a77622df3a48b9eca2eb5db37bdb107",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/cdd390058a77622df3a48b9eca2eb5db37bdb107"
+    },
+    {
+      "path": "cmake/external/eventpp.cmake",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8fcc3fdf3001428f4945d937b23aaa8fa6ef28b0",
+      "size": 514,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/8fcc3fdf3001428f4945d937b23aaa8fa6ef28b0"
+    },
+    {
+      "path": "cmake/external/json.cmake",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd19efc429ad845515758025293ba90c55fd896a",
+      "size": 490,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/fd19efc429ad845515758025293ba90c55fd896a"
+    },
+    {
+      "path": "cmake/external/minja.cmake",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "900a7f1eb1749dad51f44f73de3493d455a2e78b",
+      "size": 543,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/900a7f1eb1749dad51f44f73de3493d455a2e78b"
+    },
+    {
+      "path": "cmake/external/oatpp.cmake",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8afa0434cae0acf010f14e4027c2cdc9e1edf366",
+      "size": 1355,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/8afa0434cae0acf010f14e4027c2cdc9e1edf366"
+    },
+    {
+      "path": "docs",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "02f83dba1db3b0019eff6ce4e5e6cc944460fe9f",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/02f83dba1db3b0019eff6ce4e5e6cc944460fe9f"
+    },
+    {
+      "path": "docs/CHANGELOG.rst",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "2404e99a9844309a0f16a46505dd080d2faa98b5",
+      "size": 6805,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/2404e99a9844309a0f16a46505dd080d2faa98b5"
+    },
+    {
+      "path": "docs/MODELS.rst",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8a353a9972fa2c02ed33f509c747ce865c04e7fa",
+      "size": 12103,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/8a353a9972fa2c02ed33f509c747ce865c04e7fa"
+    },
+    {
+      "path": "docs/USAGE.rst",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "76c583f3d86228d718345a88d4ba6db34c3eba3e",
+      "size": 11837,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/76c583f3d86228d718345a88d4ba6db34c3eba3e"
+    },
+    {
+      "path": "docs/images",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "96b0f3884fc177835707bf58b9f47f8bc4db5b05",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/96b0f3884fc177835707bf58b9f47f8bc4db5b05"
+    },
+    {
+      "path": "docs/images/hmzga_logo.png",
+      "mode": "100755",
+      "type": "blob",
+      "sha": "e5a13f918cdf54fb3eca65da11c01f159f66f9e8",
+      "size": 108408,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/e5a13f918cdf54fb3eca65da11c01f159f66f9e8"
+    },
+    {
+      "path": "models",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "de7cbda25b73eb0d8b8f30ec7704e9fbc5c26d50",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/de7cbda25b73eb0d8b8f30ec7704e9fbc5c26d50"
+    },
+    {
+      "path": "models/manifests",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "60d5cb616efd7339cb101b7f67086617e1100c00",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/60d5cb616efd7339cb101b7f67086617e1100c00"
+    },
+    {
+      "path": "models/manifests/deepseek-r1",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "3daefa19ca224dc9efc075d978cdfa95c302d5b9",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/3daefa19ca224dc9efc075d978cdfa95c302d5b9"
+    },
+    {
+      "path": "models/manifests/deepseek-r1/1.5b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "50ff85d9c80dbf15b9cb138fdfa16c07f459c1b8",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/50ff85d9c80dbf15b9cb138fdfa16c07f459c1b8"
+    },
+    {
+      "path": "models/manifests/deepseek-r1/1.5b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "946c281590ce92b24d4abad78bbf05b784d460dc",
+      "size": 309,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/946c281590ce92b24d4abad78bbf05b784d460dc"
+    },
+    {
+      "path": "models/manifests/gemma4",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "622cc24df130830ddb08ac0ca598c4e2cb767a92",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/622cc24df130830ddb08ac0ca598c4e2cb767a92"
+    },
+    {
+      "path": "models/manifests/gemma4/e2b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "ec042e4ce62e7522ab20e4b60a542295f8d18f79",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/ec042e4ce62e7522ab20e4b60a542295f8d18f79"
+    },
+    {
+      "path": "models/manifests/gemma4/e2b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "fd0e7242192bed51da388f76954c832c55a0ef1c",
+      "size": 302,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/fd0e7242192bed51da388f76954c832c55a0ef1c"
+    },
+    {
+      "path": "models/manifests/llama3.2",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e1fadcca43d3bae578e69dd8344c1eadebba8564",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/e1fadcca43d3bae578e69dd8344c1eadebba8564"
+    },
+    {
+      "path": "models/manifests/llama3.2/1b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "b3c9a7c256c7388f46926831033b0fd33228970d",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/b3c9a7c256c7388f46926831033b0fd33228970d"
+    },
+    {
+      "path": "models/manifests/llama3.2/1b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f35725ffb18a7d88dffc09b455da27410002ab8e",
+      "size": 304,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/f35725ffb18a7d88dffc09b455da27410002ab8e"
+    },
+    {
+      "path": "models/manifests/qwen2.5-coder",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c0df0954a85c19881d77e36544cbeb67d8be61e9",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/c0df0954a85c19881d77e36544cbeb67d8be61e9"
+    },
+    {
+      "path": "models/manifests/qwen2.5-coder/1.5b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d4e7c5235c0f86a8a6e88b98877952de494ceb74",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/d4e7c5235c0f86a8a6e88b98877952de494ceb74"
+    },
+    {
+      "path": "models/manifests/qwen2.5-coder/1.5b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "727a786744197e5dfd0e60dff115043e00c404d7",
+      "size": 311,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/727a786744197e5dfd0e60dff115043e00c404d7"
+    },
+    {
+      "path": "models/manifests/qwen2.5",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "a58ca8a1bb305e32f89b0482038c7acb01c034a4",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/a58ca8a1bb305e32f89b0482038c7acb01c034a4"
+    },
+    {
+      "path": "models/manifests/qwen2.5/1.5b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "46bc4cb8a02757ee47fcdeda2678816b7f1e952a",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/46bc4cb8a02757ee47fcdeda2678816b7f1e952a"
+    },
+    {
+      "path": "models/manifests/qwen2.5/1.5b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d02493963992fb652fbd961e6e27d2e8e6b203e4",
+      "size": 305,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/d02493963992fb652fbd961e6e27d2e8e6b203e4"
+    },
+    {
+      "path": "models/manifests/qwen2",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "6c8e781da9e5ff8991047f06c0dbc97f4f366286",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/6c8e781da9e5ff8991047f06c0dbc97f4f366286"
+    },
+    {
+      "path": "models/manifests/qwen2/1.5b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "70c8b120c9bde85e764648151fd683e5f7e46cb2",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/70c8b120c9bde85e764648151fd683e5f7e46cb2"
+    },
+    {
+      "path": "models/manifests/qwen2/1.5b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6f374f086c70beb1c586a20291dd64d963c6e31d",
+      "size": 299,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/6f374f086c70beb1c586a20291dd64d963c6e31d"
+    },
+    {
+      "path": "models/manifests/qwen3",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "2aeb8929a5f544a1659ffba27d3e6659d002e5bc",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/2aeb8929a5f544a1659ffba27d3e6659d002e5bc"
+    },
+    {
+      "path": "models/manifests/qwen3/1.7b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "52963d4fde4540f89fed8c233aa1ebd32ce142dc",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/52963d4fde4540f89fed8c233aa1ebd32ce142dc"
+    },
+    {
+      "path": "models/manifests/qwen3/1.7b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "37ebfbbc1eef127791edb9566e8e9644a156b246",
+      "size": 299,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/37ebfbbc1eef127791edb9566e8e9644a156b246"
+    },
+    {
+      "path": "models/manifests/qwen3/4b",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "10ad7e9f6a8218099586605c4fe828934f7f8b79",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/10ad7e9f6a8218099586605c4fe828934f7f8b79"
+    },
+    {
+      "path": "models/manifests/qwen3/4b/manifest.json",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "eba50d7ee02d6b9c90b953b2c6a289dc28ffc28c",
+      "size": 300,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/eba50d7ee02d6b9c90b953b2c6a289dc28ffc28c"
+    },
+    {
+      "path": "src",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "61a01ebaf7a335c05a0dec469876c5530b892670",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/61a01ebaf7a335c05a0dec469876c5530b892670"
+    },
+    {
+      "path": "src/CMakeLists.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9dfe0f6f1a848f3c51e6d7fc52328ef714944a10",
+      "size": 49,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/9dfe0f6f1a848f3c51e6d7fc52328ef714944a10"
+    },
+    {
+      "path": "src/apps",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "fb599a757eafb91c44066f15360c7d1189c1f8cd",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/fb599a757eafb91c44066f15360c7d1189c1f8cd"
+    },
+    {
+      "path": "src/apps/CMakeLists.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9a84b352a699fd78419b5215af0ab6d837d7df68",
+      "size": 25,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/9a84b352a699fd78419b5215af0ab6d837d7df68"
+    },
+    {
+      "path": "src/apps/cli",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "d564d0bc3dd917926892c55e3706cc116d5b165e",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/d564d0bc3dd917926892c55e3706cc116d5b165e"
+    },
+    {
+      "path": "src/apps/cli/.gitkeep",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "size": 0,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+    },
+    {
+      "path": "src/apps/server",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c8cda4d08e0a289059d0a2715f4d7982f3f2e34c",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/c8cda4d08e0a289059d0a2715f4d7982f3f2e34c"
+    },
+    {
+      "path": "src/apps/server/CMakeLists.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f326f9dd65f4185356230401e0cc6b0e8eb94f68",
+      "size": 436,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/f326f9dd65f4185356230401e0cc6b0e8eb94f68"
+    },
+    {
+      "path": "src/apps/server/app_component.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1865870b7460f22072096be96e35bf255c9a7685",
+      "size": 2528,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/1865870b7460f22072096be96e35bf255c9a7685"
+    },
+    {
+      "path": "src/apps/server/main.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b6b803bfee41da6dce71392fe7696b08cf21990e",
+      "size": 11467,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/b6b803bfee41da6dce71392fe7696b08cf21990e"
+    },
+    {
+      "path": "src/library",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9d9114127b73685fb7fd672062411a7979db87bd",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/9d9114127b73685fb7fd672062411a7979db87bd"
+    },
+    {
+      "path": "src/library/CMakeLists.txt",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "de1141951ae6f740e6d5906494b5a3fa56e9d49f",
+      "size": 2004,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/de1141951ae6f740e6d5906494b5a3fa56e9d49f"
+    },
+    {
+      "path": "src/library/config",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9fd60c3babe07391dac0f683e19bd97520e6393d",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/9fd60c3babe07391dac0f683e19bd97520e6393d"
+    },
+    {
+      "path": "src/library/config/static_config.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "940af6c995afeb3ec2db2f5f702491f81c3f5f82",
+      "size": 1725,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/940af6c995afeb3ec2db2f5f702491f81c3f5f82"
+    },
+    {
+      "path": "src/library/controller",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "1f6218b0f2210f123c5f5811322f104cf786062e",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/1f6218b0f2210f123c5f5811322f104cf786062e"
+    },
+    {
+      "path": "src/library/controller/controller.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d1e57ea7f3740619e9268399bb84a6923069591",
+      "size": 23572,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/1d1e57ea7f3740619e9268399bb84a6923069591"
+    },
+    {
+      "path": "src/library/controller/controller.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7303bfffecbdde17a2316bd136cb606d09bc3a0e",
+      "size": 3409,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/7303bfffecbdde17a2316bd136cb606d09bc3a0e"
+    },
+    {
+      "path": "src/library/controller/llm_generation_callback.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9345b9ac829fceef63711b0e67529aa76ecc7454",
+      "size": 8752,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/9345b9ac829fceef63711b0e67529aa76ecc7454"
+    },
+    {
+      "path": "src/library/controller/llm_generation_callback.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "9788ab5c5a2c86f67e3c53bdff406302fea40f3e",
+      "size": 3223,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/9788ab5c5a2c86f67e3c53bdff406302fea40f3e"
+    },
+    {
+      "path": "src/library/controller/pull_callback.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ff7257a7be3c834d0f2d271d7e82aee08a4ad155",
+      "size": 3574,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/ff7257a7be3c834d0f2d271d7e82aee08a4ad155"
+    },
+    {
+      "path": "src/library/controller/pull_callback.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3fd753356c1dc36bf9e8dcf30a8dfec0b2f8627d",
+      "size": 1452,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/3fd753356c1dc36bf9e8dcf30a8dfec0b2f8627d"
+    },
+    {
+      "path": "src/library/controller/writefile_callback.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8f945d99a32896d3c54647bdfea8b4112e2a7189",
+      "size": 1394,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/8f945d99a32896d3c54647bdfea8b4112e2a7189"
+    },
+    {
+      "path": "src/library/controller/writefile_callback.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aa43831e89847cb97e9feb20a304df92476ec87d",
+      "size": 1040,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/aa43831e89847cb97e9feb20a304df92476ec87d"
+    },
+    {
+      "path": "src/library/dto",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "7bc67beaa424064e8e20953ec44e732792c9826a",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/7bc67beaa424064e8e20953ec44e732792c9826a"
+    },
+    {
+      "path": "src/library/dto/DTOs.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da4ecd0246ded5ea2a7c411af8367aa0737ad13a",
+      "size": 6382,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/da4ecd0246ded5ea2a7c411af8367aa0737ad13a"
+    },
+    {
+      "path": "src/library/generation_context",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "7197b0b155c8e990d023e4f7f4e544e6d49dcd93",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/7197b0b155c8e990d023e4f7f4e544e6d49dcd93"
+    },
+    {
+      "path": "src/library/generation_context/deconfigure.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "3389992f9331c02f04f19fd8db6e0f0b2f5b8549",
+      "size": 884,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/3389992f9331c02f04f19fd8db6e0f0b2f5b8549"
+    },
+    {
+      "path": "src/library/generation_context/deconfigure.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c7b5442a942dd4e0c743930c8dcb263f24cde287",
+      "size": 591,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/c7b5442a942dd4e0c743930c8dcb263f24cde287"
+    },
+    {
+      "path": "src/library/generation_context/generation_context.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4549ada285b2e5c17a4fa92d17dd49573c73e751",
+      "size": 8390,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/4549ada285b2e5c17a4fa92d17dd49573c73e751"
+    },
+    {
+      "path": "src/library/generation_context/generation_context.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d0ecb8ee66fc5a38939d4241e8b8223f4dbd70a9",
+      "size": 2962,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/d0ecb8ee66fc5a38939d4241e8b8223f4dbd70a9"
+    },
+    {
+      "path": "src/library/model",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "cb0fd296eafbc831a1ae741aeae47d71abbefe37",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/cb0fd296eafbc831a1ae741aeae47d71abbefe37"
+    },
+    {
+      "path": "src/library/model/blob_resource.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "860d74694be6215ee0487d79a06985cae11c2cee",
+      "size": 21377,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/860d74694be6215ee0487d79a06985cae11c2cee"
+    },
+    {
+      "path": "src/library/model/blob_resource.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bac5912e23e46323ceb26e03dcda83a68f28e005",
+      "size": 3813,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/bac5912e23e46323ceb26e03dcda83a68f28e005"
+    },
+    {
+      "path": "src/library/model/resource.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5adcc64fecd9f6d4ec2d90fe0715e10ba0a6857d",
+      "size": 999,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/5adcc64fecd9f6d4ec2d90fe0715e10ba0a6857d"
+    },
+    {
+      "path": "src/library/model/simple_store.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "95d046b7e04c7a9d73207d345c14b6897e02d3b0",
+      "size": 2331,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/95d046b7e04c7a9d73207d345c14b6897e02d3b0"
+    },
+    {
+      "path": "src/library/model/simple_store.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e08d318820e55c9f6c47a48774839abca7b3aeaf",
+      "size": 760,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/e08d318820e55c9f6c47a48774839abca7b3aeaf"
+    },
+    {
+      "path": "src/library/model/store.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f7974f566dfedbefe9495f1a1bcf46118acaa53",
+      "size": 687,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/7f7974f566dfedbefe9495f1a1bcf46118acaa53"
+    },
+    {
+      "path": "src/library/tool_parsers",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "0afe297b5b10cd428527597557a8edd8eba1e868",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/0afe297b5b10cd428527597557a8edd8eba1e868"
+    },
+    {
+      "path": "src/library/tool_parsers/tool_call_parser.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "8404d51a1f3e22a4ba098747221866e40b2f1efe",
+      "size": 15138,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/8404d51a1f3e22a4ba098747221866e40b2f1efe"
+    },
+    {
+      "path": "src/library/tool_parsers/tool_call_parser.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "aae6cce6b54bb744d7ec71da19a98ffa7bc90aa7",
+      "size": 1399,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/aae6cce6b54bb744d7ec71da19a98ffa7bc90aa7"
+    },
+    {
+      "path": "src/library/utils",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "907ed6842861928aa3156f6d0765ea685c00dbcf",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/907ed6842861928aa3156f6d0765ea685c00dbcf"
+    },
+    {
+      "path": "src/library/utils/dto_json.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0566df5d7242b33944221a426bd207c7a6cc9902",
+      "size": 1770,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/0566df5d7242b33944221a426bd207c7a6cc9902"
+    },
+    {
+      "path": "src/library/utils/dto_json.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c9ba720fff547547fc39e64ef54efaa7d831b62b",
+      "size": 1639,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/c9ba720fff547547fc39e64ef54efaa7d831b62b"
+    },
+    {
+      "path": "src/library/utils/interface.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "dcc8e0e28d59127447ac6c375c6d8540afc603f5",
+      "size": 577,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/dcc8e0e28d59127447ac6c375c6d8540afc603f5"
+    },
+    {
+      "path": "src/library/utils/json_utils.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "754a4b757d597cea3b90573df22480372d2a3072",
+      "size": 1564,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/754a4b757d597cea3b90573df22480372d2a3072"
+    },
+    {
+      "path": "src/library/utils/path.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ae0ac8a4f0d1596431de70c2afb5ba612f3d63df",
+      "size": 879,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/ae0ac8a4f0d1596431de70c2afb5ba612f3d63df"
+    },
+    {
+      "path": "src/library/utils/path.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "84e98d882e08d57707833a9f09ffbc3673964d29",
+      "size": 1178,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/84e98d882e08d57707833a9f09ffbc3673964d29"
+    },
+    {
+      "path": "src/library/utils/sha256.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "90e6d72296d85e58c9ea6eb7fc922df2c0a5f441",
+      "size": 2000,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/90e6d72296d85e58c9ea6eb7fc922df2c0a5f441"
+    },
+    {
+      "path": "src/library/utils/sha256.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "930f1c41c4f3efd6b54d0691362c619d0322017a",
+      "size": 852,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/930f1c41c4f3efd6b54d0691362c619d0322017a"
+    },
+    {
+      "path": "src/library/utils/split.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "26eb9afe1483012d804ab4850cc0d76f62ebe8c3",
+      "size": 1830,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/26eb9afe1483012d804ab4850cc0d76f62ebe8c3"
+    },
+    {
+      "path": "src/library/utils/split.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "52cfe65553efe95409074a2098ef5482dae34861",
+      "size": 1344,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/52cfe65553efe95409074a2098ef5482dae34861"
+    },
+    {
+      "path": "src/library/utils/time.cpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4982ccbb1caca64cca1d5c933948255f18dc2ed7",
+      "size": 2961,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/4982ccbb1caca64cca1d5c933948255f18dc2ed7"
+    },
+    {
+      "path": "src/library/utils/time.hpp",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "487bb6e035df6d83755bb76816a8cc4a33f650eb",
+      "size": 754,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/487bb6e035df6d83755bb76816a8cc4a33f650eb"
+    },
+    {
+      "path": "thirdparty",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "2b8abd5233a233a28a055f9820f0baa08119d8b4",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/2b8abd5233a233a28a055f9820f0baa08119d8b4"
+    },
+    {
+      "path": "thirdparty/.clang-format-ignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "1d085cacc9f8eb95592633acb2b3baa26a9d04b0",
+      "size": 3,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/1d085cacc9f8eb95592633acb2b3baa26a9d04b0"
+    },
+    {
+      "path": "thirdparty/libguarded",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "0f64c471202e3722c8afaaa67ab91c3b32792847",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/0f64c471202e3722c8afaaa67ab91c3b32792847"
+    },
+    {
+      "path": "thirdparty/libguarded/include",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "9f74de4bd3b4df9523271fed030eacf2af766eb8",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/9f74de4bd3b4df9523271fed030eacf2af766eb8"
+    },
+    {
+      "path": "thirdparty/libguarded/include/libguarded",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "637fd55e81c448609a63de39379ae242b88b5ad4",
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/trees/637fd55e81c448609a63de39379ae242b88b5ad4"
+    },
+    {
+      "path": "thirdparty/libguarded/include/libguarded/cs_plain_guarded.h",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "73b341b675090d516f86035a50b77a6b54c02962",
+      "size": 8591,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/73b341b675090d516f86035a50b77a6b54c02962"
+    },
+    {
+      "path": "typos.toml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "bc1afb21c19a02a0ceae5365c14a3f85459c9297",
+      "size": 79,
+      "url": "https://api.github.com/repos/hailo-ai/hailo_model_zoo_genai/git/blobs/bc1afb21c19a02a0ceae5365c14a3f85459c9297"
+    }
+  ],
+  "truncated": false
+}

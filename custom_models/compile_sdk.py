@@ -1,0 +1,85 @@
+"""
+compile_sdk.py - ONNX -> HEF with the Hailo Dataflow Compiler's Python SDK.
+
+Runs INSIDE the compiler's Docker image (the hailo_sdk_client package only exists there):
+    bash compile_in_docker.sh _downloads/mobilenetv4_conv_small
+Flow and calls are those of the Hailo Dataflow Compiler v5.5.0 User Guide (sections 4.2 to 4.4):
+parse the ONNX into a Hailo Archive, add the normalisation layer through a model script, run
+the optimisation (which quantizes the model with the calibration set), compile to HEF.
+
+The model folder must contain the model (.onnx) and its description (.json) written by
+export_onnx.py, and calib_set.npy built by make_calib.py.
+"""
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+from hailo_sdk_client import ClientRunner
+
+
+def timed(label, fn):
+    t = time.time()
+    out = fn()
+    print(f"[compile] {label}: {time.time() - t:.0f} s", flush=True)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("model_dir")
+    ap.add_argument("--arch", default="hailo10h")
+    ap.add_argument("--calib", default="calib_set.npy")
+    ap.add_argument("--out", default="build")
+    ap.add_argument("--calib-images", type=int, default=0, help="use only the first N images (0 = all)")
+    a = ap.parse_args()
+
+    folder = Path(a.model_dir)
+    infos = sorted(p for p in folder.glob("*.json"))
+    if len(infos) != 1:
+        sys.exit(f"expected one model .json in {folder}, found {[p.name for p in infos]}")
+    info = json.loads(infos[0].read_text(encoding="utf-8"))
+    onnx = folder / info["file"]
+    stem = onnx.stem
+    out = folder / a.out
+    out.mkdir(exist_ok=True)
+
+    # mean / std on the 0..255 scale, as the model zoo writes them for PyTorch models
+    mean = [round(float(m) * 255, 3) if max(info["mean"]) <= 1 else float(m) for m in info["mean"]]
+    std = [round(float(s) * 255, 3) if max(info["std"]) <= 1 else float(s) for s in info["std"]]
+    alls = f"normalization1 = normalization({mean}, {std})\n"
+    (out / f"{stem}.alls").write_text(alls, encoding="utf-8")
+
+    calib = np.load(folder / a.calib)
+    if a.calib_images:
+        calib = calib[: a.calib_images]
+    print(f"[compile] {onnx.name}: input {info['input_shape']}, calibration {calib.shape} {calib.dtype}", flush=True)
+
+    # 1. parse: ONNX -> Hailo Archive with native weights
+    runner = ClientRunner(hw_arch=a.arch)
+    start, end = info["input_name"], [info["output_name"]]
+    timed("parse", lambda: runner.translate_onnx_model(
+        str(onnx), net_name=stem, start_node_names=[start], end_node_names=end,
+        net_input_shapes={start: tuple(info["input_shape"])}))
+    har = out / f"{stem}_hailo_model.har"
+    runner.save_har(str(har))
+
+    # 2. optimise with the calibration set (adds the normalisation layer, quantizes)
+    runner = ClientRunner(har=str(har))
+    runner.load_model_script(alls)
+    timed("optimize (quantization)", lambda: runner.optimize(calib))
+    quantized = out / f"{stem}_quantized.har"
+    runner.save_har(str(quantized))
+
+    # 3. compile to HEF
+    runner = ClientRunner(har=str(quantized))
+    hef = timed("compile", lambda: runner.compile())
+    hef_path = out / f"{stem}.hef"
+    hef_path.write_bytes(hef)
+    print(f"[compile] wrote {hef_path} ({len(hef) / 1e6:.1f} MB)", flush=True)
+
+
+if __name__ == "__main__":
+    main()

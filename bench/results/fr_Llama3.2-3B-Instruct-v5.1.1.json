@@ -1,0 +1,324 @@
+[
+  {
+    "model": "Llama3.2-3B-Instruct-v5.1.1",
+    "status": "ok",
+    "load_s": 17.776178100000834,
+    "score": 0.5294117647058824,
+    "by_category": {
+      "culture": 0.6,
+      "langue": 0.4,
+      "logique": 0.5,
+      "lecture": 0.6666666666666666
+    },
+    "details": [
+      {
+        "category": "culture",
+        "question": "Quelle est la capitale de l'Australie ?",
+        "answer": "B",
+        "raw": "B. Canberra.<|eot_id|>",
+        "expected": "B",
+        "ok": true,
+        "s": 2.53
+      },
+      {
+        "category": "culture",
+        "question": "Qui a écrit le roman « L'Étranger » ?",
+        "answer": "A",
+        "raw": "A) Albert Camus. \n\nCette<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 3.64
+      },
+      {
+        "category": "culture",
+        "question": "En quelle année le mur de Berlin est-il tombé ?",
+        "answer": "C",
+        "raw": "C. 1989.<|eot_id|>",
+        "expected": "C",
+        "ok": true,
+        "s": 3.26
+      },
+      {
+        "category": "culture",
+        "question": "Quel est le plus long fleuve de France ?",
+        "answer": "B",
+        "raw": "B. Le Rhône.<|eot_id|><|eot_id|>",
+        "expected": "A",
+        "ok": false,
+        "s": 3.64
+      },
+      {
+        "category": "culture",
+        "question": "Combien de planètes compte le système solaire ?",
+        "answer": "A",
+        "raw": "A. 8<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 2.51
+      },
+      {
+        "category": "culture",
+        "question": "Qui a peint « La Nuit étoilée » ?",
+        "answer": "D",
+        "raw": "D. Vincent van Gogh. \n\n<|eot_id|>",
+        "expected": "D",
+        "ok": true,
+        "s": 3.63
+      },
+      {
+        "category": "culture",
+        "question": "Quel pays d'Europe (hors Russie) a la plus grande population ?",
+        "answer": "A",
+        "raw": "A) La France.<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 2.88
+      },
+      {
+        "category": "culture",
+        "question": "Quelle est la monnaie du Japon ?",
+        "answer": "A",
+        "raw": "A. Le won<|eot_id|>",
+        "expected": "C",
+        "ok": false,
+        "s": 2.51
+      },
+      {
+        "category": "culture",
+        "question": "Qui a développé la théorie de la relativité ?",
+        "answer": "B",
+        "raw": ".B) Albert Einstein.<|start_header_id|>assistant|(\n<|eot_id|",
+        "expected": "B",
+        "ok": true,
+        "s": 3.64
+      },
+      {
+        "category": "culture",
+        "question": "Quel océan borde la côte ouest du Portugal ?",
+        "answer": "A",
+        "raw": "A. L'océan Atl<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 4.65
+      },
+      {
+        "category": "langue",
+        "question": "Quelle phrase est correctement orthographiée ?",
+        "answer": "A",
+        "raw": "A.<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 1.77
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Il faut qu'il ___ vite. »",
+        "answer": "C",
+        "raw": "C) viendrait<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 2.9
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot est un synonyme de « rapide » ?",
+        "answer": "A",
+        "raw": "A. lent.<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 2.53
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Les livres que j'___ lus. »",
+        "answer": "A",
+        "raw": "A. Les livres que j'<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 3.64
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot prend un accent circonflexe ?",
+        "answer": "A",
+        "raw": "A. chaine<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 2.51
+      },
+      {
+        "category": "langue",
+        "question": "Quelle phrase est au passé composé ?",
+        "answer": "B",
+        "raw": "B. J'ai mangé. est<|eot_id|>",
+        "expected": "B",
+        "ok": true,
+        "s": 3.65
+      },
+      {
+        "category": "langue",
+        "question": "Quel est le pluriel de « cheval » ?",
+        "answer": "A",
+        "raw": "A. chevals.<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 2.89
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot est un antonyme de « ancien » ?",
+        "answer": "B",
+        "raw": "B. récent.<|eot_id|>",
+        "expected": "B",
+        "ok": true,
+        "s": 2.9
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Elle habite ___ Portugal. »",
+        "answer": "B",
+        "raw": "B. en<|eot_id|>",
+        "expected": "A",
+        "ok": false,
+        "s": 2.14
+      },
+      {
+        "category": "langue",
+        "question": "Quelle est la bonne forme ?",
+        "answer": "B",
+        "raw": "B. Les enfants joue deh<|eot_id|>",
+        "expected": "A",
+        "ok": false,
+        "s": 4.65
+      },
+      {
+        "category": "logique",
+        "question": "Un train part à 14 h 35 et roule 2 h 50. À quelle heure arrive-t-il ?",
+        "answer": "B",
+        "raw": "B. 17 h 25.<|eot_id|>",
+        "expected": "B",
+        "ok": true,
+        "s": 4.64
+      },
+      {
+        "category": "logique",
+        "question": "Quel nombre continue la suite 2, 4, 8, 16, ... ?",
+        "answer": "C",
+        "raw": "C) 32. \n\nExplication<|eot_id|>",
+        "expected": "C",
+        "ok": true,
+        "s": 3.65
+      },
+      {
+        "category": "logique",
+        "question": "Tous les chats sont des mammifères. Félix est un chat. Donc :",
+        "answer": "A",
+        "raw": "A. Félix est un chat et<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 4.64
+      },
+      {
+        "category": "logique",
+        "question": "Combien font 15 % de 200 ?",
+        "answer": "B",
+        "raw": "B. 20.<|eot_id|>",
+        "expected": "C",
+        "ok": false,
+        "s": 2.9
+      },
+      {
+        "category": "logique",
+        "question": "Pierre est plus grand que Paul. Paul est plus grand que Jacques. Qui est le plus petit ?",
+        "answer": "B",
+        "raw": "B. Paul.<|eot_id|>",
+        "expected": "C",
+        "ok": false,
+        "s": 2.51
+      },
+      {
+        "category": "logique",
+        "question": "Une pomme coûte 0,80 €. Combien coûtent 3 pommes ?",
+        "answer": "A",
+        "raw": "A) 2,40 €.<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 4.64
+      },
+      {
+        "category": "logique",
+        "question": "Si aujourd'hui est mardi, quel jour serons-nous après 3 jours ?",
+        "answer": "B",
+        "raw": "B. Jeudi.<|start_header_id|>assistantZeroWidthSpace<|eot_id|",
+        "expected": "A",
+        "ok": false,
+        "s": 3.65
+      },
+      {
+        "category": "logique",
+        "question": "Sur 10 pièces, 3 sont usées. Combien sont en bon état ?",
+        "answer": "B",
+        "raw": "B. 5<|eot_id|>",
+        "expected": "C",
+        "ok": false,
+        "s": 2.52
+      },
+      {
+        "category": "lecture",
+        "question": "« Marie a acheté trois pommes et deux poires. » Combien de fruits a-t-elle achetés ?",
+        "answer": "A",
+        "raw": "A. 3<|eot_id|>",
+        "expected": "C",
+        "ok": false,
+        "s": 2.52
+      },
+      {
+        "category": "lecture",
+        "question": "Dans « Le renard roux traverse le champ », qui traverse le champ ?",
+        "answer": "B",
+        "raw": "B. Le renARD<|eot_id|>",
+        "expected": "B",
+        "ok": true,
+        "s": 2.89
+      },
+      {
+        "category": "lecture",
+        "question": "« Luc est parti avant Nina, mais après Sam. » Qui est parti en dernier ?",
+        "answer": "B",
+        "raw": "B. Nina.<|eot_id|>",
+        "expected": "B",
+        "ok": true,
+        "s": 2.51
+      },
+      {
+        "category": "lecture",
+        "question": "Quel est le sujet principal de « Les abeilles pollinisent les fleurs et produisent du miel. » ?",
+        "answer": "C",
+        "raw": "C) Les fleuras.<|eot_id|>",
+        "expected": "B",
+        "ok": false,
+        "s": 4.26
+      },
+      {
+        "category": "lecture",
+        "question": "Quel mot est un synonyme de « navire » ?",
+        "answer": "A",
+        "raw": "A. Bateau est un synonyme<|eot_id|>",
+        "expected": "A",
+        "ok": true,
+        "s": 3.64
+      },
+      {
+        "category": "lecture",
+        "question": "« Il pleut depuis ce matin. » Quelle phrase résume le mieux la situation ?",
+        "answer": "C",
+        "raw": "C. Il pleut depuis ce mat<|eot_id|>",
+        "expected": "C",
+        "ok": true,
+        "s": 4.65
+      }
+    ],
+    "sample": "Je suis un modèle de langage capable de fournir des réponses à vos questions et de discuter avec vous sur une large gamme de sujets.<|eot_id|>",
+    "sample_s": 12.99
+  }
+]

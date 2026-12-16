@@ -1,0 +1,112 @@
+# Journal du projet UGen300
+
+Compte rendu chronologique, succès et échecs compris. Détails mesurés dans
+`bench/results/REPORT.md`, mode d'emploi dans `README.md`.
+
+## Matériel et départ (15 décembre 2026)
+
+- Module ASUS UGen300 USB (Hailo-10H, variante 8 Go) sur un NUCBOX EVO-X2 (AMD), Windows 11.
+- But : installation, bench complet (token/s, latence, img/s, Whisper), import de modèles propres.
+
+## 1. Installation
+
+| Étape | Résultat |
+|---|---|
+| Pilote USB + HailoRT 5.5.0 (paquet ASUS) | OK |
+| Firmware | OK après flash de l'image de provisionnement ASUS (« firmware version is incompatible » sinon) |
+| Service `hailo_usb_service` | Doit rester en automatique : le module n'a pas de firmware persistant, le service le charge à chaque branchement |
+| Python 3.12, `hailort` 5.5.0, OpenCV… | OK dans `.venv` |
+
+Échecs de cette phase :
+
+- J'ai désactivé `hailo_usb_service` sur une fausse déduction : le module n'était plus
+  provisionné après rebranchement. Corrigé le soir même.
+- Essai d'une chaîne sous WSL (HailoRT 5.2.2 / 5.3.0, usbipd) : refus de mise à jour du
+  firmware (« FWU failed », « Unsupported build info v1.13.0 »). Abandonné.
+- L'outil graphique « Hailo USB FW Update » est élevé : impossible à piloter.
+
+## 2. Le blocage du module (résolu)
+
+Pendant des heures le module se coupait (« Communication closed », status 62), se réamorisait
+seul, ou ne revenait qu'après débranchement. Diagnostics erronés en cascade : le service, les
+images firmware, un modèle précis, la version de HailoRT, `hailortcli identify`, des processus
+zombies. Rebranchages manuels répétés, très coûteux pour l'utilisateur.
+
+**Cause réelle (trouvée à 23 h 29) :** réglage Windows « Gestion de l'alimentation du lien
+USB 3 » (« USB 3 Link Power Management ») sur économie maximale. Désactivé (AC et batterie),
+le module est devenu stable pour des heures. La suspension sélective USB a aussi été coupée.
+
+Nettoyage fait ensuite : partage usbipd supprimé, tâches planifiées temporaires supprimées.
+
+## 3. Bench complet (nuit du 15 au 16)
+
+26 modèles (13 vision, 8 LLM, 2 VLM, 3 Whisper), un processus par modèle : **26/26 réussis**.
+Nos débits LLM correspondent aux chiffres publiés par Hailo à 5 % près.
+
+Corrections faites en route :
+
+- Llama 3.2 refuse le prompt en liste typée (`HAILO_INTERNAL_FAILURE`) : il faut une chaîne.
+- `temperature=0` refusé par l'API GenAI : `do_sample=False` seul.
+- Modèles à plusieurs sorties ou entrées : liaison par nom.
+- Deux processus en même temps sur le module : le second reçoit `HAILO_LIBUSB_FAILURE`.
+- Taux d'erreur Whisper : textes de référence sans accents (accents ignorés désormais) et
+  taux calculé à tort sur les traductions (comparaison d'un texte anglais à un texte français).
+
+## 4. Modèles hors du zoo (16 décembre)
+
+Constat vérifié : les LLM, VLM et Whisper ne peuvent pas être compilés soi-même (Hailo ne
+fournit pas l'outil ; projet communautaire expérimental qui échoue sur les vraies tailles).
+Whisper large-v3-turbo et Mistral n'existent pas au format HEF.
+
+Mesures ajoutées :
+
+| Modèle | Résultat |
+|---|---|
+| Whisper-Medium | 1,0 à 1,3× temps réel ; le seul correct en français (19 % de mots faux) |
+| Qwen3-VL-4B | coupe le module au chargement, sauf tokenisation côté client : 2,4 tok/s, premier token à 3,5 s |
+| Llama 3.2 3B (retiré de la liste Hailo, encore sur le serveur 5.1.1) | se charge, mais 2,7 tok/s |
+| 11 modèles vision du zoo Hailo-10H | mesurés ; YOLO26 n'apporte rien sur USB |
+| Sonde française (34 questions) | Qwen3-4B 88 %, Gemma4-E2B 59 %, Qwen2 50 %, Llama 1B 44 % |
+| Coûts Whisper | Medium : 1,04 s par fenêtre de 10 s, 133 ms par token → turbo projeté à 2,6–2,9× temps réel |
+
+Échecs : première ouverture de Qwen3-VL-4B (module coupé), sonde à 0 % pour DeepSeek-R1
+(modèle de raisonnement, non mesurable ainsi), deux modèles à plusieurs entrées rejetés par
+le bench avant correction.
+
+## 5. Compilateur Hailo (16 décembre)
+
+- Docker Desktop démarré, intégré à WSL Ubuntu (réglage `IntegratedWslDistros`).
+- Compte Hailo connecté par l'utilisateur dans le navigateur intégré ; suite
+  `hailo_ai_sw_suite_2026-10_docker.zip` (8,08 Go) téléchargée, image (29,3 Go) chargée.
+- Deux erreurs à ma charge : montage de l'espace de travail sur `/local`, ce qui masquait la
+  suite entière ; `pip install torchmetrics` sans précaution, qui a remplacé le PyTorch de la
+  suite. Conteneur recréé, paquet ajouté sans dépendances.
+- L'image officielle manque du paquet `torchmetrics`, sans lequel le SDK ne s'importe pas.
+
+**Première compilation d'un modèle hors zoo (MobileNetV4-Conv-Small, absent du zoo Hailo) :**
+
+| Étape | Temps |
+|---|---|
+| Analyse de l'ONNX | 1 s |
+| Optimisation / quantification (112 images) | 43 s |
+| Compilation | 15 s |
+
+Résultat `.hef` 3,5 Mo, tourne sur le module : 2,8 ms, 354 img/s, 1 068 img/s en lot de 8.
+
+**Échec en cours :** précision. Même classe que le modèle d'origine sur 51 images sur 128.
+Vérification étape par étape dans l'émulateur du compilateur : analyse 16/16, couche de
+normalisation 16/16, **quantification 6/16**. Le compilateur avait prévenu : niveau
+d'optimisation réduit à 0 faute de 1 024 images et de GPU. Piste en cours : plus d'images de
+calibration et niveau d'optimisation plus élevé.
+
+## Règles mesurées sur cette carte
+
+- Décodage LLM : tok/s ≈ 14 Go/s ÷ taille du `.hef` en Go.
+- L'USB ajoute 12 à 25 ms par appel synchrone : les modèles légers sont limités par le câble.
+- Contexte limité à 2 048 tokens pour tous les LLM et VLM fournis.
+
+## Reste à faire
+
+- Retrouver la précision du modèle compilé, puis compiler un modèle utile (détection, OCR).
+- Demander Whisper large-v3-turbo et Ministral-3 3B à Hailo sur leur forum.
+- Démos ASUS non essayées sous Python 3.12.

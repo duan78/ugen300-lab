@@ -1,0 +1,181 @@
+[
+  {
+    "model": "Whisper-Small",
+    "status": "ok",
+    "size_mb": 408.2,
+    "load_s": 3.703218200000265,
+    "results": [
+      {
+        "audio": "en_30s",
+        "language": "en",
+        "task": "transcribe",
+        "duration_s": 41.9,
+        "process_s": {
+          "n": 2,
+          "mean": 12.233030100001997,
+          "median": 12.233030100001997,
+          "p95": 12.24389390000215,
+          "min": 12.222166300001845,
+          "max": 12.24389390000215
+        },
+        "real_time_factor": 0.29195775894992837,
+        "speed_x_realtime": 3.42515302075429,
+        "wer": 0.034782608695652174,
+        "reference": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board, and the results are encouraging. Power consumption dropped by fifteen percent, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost four minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday, and the report is expected within ten working days. If the results hold, we can move to the pilot build as planned.",
+        "transcript": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board, and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the the field. The remaining issue is the calibration step, which still takes almost four minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday, and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned."
+      },
+      {
+        "audio": "en_5s",
+        "language": "en",
+        "task": "transcribe",
+        "duration_s": 5.765,
+        "process_s": {
+          "n": 2,
+          "mean": 1.603035699999964,
+          "median": 1.603035699999964,
+          "p95": 1.6036485000004177,
+          "min": 1.6024228999995103,
+          "max": 1.6036485000004177
+        },
+        "real_time_factor": 0.2780634345186408,
+        "speed_x_realtime": 3.5963016918463695,
+        "wer": 0.0,
+        "reference": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village.",
+        "transcript": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+      },
+      {
+        "audio": "en_60s",
+        "language": "en",
+        "task": "transcribe",
+        "duration_s": 62.125,
+        "process_s": {
+          "n": 2,
+          "mean": 21.61635919999935,
+          "median": 21.61635919999935,
+          "p95": 21.61748720000105,
+          "min": 21.615231199997652,
+          "max": 21.61748720000105
+        },
+        "real_time_factor": 0.3479494438631686,
+        "speed_x_realtime": 2.873980739550343,
+        "wer": 0.046511627906976744,
+        "reference": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, they argued about safety brakes, and they worried that speeds of thirty miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first data network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago.",
+        "transcript": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in south Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, they argued about safety breaks, and they worried that speeds of 30mph might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables, and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first Dayton network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high-speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago."
+      },
+      {
+        "audio": "fr_30s",
+        "language": "fr",
+        "task": "transcribe",
+        "duration_s": 47.925,
+        "process_s": {
+          "n": 2,
+          "mean": 14.021961800001009,
+          "median": 14.021961800001009,
+          "p95": 14.022179700001288,
+          "min": 14.021743900000729,
+          "max": 14.022179700001288
+        },
+        "real_time_factor": 0.2925813625456653,
+        "speed_x_realtime": 3.417852700183262,
+        "wer": 0.4263565891472868,
+        "reference": "Bonjour a tous, et merci d etre presents pour la revue de projet de ce jour. Pendant les trois dernieres semaines, l equipe d ingenierie a teste la nouvelle carte de capteurs, et les resultats sont encourageants. La consommation energetique a baisse de quinze pour cent, ce qui nous donne deux jours d autonomie supplementaires sur le terrain. Le point qui reste a resoudre est l etalonnage, qui prend encore pres de quatre minutes par unite sur la chaine de production. La fabrication nous a demandes de descendre sous la minute avant la fin du trimestre. L assurance qualite lancera la prochaine campagne d essais lundi, et le rapport est attendu sous dix jours ouvrables. Si les resultats se confirment, nous pourrons passer a la phase pilote comme prevu.",
+        "transcript": "Bonjour \u00e0 tout, et merci d'\u00eatre pr\u00e9sentes pour la revue de projet de ce jour. Pend les trois derni\u00e8res semaines et les r\u00e9sultats sont encourageants. La consommation \u00e9nerg\u00e9tique abaisse de 15%, de 15% ce qui nous donne deux jours d'\u00e9autonomie suppl\u00e9mentaire sur le terrain. qui reste \u00e0 re-soud et tel et tel-honnage, qui prend encore pr\u00e8s de 4 minutes par une aide sur la cha\u00eene de production. La fabrication nous a demande de descendre sous la minute avant la fin du trimestre. Surance-Qalit\u00e9 lancera la prochaine campagne d'E, et c'est lundi, et le rapport est attendu \u00e0 la phase pilot comme pr\u00e9vue."
+      },
+      {
+        "audio": "fr_30s",
+        "language": "fr",
+        "task": "translate",
+        "duration_s": 47.925,
+        "process_s": {
+          "n": 2,
+          "mean": 13.144236350000938,
+          "median": 13.144236350000938,
+          "p95": 13.14474060000066,
+          "min": 13.143732100001216,
+          "max": 13.14474060000066
+        },
+        "real_time_factor": 0.27426679916538216,
+        "speed_x_realtime": 3.646084772357017,
+        "wer": null,
+        "reference": "Bonjour a tous, et merci d etre presents pour la revue de projet de ce jour. Pendant les trois dernieres semaines, l equipe d ingenierie a teste la nouvelle carte de capteurs, et les resultats sont encourageants. La consommation energetique a baisse de quinze pour cent, ce qui nous donne deux jours d autonomie supplementaires sur le terrain. Le point qui reste a resoudre est l etalonnage, qui prend encore pres de quatre minutes par unite sur la chaine de production. La fabrication nous a demandes de descendre sous la minute avant la fin du trimestre. L assurance qualite lancera la prochaine campagne d essais lundi, et le rapport est attendu sous dix jours ouvrables. Si les resultats se confirment, nous pourrons passer a la phase pilote comme prevu.",
+        "transcript": "Hello everyone, and thank you for being present for the project review of this day. For the last three weeks, the engineering team is testing the new sensor and the results are encouraging. The energy consumption drops by 15%, which gives us 2 days of additional autonomy on the field. The point remains to be solved is the the sewage, which takes more than 4 minutes by a guide on the production chain to descend the minute before the end of the trimester. The quality assurance will launch the next year's next If the results confirm themselves confirm, we will be able to go to the pilot phase as planned. as expected."
+      },
+      {
+        "audio": "fr_5s",
+        "language": "fr",
+        "task": "transcribe",
+        "duration_s": 6.585,
+        "process_s": {
+          "n": 2,
+          "mean": 3.4253518499990605,
+          "median": 3.4253518499990605,
+          "p95": 3.4261033999973733,
+          "min": 3.4246003000007477,
+          "max": 3.4261033999973733
+        },
+        "real_time_factor": 0.5201749202732059,
+        "speed_x_realtime": 1.9224302461079454,
+        "wer": 0.3888888888888889,
+        "reference": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village.",
+        "transcript": "Le renaar brin rapide sautre par dessus, le chien para\u00eet se, pendant que la pluie tombe doucement sur le village."
+      },
+      {
+        "audio": "fr_5s",
+        "language": "fr",
+        "task": "translate",
+        "duration_s": 6.585,
+        "process_s": {
+          "n": 2,
+          "mean": 2.038067100000262,
+          "median": 2.038067100000262,
+          "p95": 2.0381123000006482,
+          "min": 2.038021899999876,
+          "max": 2.0381123000006482
+        },
+        "real_time_factor": 0.3095014578588097,
+        "speed_x_realtime": 3.2310025513876126,
+        "wer": null,
+        "reference": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village.",
+        "transcript": "The tree jumps over the tree, the dog seems to be growing, while the rain is slowly falling on the village"
+      },
+      {
+        "audio": "fr_60s",
+        "language": "fr",
+        "task": "transcribe",
+        "duration_s": 68.54,
+        "process_s": {
+          "n": 2,
+          "mean": 23.906828600000154,
+          "median": 23.906828600000154,
+          "p95": 23.910925500000303,
+          "min": 23.902731700000004,
+          "max": 23.910925500000303
+        },
+        "real_time_factor": 0.34880111759556687,
+        "speed_x_realtime": 2.8669632909820404,
+        "wer": 0.33004926108374383,
+        "reference": "Mesdames et messieurs, bienvenue a la conference de ce soir sur l histoire du chemin de fer. En 1804, la premiere locomotive a vapeur a tracte une charge de fonte le long d une voie au pays de Galles, et au milieu du siecle suivant les trains reliaient deja toutes les grandes villes d Europe. Les ingenieurs de cette epoque ont rencontre des problemes qui nous sont familiers. Il fallait se mettre d accord sur l ecartement des rails, on debattait des freins de securite, et certains craignaient qu une vitesse de trente milles a l heure ne soit nocive pour le corps humain. Les gares sont devenues les portes fieres de leurs villes, et les hotels, les horaires et les paniers repas se sont developpes autour d elles. Les lignes de telegraphe posees le long des voies formaient le premier reseau de donnees, qui permettait a un aiguilleur de savoir ou se trouvait chaque train. Quand l automobile est arrivee, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramene les voyageurs. Aujourd hui un train quitte Paris et arrive a Lyon deux heures plus tard, alors que le meme voyage durait presque une journee il y a un siecle.",
+        "transcript": "M'\u00e9dames et messieurs, bienvenue \u00e0 la conf\u00e9rence de ce soir sur est l'histoire du chemin de fer. En 1804, la premi\u00e8re locomotive \u00e0 vapeur attaque une charge de fonte de fonte le Londais une voie au pays de Galle, et au milieu du si\u00e8cle, suivant les trains reliai \u00e0 d\u00e9j\u00e0 toutes les grandes villes d'Europe. Les ing\u00e9eurs de cette \u00e9poque ont rencontre des probl\u00e8mes qui nous sont familiers. Il fallait se mettre des accords sur elle, et quartement des rails, on debattait des freins de s\u00e9curit\u00e9, et certains craignettes, une vitesse de 30 000 \u00e0 elles-h, le soin ossif pour le corps humain. Les gares sont devenues les portes fierces de leur ville, et les hotels, les horaires et les paniers repas se sont d\u00e9velopp on des voies form\u00e9 le premier r\u00e9se de Danze qui permettait \u00e0 un aiguilleur de savoir se trouvait chaque train. Quand l'Automobile est arriv\u00e9e, beaucoup de lignes secondaires ont fermes un train quitte Paris et arrive \u00e0 Lyon, 2h00 plus tard, alors que le m\u00eame voyage durait presque une journ\u00e9e"
+      },
+      {
+        "audio": "fr_60s",
+        "language": "fr",
+        "task": "translate",
+        "duration_s": 68.54,
+        "process_s": {
+          "n": 2,
+          "mean": 19.646581349999906,
+          "median": 19.646581349999906,
+          "p95": 19.649599700002,
+          "min": 19.643562999997812,
+          "max": 19.649599700002
+        },
+        "real_time_factor": 0.2866440231981311,
+        "speed_x_realtime": 3.4886476572678804,
+        "wer": null,
+        "reference": "Mesdames et messieurs, bienvenue a la conference de ce soir sur l histoire du chemin de fer. En 1804, la premiere locomotive a vapeur a tracte une charge de fonte le long d une voie au pays de Galles, et au milieu du siecle suivant les trains reliaient deja toutes les grandes villes d Europe. Les ingenieurs de cette epoque ont rencontre des problemes qui nous sont familiers. Il fallait se mettre d accord sur l ecartement des rails, on debattait des freins de securite, et certains craignaient qu une vitesse de trente milles a l heure ne soit nocive pour le corps humain. Les gares sont devenues les portes fieres de leurs villes, et les hotels, les horaires et les paniers repas se sont developpes autour d elles. Les lignes de telegraphe posees le long des voies formaient le premier reseau de donnees, qui permettait a un aiguilleur de savoir ou se trouvait chaque train. Quand l automobile est arrivee, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramene les voyageurs. Aujourd hui un train quitte Paris et arrive a Lyon deux heures plus tard, alors que le meme voyage durait presque une journee il y a un siecle.",
+        "transcript": "Ladies and gentlemen, welcome to the conference tonight on the history of the railway. In 1804, the first locomotive was to attract a wave-load of waves a voice to the Gaal and the middle of the century, the trains are already linked to all the cities of Europe. The engineers of this time met problems that are familiar to us. We had to put on it to the railways. They were fighting security brakes, and some of them were afraid of a speed of 30,000 hours of being nocience for the human body. of their city and hotels, the horrors and the baths are developed around them. The lines of telegraphs along the voice formed the first network of Dans that allowed a needle to know where to find each train arrived, many secondary lines are closed, but the great speed has brought the travelers. Today, a train leaves Paris and arrives in Lyon 2 hours later, while the same journey will last almost a day, there is a century."
+      }
+    ]
+  }
+]

@@ -1,0 +1,33 @@
+﻿**********************
+Début de la transcription Windows PowerShell
+Heure de début : 20261215185616
+Nom d'utilisateur : NUCBOX_EVO-X2\Arnaud
+Utilisateur runAs :  NUCBOX_EVO-X2\Arnaud
+Nom de la configuration : 
+Ordinateur : NUCBOX_EVO-X2 (Microsoft Windows NT 10.0.26300.0)
+Application hôte : C:\WINDOWS\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\Users\Arnaud\Desktop\ugen300\scripts\restart_hailo.ps1
+ID de processus : 34172
+PSVersion: 5.1.26100.10248
+PSEdition: Desktop
+PSCompatibleVersions: 1.0, 2.0, 3.0, 4.0, 5.0, 5.1.26100.10248
+BuildVersion: 10.0.26100.10248
+CLRVersion: 4.0.30319.42000
+WSManStackVersion: 3.0
+PSRemotingProtocolVersion: 2.3
+SerializationVersion: 1.1.0.1
+**********************
+
+Name               Status
+----               ------
+hailo_usb_service Running
+
+
+Utilitaire Plug-and-Play Microsoft
+
+Redémarrage de l'appareil :         USB\VID_0B05&PID_1D6F\HRT-USB-001
+La finalisation des opérations de configuration nécessite un redémarrage système !
+restart USB\VID_0B05&PID_1D6F\HRT-USB-001 -> 3010
+**********************
+Fin de la transcription Windows PowerShell
+Heure de fin : 20261215185628
+**********************

@@ -1,0 +1,324 @@
+[
+  {
+    "model": "Qwen2.5-Coder-1.5B-Instruct",
+    "status": "ok",
+    "load_s": 8.109411099998397,
+    "score": 0.29411764705882354,
+    "by_category": {
+      "culture": 0.5,
+      "langue": 0.3,
+      "logique": 0.125,
+      "lecture": 0.16666666666666666
+    },
+    "details": [
+      {
+        "category": "culture",
+        "question": "Quelle est la capitale de l'Australie ?",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 0.44
+      },
+      {
+        "category": "culture",
+        "question": "Qui a écrit le roman « L'Étranger » ?",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.75
+      },
+      {
+        "category": "culture",
+        "question": "En quelle année le mur de Berlin est-il tombé ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "culture",
+        "question": "Quel est le plus long fleuve de France ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "culture",
+        "question": "Combien de planètes compte le système solaire ?",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 0.44
+      },
+      {
+        "category": "culture",
+        "question": "Qui a peint « La Nuit étoilée » ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "D",
+        "ok": true,
+        "s": 0.44
+      },
+      {
+        "category": "culture",
+        "question": "Quel pays d'Europe (hors Russie) a la plus grande population ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "culture",
+        "question": "Quelle est la monnaie du Japon ?",
+        "answer": "C",
+        "raw": "C<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 0.44
+      },
+      {
+        "category": "culture",
+        "question": "Qui a développé la théorie de la relativité ?",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 0.44
+      },
+      {
+        "category": "culture",
+        "question": "Quel océan borde la côte ouest du Portugal ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.75
+      },
+      {
+        "category": "langue",
+        "question": "Quelle phrase est correctement orthographiée ?",
+        "answer": "C",
+        "raw": "C<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.75
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Il faut qu'il ___ vite. »",
+        "answer": "C",
+        "raw": "C) viendra<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.79
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot est un synonyme de « rapide » ?",
+        "answer": "B",
+        "raw": "B) vif<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 0.79
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Les livres que j'___ lus. »",
+        "answer": "D",
+        "raw": "D)<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.56
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot prend un accent circonflexe ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "langue",
+        "question": "Quelle phrase est au passé composé ?",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 0.74
+      },
+      {
+        "category": "langue",
+        "question": "Quel est le pluriel de « cheval » ?",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "B",
+        "ok": true,
+        "s": 0.44
+      },
+      {
+        "category": "langue",
+        "question": "Quel mot est un antonyme de « ancien » ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "langue",
+        "question": "Complétez : « Elle habite ___ Portugal. »",
+        "answer": "B",
+        "raw": "B<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "langue",
+        "question": "Quelle est la bonne forme ?",
+        "answer": "C",
+        "raw": "C<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.75
+      },
+      {
+        "category": "logique",
+        "question": "Un train part à 14 h 35 et roule 2 h 50. À quelle heure arrive-t-il ?",
+        "answer": "C",
+        "raw": "C<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.75
+      },
+      {
+        "category": "logique",
+        "question": "Quel nombre continue la suite 2, 4, 8, 16, ... ?",
+        "answer": "C",
+        "raw": "C<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 0.75
+      },
+      {
+        "category": "logique",
+        "question": "Tous les chats sont des mammifères. Félix est un chat. Donc :",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "logique",
+        "question": "Combien font 15 % de 200 ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "logique",
+        "question": "Pierre est plus grand que Paul. Paul est plus grand que Jacques. Qui est le plus petit ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "logique",
+        "question": "Une pomme coûte 0,80 €. Combien coûtent 3 pommes ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "logique",
+        "question": "Si aujourd'hui est mardi, quel jour serons-nous après 3 jours ?",
+        "answer": "D",
+        "raw": "D) Mercredi<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 1.22
+      },
+      {
+        "category": "logique",
+        "question": "Sur 10 pièces, 3 sont usées. Combien sont en bon état ?",
+        "answer": "B",
+        "raw": "B) 5<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 1.1
+      },
+      {
+        "category": "lecture",
+        "question": "« Marie a acheté trois pommes et deux poires. » Combien de fruits a-t-elle achetés ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "C",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "lecture",
+        "question": "Dans « Le renard roux traverse le champ », qui traverse le champ ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "lecture",
+        "question": "« Luc est parti avant Nina, mais après Sam. » Qui est parti en dernier ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "lecture",
+        "question": "Quel est le sujet principal de « Les abeilles pollinisent les fleurs et produisent du miel. » ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "B",
+        "ok": false,
+        "s": 0.74
+      },
+      {
+        "category": "lecture",
+        "question": "Quel mot est un synonyme de « navire » ?",
+        "answer": "D",
+        "raw": "D<|im_end|>",
+        "expected": "A",
+        "ok": false,
+        "s": 0.44
+      },
+      {
+        "category": "lecture",
+        "question": "« Il pleut depuis ce matin. » Quelle phrase résume le mieux la situation ?",
+        "answer": "C",
+        "raw": "C<|im_end|>",
+        "expected": "C",
+        "ok": true,
+        "s": 0.75
+      }
+    ],
+    "sample": "Je suis un modèle de langage AI développé par Alibaba Cloud.<|im_end|>",
+    "sample_s": 1.98
+  }
+]

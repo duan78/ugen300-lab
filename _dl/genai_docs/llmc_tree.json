@@ -1,0 +1,640 @@
+{
+  "sha": "c870419f7d6315e1277e06a9fa5eadd955b8e1af",
+  "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/c870419f7d6315e1277e06a9fa5eadd955b8e1af",
+  "tree": [
+    {
+      "path": ".claude",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "505e55950b082086fd4f930117cf96e8f06cc33d",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/505e55950b082086fd4f930117cf96e8f06cc33d"
+    },
+    {
+      "path": ".claude/skills",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "3132c066a6fb83236d4ab0383b6cc47b149a82d9",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/3132c066a6fb83236d4ab0383b6cc47b149a82d9"
+    },
+    {
+      "path": ".claude/skills/device-debug",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "16b329d6febce6451a48f9ee937304a483277acf",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/16b329d6febce6451a48f9ee937304a483277acf"
+    },
+    {
+      "path": ".claude/skills/device-debug/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e7278059c3c246cb2028db36f29c12b131981399",
+      "size": 4288,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/e7278059c3c246cb2028db36f29c12b131981399"
+    },
+    {
+      "path": ".claude/skills/new-finding",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "b33de298c6074e598e5ba2c04b203e82f42bae97",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/b33de298c6074e598e5ba2c04b203e82f42bae97"
+    },
+    {
+      "path": ".claude/skills/new-finding/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e2f1c6e396f20c49386a19410bcaf9d4741b3ce9",
+      "size": 2612,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/e2f1c6e396f20c49386a19410bcaf9d4741b3ce9"
+    },
+    {
+      "path": ".claude/skills/preflight",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "173857e592d4ba4e616b9c8aab1ec61ff1e67c44",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/173857e592d4ba4e616b9c8aab1ec61ff1e67c44"
+    },
+    {
+      "path": ".claude/skills/preflight/SKILL.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5b8e68fa1758338303c8fcd21add0421795c9a48",
+      "size": 2493,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/5b8e68fa1758338303c8fcd21add0421795c9a48"
+    },
+    {
+      "path": ".github",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "73a1e7204ed8bf53b3fcb6ef729c91a72b7fc024",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/73a1e7204ed8bf53b3fcb6ef729c91a72b7fc024"
+    },
+    {
+      "path": ".github/FUNDING.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0ecd05316e0c2d0d58c5631f0301cbdfc884bfd0",
+      "size": 122,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0ecd05316e0c2d0d58c5631f0301cbdfc884bfd0"
+    },
+    {
+      "path": ".github/workflows",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "85daa7bf87f27631cb6d866866784cb2f8355689",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/85daa7bf87f27631cb6d866866784cb2f8355689"
+    },
+    {
+      "path": ".github/workflows/release-check.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ac3d12083552e11ea8cf8b5662e3954a66d8ed1d",
+      "size": 2390,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/ac3d12083552e11ea8cf8b5662e3954a66d8ed1d"
+    },
+    {
+      "path": ".github/workflows/release.yml",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "184e00fb35bdc96e9d66b72707f45ffd323ccd5a",
+      "size": 1472,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/184e00fb35bdc96e9d66b72707f45ffd323ccd5a"
+    },
+    {
+      "path": ".gitignore",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b35ecccb23ff89ace807e75d7032394bcd8c3df2",
+      "size": 788,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/b35ecccb23ff89ace807e75d7032394bcd8c3df2"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b5b01f601c13ca4bae454f99ad9ab9d06891cdad",
+      "size": 4689,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/b5b01f601c13ca4bae454f99ad9ab9d06891cdad"
+    },
+    {
+      "path": "CLAUDE.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "470d2a5dc265f54b963f3669cd28027a78fb93ab",
+      "size": 3668,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/470d2a5dc265f54b963f3669cd28027a78fb93ab"
+    },
+    {
+      "path": "CODE_OF_CONDUCT.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d114b598472b3e05133eab66945275d9782eb5ec",
+      "size": 5284,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/d114b598472b3e05133eab66945275d9782eb5ec"
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cca1b3316a1a0ded8f78e45b690faaded9b5ae03",
+      "size": 5096,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/cca1b3316a1a0ded8f78e45b690faaded9b5ae03"
+    },
+    {
+      "path": "DFC_VERSION",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "03f488b076ae34efcfad44444186507b6415e8cc",
+      "size": 6,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/03f488b076ae34efcfad44444186507b6415e8cc"
+    },
+    {
+      "path": "LICENSE",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7ce43ddc5539d7bec8d0a34f8189cbf9e745aabb",
+      "size": 1087,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/7ce43ddc5539d7bec8d0a34f8189cbf9e745aabb"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c96951f692ebfee7c7544a98a727c53db553f3eb",
+      "size": 16478,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/c96951f692ebfee7c7544a98a727c53db553f3eb"
+    },
+    {
+      "path": "VERSION",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0d91a54c7d439e84e3dd17d3594f1b2b6737f430",
+      "size": 6,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0d91a54c7d439e84e3dd17d3594f1b2b6737f430"
+    },
+    {
+      "path": "docker",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "23da8e96564c3955f3a297ecd337a174c08a0d3b",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/23da8e96564c3955f3a297ecd337a174c08a0d3b"
+    },
+    {
+      "path": "docker/Dockerfile.amd",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "66f89165aec19af8193c5256779402a4c906f1f6",
+      "size": 3030,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/66f89165aec19af8193c5256779402a4c906f1f6"
+    },
+    {
+      "path": "docker/Dockerfile.nvidia",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "88a1923474f76d65ac2730fd4d2c2c087f6944c3",
+      "size": 2377,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/88a1923474f76d65ac2730fd4d2c2c087f6944c3"
+    },
+    {
+      "path": "docker/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5965c92e9e194c88b732f4fae145940a99e8588f",
+      "size": 4753,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/5965c92e9e194c88b732f4fae145940a99e8588f"
+    },
+    {
+      "path": "docker/jupyter.Dockerfile",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "6eeba2461483e4a9a855cc9db5e4cc4def8245a3",
+      "size": 1295,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/6eeba2461483e4a9a855cc9db5e4cc4def8245a3"
+    },
+    {
+      "path": "docs",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "c3274e61d97ede587a5cfa32746765d48ce08cbd",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/c3274e61d97ede587a5cfa32746765d48ce08cbd"
+    },
+    {
+      "path": "docs/device-setup.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "d27c73c6c70fbcea66610a52c52ab549623ed230",
+      "size": 4312,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/d27c73c6c70fbcea66610a52c52ab549623ed230"
+    },
+    {
+      "path": "docs/findings",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "3eb7afbf83215b309ddf210f0b755065b7c34a01",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/3eb7afbf83215b309ddf210f0b755065b7c34a01"
+    },
+    {
+      "path": "docs/findings/attention-mask-broadcast.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "a701a5e2efefcdb4cb4671d4cb743db56a0244d8",
+      "size": 2351,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/a701a5e2efefcdb4cb4671d4cb743db56a0244d8"
+    },
+    {
+      "path": "docs/findings/compile-time-spatial-reshape-search.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ac088eb44b656306f0d27f63cc7c6bd1b5d633c8",
+      "size": 3183,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/ac088eb44b656306f0d27f63cc7c6bd1b5d633c8"
+    },
+    {
+      "path": "docs/findings/encoder-model-keras-registration.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "83a3bb3dd1e06d95d25cd386e202fece9c08e52e",
+      "size": 7734,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/83a3bb3dd1e06d95d25cd386e202fece9c08e52e"
+    },
+    {
+      "path": "docs/findings/index.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "31b5d73ef158373af1074dfecf824d708564c206",
+      "size": 7000,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/31b5d73ef158373af1074dfecf824d708564c206"
+    },
+    {
+      "path": "docs/findings/kv-cache-config-key.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f32fa0aa38a6d50d27de65b61e596eb569a91bf6",
+      "size": 1889,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/f32fa0aa38a6d50d27de65b61e596eb569a91bf6"
+    },
+    {
+      "path": "docs/findings/large-body-multicontext-topology.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "984349fccf84d362aa294382a36936c61f83a8c3",
+      "size": 5584,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/984349fccf84d362aa294382a36936c61f83a8c3"
+    },
+    {
+      "path": "docs/findings/large-checkpoint-prefill-drift.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f250b943ccce99f0b495133840d0bd1e6937ec8",
+      "size": 7192,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/7f250b943ccce99f0b495133840d0bd1e6937ec8"
+    },
+    {
+      "path": "docs/findings/large-vocab-lm-head-sharding.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f51b96b06d1a15a3b55bdc6621303e7068ab9424",
+      "size": 19452,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/f51b96b06d1a15a3b55bdc6621303e7068ab9424"
+    },
+    {
+      "path": "docs/findings/missing-lm-head.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b18a2276d08a67af89a750125c19542c9bc3ec8c",
+      "size": 1823,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/b18a2276d08a67af89a750125c19542c9bc3ec8c"
+    },
+    {
+      "path": "docs/findings/output-shape-last-position.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7f66e9c37f5e8f8811568714b4073e29d68749a3",
+      "size": 1790,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/7f66e9c37f5e8f8811568714b4073e29d68749a3"
+    },
+    {
+      "path": "docs/findings/quantization-recipe.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0f153a126cfc74f252ccde131605d17e7412c111",
+      "size": 12457,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0f153a126cfc74f252ccde131605d17e7412c111"
+    },
+    {
+      "path": "docs/findings/rope-input-widths.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "00beb1f63833ea136a89a73e06fd6d0bae03987a",
+      "size": 2297,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/00beb1f63833ea136a89a73e06fd6d0bae03987a"
+    },
+    {
+      "path": "docs/findings/sdk-behavior-notes.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "246ac77ba04711981a8b814ef627548648a8c652",
+      "size": 7220,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/246ac77ba04711981a8b814ef627548648a8c652"
+    },
+    {
+      "path": "docs/findings/sdk-native-cosine-drift.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0587c55a1cd46e1f5c2cf5e0132a342fde095ab2",
+      "size": 33260,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0587c55a1cd46e1f5c2cf5e0132a342fde095ab2"
+    },
+    {
+      "path": "docs/findings/sliding-window-attention.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5235b17bdef170d58e39437fefc61d1895fc1498",
+      "size": 6552,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/5235b17bdef170d58e39437fefc61d1895fc1498"
+    },
+    {
+      "path": "docs/findings/tbt-cache-read.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "cb2a5a04765d711409e1a844ec8d3baa2b116969",
+      "size": 8116,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/cb2a5a04765d711409e1a844ec8d3baa2b116969"
+    },
+    {
+      "path": "docs/findings/tinymistral-base-scope-degenerate.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "860c7d7726e77ae89bc5c440ce3b1c4ab5749df6",
+      "size": 14707,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/860c7d7726e77ae89bc5c440ce3b1c4ab5749df6"
+    },
+    {
+      "path": "docs/findings/tokenizer-bos-mismatch.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f3eb481ade98c5f29cca174f7a8fca7bae2f68d8",
+      "size": 3343,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/f3eb481ade98c5f29cca174f7a8fca7bae2f68d8"
+    },
+    {
+      "path": "docs/references.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ff9e7c7910768e855cdb8150616855311cad2fd4",
+      "size": 3970,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/ff9e7c7910768e855cdb8150616855311cad2fd4"
+    },
+    {
+      "path": "docs/status.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "b8737975189edfdb9ed94d92440c4ee34b2dc523",
+      "size": 16327,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/b8737975189edfdb9ed94d92440c4ee34b2dc523"
+    },
+    {
+      "path": "docs/terminology.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e8594bda3e5b27c1ecb4f718ba8f15ef022cff24",
+      "size": 4921,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/e8594bda3e5b27c1ecb4f718ba8f15ef022cff24"
+    },
+    {
+      "path": "notebooks",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "f95b390cf00017d45cc1e3e0bd2606ca47d7b6f6",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/f95b390cf00017d45cc1e3e0bd2606ca47d7b6f6"
+    },
+    {
+      "path": "notebooks/diagnostics.ipynb",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "baeca24b65df0853988a4651bb118e0220d80d4d",
+      "size": 17991,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/baeca24b65df0853988a4651bb118e0220d80d4d"
+    },
+    {
+      "path": "notebooks/walkthrough.ipynb",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "75e623373b976ecd97426209cb8ee00da7af6dea",
+      "size": 49310,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/75e623373b976ecd97426209cb8ee00da7af6dea"
+    },
+    {
+      "path": "pipeline",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "3874febc5a80a28bb7efae8d1ff985e96137c8ac",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/3874febc5a80a28bb7efae8d1ff985e96137c8ac"
+    },
+    {
+      "path": "pipeline/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "121bfebe2aa05f60c6c081660237eb1b36c3399d",
+      "size": 2536,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/121bfebe2aa05f60c6c081660237eb1b36c3399d"
+    },
+    {
+      "path": "pipeline/config.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "37f611653d58ba16c62d0f073304fe224a0a2b70",
+      "size": 14266,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/37f611653d58ba16c62d0f073304fe224a0a2b70"
+    },
+    {
+      "path": "pipeline/s1_export_onnx.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "49c541c422df7dda20e7a32ebdbe1195f5630485",
+      "size": 17948,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/49c541c422df7dda20e7a32ebdbe1195f5630485"
+    },
+    {
+      "path": "pipeline/s2_parse_har.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "5c5dcf342a2b4207e2a9e79ac05a98ec4fa0c4c0",
+      "size": 4524,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/5c5dcf342a2b4207e2a9e79ac05a98ec4fa0c4c0"
+    },
+    {
+      "path": "pipeline/s3_surgery_and_resources.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "f8e513dcba20622f1756e0eda613c408fc7b5c56",
+      "size": 24961,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/f8e513dcba20622f1756e0eda613c408fc7b5c56"
+    },
+    {
+      "path": "pipeline/s4_optimize_kvcache.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0fda134458a77361977bd9cc9804421851740425",
+      "size": 22290,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0fda134458a77361977bd9cc9804421851740425"
+    },
+    {
+      "path": "pipeline/s5_fix_convolutions.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "da25fec07a31ae402fa1c435deb9566e944d0397",
+      "size": 3279,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/da25fec07a31ae402fa1c435deb9566e944d0397"
+    },
+    {
+      "path": "pipeline/s6_compile_hef.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "312144f77e600098f3cf8cd08998b85611a74e6f",
+      "size": 8236,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/312144f77e600098f3cf8cd08998b85611a74e6f"
+    },
+    {
+      "path": "recipes",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "aaaa4d351a25b567d4c80ba23b56b875e23f8332",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/aaaa4d351a25b567d4c80ba23b56b875e23f8332"
+    },
+    {
+      "path": "recipes/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "e3206c392d44f2269e0e0990825e86ed5796c879",
+      "size": 3040,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/e3206c392d44f2269e0e0990825e86ed5796c879"
+    },
+    {
+      "path": "recipes/default.alls",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "417dce2c3f8b33a30874a9f1798f0601af25c0a9",
+      "size": 986,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/417dce2c3f8b33a30874a9f1798f0601af25c0a9"
+    },
+    {
+      "path": "recipes/hailo-llm.alls",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0b277663338395c9d60fb525abcad6f934fd3e5d",
+      "size": 2925,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0b277663338395c9d60fb525abcad6f934fd3e5d"
+    },
+    {
+      "path": "recipes/hailo-qwen2-1.5b-instruct.alls",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7e6f29a48a2c7e95da3631700e18e49b8dcebad3",
+      "size": 57958,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/7e6f29a48a2c7e95da3631700e18e49b8dcebad3"
+    },
+    {
+      "path": "runtime",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "e89438139ce7b896837a89f1d3f80d88ed48ca6e",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/e89438139ce7b896837a89f1d3f80d88ed48ca6e"
+    },
+    {
+      "path": "runtime/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "ff022727d39d684f77d1780d75923395a07840d9",
+      "size": 1831,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/ff022727d39d684f77d1780d75923395a07840d9"
+    },
+    {
+      "path": "runtime/diagnostics",
+      "mode": "040000",
+      "type": "tree",
+      "sha": "924c7c63a6f3548927c431cbde000d3e71baf289",
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/trees/924c7c63a6f3548927c431cbde000d3e71baf289"
+    },
+    {
+      "path": "runtime/diagnostics/README.md",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "de6981c98c5f5b1d84e2c9c32e7b3c2536033869",
+      "size": 4601,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/de6981c98c5f5b1d84e2c9c32e7b3c2536033869"
+    },
+    {
+      "path": "runtime/diagnostics/generate_base_scope.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "0065524c21b73abe75a2b33f4d66dedd47b5057a",
+      "size": 5763,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/0065524c21b73abe75a2b33f4d66dedd47b5057a"
+    },
+    {
+      "path": "runtime/diagnostics/hef_audit.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "32bd9a20c5cea38f7cc8b0a7f5a942cd35d3ae3b",
+      "size": 10366,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/32bd9a20c5cea38f7cc8b0a7f5a942cd35d3ae3b"
+    },
+    {
+      "path": "runtime/diagnostics/hotpatch_hailo_config.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "661943985b6c1f930b9e73303f4161f0ec0e31f3",
+      "size": 3956,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/661943985b6c1f930b9e73303f4161f0ec0e31f3"
+    },
+    {
+      "path": "runtime/diagnostics/kv_greedy.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "006ebfa8dba483421d18747425261b363fc43adf",
+      "size": 5775,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/006ebfa8dba483421d18747425261b363fc43adf"
+    },
+    {
+      "path": "runtime/diagnostics/manual_prefill_tbt_test.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "637b4ac1fd077ec8a867119101a1690a1e6c7970",
+      "size": 11099,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/637b4ac1fd077ec8a867119101a1690a1e6c7970"
+    },
+    {
+      "path": "runtime/diagnostics/runtime_inputs.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c41f9f2974a48c99fa957e9016bcc59ab351c25c",
+      "size": 4542,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/c41f9f2974a48c99fa957e9016bcc59ab351c25c"
+    },
+    {
+      "path": "runtime/genai_generate.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "c0093fe474f3da55ff51538945272d1ede738830",
+      "size": 4277,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/c0093fe474f3da55ff51538945272d1ede738830"
+    },
+    {
+      "path": "runtime/genai_worker.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "4842c6b0ce8d27f1e4ae9e5168eae3271b2de65a",
+      "size": 2188,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/4842c6b0ce8d27f1e4ae9e5168eae3271b2de65a"
+    },
+    {
+      "path": "runtime/register_hailo_ollama.py",
+      "mode": "100644",
+      "type": "blob",
+      "sha": "7eaabfe2e23f9a280db98889559c1fb81d135efe",
+      "size": 4093,
+      "url": "https://api.github.com/repos/l-nmch/hailo-10h-llm-compiler/git/blobs/7eaabfe2e23f9a280db98889559c1fb81d135efe"
+    }
+  ],
+  "truncated": false
+}

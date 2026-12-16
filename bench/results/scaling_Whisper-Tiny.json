@@ -1,0 +1,89 @@
+[
+  {
+    "model": "Whisper-Tiny",
+    "status": "ok",
+    "encoder_layers": 4,
+    "decoder_layers": 4,
+    "d_model": 384,
+    "encoder_s_per_window": 0.016146725614810724,
+    "decoder_s_per_token": 0.02952611218568667,
+    "encoder_s_per_window_silence": 0.6880851063829787,
+    "speech": [
+      {
+        "clip": "en_d27",
+        "tokens": 29,
+        "process_s": 0.64,
+        "used": false
+      },
+      {
+        "clip": "en_m11",
+        "tokens": 24,
+        "process_s": 0.64,
+        "used": true
+      },
+      {
+        "clip": "en_s4",
+        "tokens": 5,
+        "process_s": 0.22,
+        "used": true
+      },
+      {
+        "clip": "en_x17",
+        "tokens": 21,
+        "process_s": 0.62,
+        "used": true
+      },
+      {
+        "clip": "en_x20",
+        "tokens": 25,
+        "process_s": 0.63,
+        "used": true
+      },
+      {
+        "clip": "en_x30",
+        "tokens": 42,
+        "process_s": 1.37,
+        "used": true
+      },
+      {
+        "clip": "en_x6",
+        "tokens": 7,
+        "process_s": 0.26,
+        "used": true
+      },
+      {
+        "clip": "en_x9",
+        "tokens": 9,
+        "process_s": 0.3,
+        "used": true
+      }
+    ],
+    "silence": [
+      {
+        "duration_s": 5,
+        "windows": 1,
+        "process_s": 0.53
+      },
+      {
+        "duration_s": 10,
+        "windows": 1,
+        "process_s": 1.21
+      },
+      {
+        "duration_s": 20,
+        "windows": 2,
+        "process_s": 1.82
+      },
+      {
+        "duration_s": 40,
+        "windows": 4,
+        "process_s": 3.03
+      },
+      {
+        "duration_s": 60,
+        "windows": 6,
+        "process_s": 4.34
+      }
+    ]
+  }
+]
