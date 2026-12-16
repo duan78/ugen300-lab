@@ -1,0 +1,12 @@
+{
+  "model": "sentence-transformers/all-MiniLM-L6-v2 (custom fixed DFC 5.5.0 HEF)",
+  "zoo_baseline_cosine_sim": 0.2227,
+  "hef_size_mb": 11.72,
+  "load_s": 0.067,
+  "latency_mean_ms": 13.5,
+  "latency_p95_ms": 14.05,
+  "docs_per_s_sync": 74.1,
+  "docs_per_s_batch8": 155.7,
+  "cosine_sim_vs_hf_fp32_mean": 0.9646,
+  "cosine_sim_vs_hf_fp32_min": 0.95165
+}

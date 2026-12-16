@@ -1,0 +1,203 @@
+{
+  "yolov5n_seg_hpp": {
+    "ok": true,
+    "out_shape": [
+      2006402
+    ]
+  },
+  "paddle_ocr_v6_tiny_recognition": {
+    "out_shape": [
+      1,
+      40,
+      6906
+    ],
+    "ctc_nonzero_count": 1,
+    "ctc_ids": [
+      57
+    ]
+  },
+  "paddle_ocr_v6_tiny_detection": {
+    "out_shape": [
+      544,
+      960,
+      1
+    ],
+    "frac_above_0_3": 0.00149
+  },
+  "fast_detectors": {
+    "nanodet_repvgg_a12": {
+      "in": [
+        640,
+        640,
+        3
+      ],
+      "outputs": {
+        "nanodet_repvgg_a12/yolox_nms_postprocess": [
+          40080
+        ]
+      },
+      "first_nonzero_count": 22
+    },
+    "yolox_tiny": {
+      "in": [
+        416,
+        416,
+        3
+      ],
+      "outputs": {
+        "yolox_tiny/yolox_nms_postprocess": [
+          40080
+        ]
+      },
+      "first_nonzero_count": 20
+    },
+    "yolov7_tiny": {
+      "in": [
+        640,
+        640,
+        3
+      ],
+      "outputs": {
+        "yolov7_tiny/yolov5_nms_postprocess": [
+          32080
+        ]
+      },
+      "first_nonzero_count": 21
+    },
+    "yolov9c": {
+      "in": [
+        640,
+        640,
+        3
+      ],
+      "outputs": {
+        "yolov9c/yolov8_nms_postprocess": [
+          40080
+        ]
+      },
+      "first_nonzero_count": 15
+    },
+    "lightface_slim": {
+      "in": [
+        240,
+        320,
+        3
+      ],
+      "outputs": {
+        "lightface_slim/conv23": [
+          30,
+          40,
+          12
+        ],
+        "lightface_slim/conv22": [
+          30,
+          40,
+          6
+        ],
+        "lightface_slim/conv13": [
+          15,
+          20,
+          8
+        ],
+        "lightface_slim/conv12": [
+          15,
+          20,
+          4
+        ],
+        "lightface_slim/conv18": [
+          8,
+          10,
+          8
+        ],
+        "lightface_slim/conv17": [
+          8,
+          10,
+          4
+        ],
+        "lightface_slim/conv21": [
+          4,
+          5,
+          12
+        ],
+        "lightface_slim/conv20": [
+          4,
+          5,
+          6
+        ]
+      },
+      "first_nonzero_count": 25297
+    },
+    "scrfd_500m": {
+      "in": [
+        640,
+        640,
+        3
+      ],
+      "outputs": {
+        "scrfd_500m/conv27": [
+          80,
+          80,
+          8
+        ],
+        "scrfd_500m/conv26": [
+          80,
+          80,
+          2
+        ],
+        "scrfd_500m/conv25": [
+          80,
+          80,
+          20
+        ],
+        "scrfd_500m/conv33": [
+          40,
+          40,
+          8
+        ],
+        "scrfd_500m/conv32": [
+          40,
+          40,
+          2
+        ],
+        "scrfd_500m/conv34": [
+          40,
+          40,
+          20
+        ],
+        "scrfd_500m/conv39": [
+          20,
+          20,
+          8
+        ],
+        "scrfd_500m/conv38": [
+          20,
+          20,
+          2
+        ],
+        "scrfd_500m/conv40": [
+          20,
+          20,
+          20
+        ]
+      },
+      "first_nonzero_count": 219973
+    }
+  },
+  "clip_families": {
+    "tinyclip_vit_8m_16_text_3m_yfcc15m": {
+      "emb_dim": 512,
+      "zidane_vs_black_cos": 0.3423,
+      "norm_zidane": 5.269
+    },
+    "tinyclip_vit_39m_16_text_19m_yfcc15m": {
+      "emb_dim": 512,
+      "zidane_vs_black_cos": 0.3453,
+      "norm_zidane": 8.538
+    },
+    "clip_resnet_50": {
+      "emb_dim": 1024,
+      "zidane_vs_black_cos": 0.2557,
+      "norm_zidane": 2.59
+    }
+  }
+}

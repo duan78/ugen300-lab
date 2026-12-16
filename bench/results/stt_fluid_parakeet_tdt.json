@@ -1,0 +1,103 @@
+{
+  "model": "ademasi/fluid-speech-pro-hailo10h (Parakeet TDT 0.6B v3, 6 HEFs)",
+  "total_hef_mb": 734.6,
+  "load_s": 5.27,
+  "results": [
+    {
+      "audio": "en_5s",
+      "language": "en",
+      "duration_s": 5.76,
+      "process_s": 0.642,
+      "speed_x_realtime": 8.98,
+      "wer": 0.0,
+      "timings_ms": {
+        "mel": 4.9,
+        "encoder": 384.2,
+        "decoder": 252.5,
+        "windows": 1,
+        "decoder_calls": 34
+      },
+      "transcript": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "audio": "en_30s",
+      "language": "en",
+      "duration_s": 41.9,
+      "process_s": 3.699,
+      "speed_x_realtime": 11.33,
+      "wer": 0.0261,
+      "timings_ms": {
+        "mel": 34.5,
+        "encoder": 1922.4,
+        "decoder": 1739.5,
+        "windows": 5,
+        "decoder_calls": 234
+      },
+      "transcript": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost four minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality Assurance will start the next test campaign on Monday. and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned."
+    },
+    {
+      "audio": "en_60s",
+      "language": "en",
+      "duration_s": 62.12,
+      "process_s": 5.719,
+      "speed_x_realtime": 10.86,
+      "wer": 0.0116,
+      "timings_ms": {
+        "mel": 54.6,
+        "encoder": 3076.6,
+        "decoder": 2584.6,
+        "windows": 8,
+        "decoder_calls": 344
+      },
+      "transcript": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales. and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, they argued about safety brakes, and they worried that speeds of thirty miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables, and lunch baskets grew up around them. The telegraph lines that ran beside the track of the first data network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago."
+    },
+    {
+      "audio": "fr_5s",
+      "language": "fr",
+      "duration_s": 6.58,
+      "process_s": 0.682,
+      "speed_x_realtime": 9.65,
+      "wer": 0.0,
+      "timings_ms": {
+        "mel": 5.1,
+        "encoder": 385.9,
+        "decoder": 290.9,
+        "windows": 1,
+        "decoder_calls": 39
+      },
+      "transcript": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "audio": "fr_30s",
+      "language": "fr",
+      "duration_s": 47.92,
+      "process_s": 4.73,
+      "speed_x_realtime": 10.13,
+      "wer": 0.3023,
+      "timings_ms": {
+        "mel": 39.9,
+        "encoder": 2698.1,
+        "decoder": 1989.5,
+        "windows": 7,
+        "decoder_calls": 268
+      },
+      "transcript": "Bonjour \u00e0 tous et merci d'\u00eatre pr\u00e9sentes pour la revue de projet de ce jour. Pendant les trois derni\u00e8res semaines, l'\u00e9quipe des ing\u00e9nieries atteste la nouvelle carte de capteur et les r\u00e9sultats sont encourageants. La consommation \u00e9nerg\u00e9tique abaisse de 15%, ce qui nous donne deux jours d'autonomie suppl\u00e9mentaires sur le terrain. Le point qui reste \u00e0 r\u00e9soudre est tel \u00e9talonnage, qui prend encore pr\u00e8s de 4 minutes par unite sur la cha\u00eene de production. La fabrication nous a demand\u00e9 de descendre sous la minute avant la fin du trimestre. L'Assurance Qualit\u00e9 lancera la prochaine campagne des SE lundi et le rapport est attendu sous 10 jours ouvrables. Si les r\u00e9sultats se confirment, nous pourrons passer \u00e0 la phase pilote comme pr\u00e9vu."
+    },
+    {
+      "audio": "fr_60s",
+      "language": "fr",
+      "duration_s": 68.54,
+      "process_s": 6.593,
+      "speed_x_realtime": 10.4,
+      "wer": 0.2759,
+      "timings_ms": {
+        "mel": 57.8,
+        "encoder": 3470.6,
+        "decoder": 3060.2,
+        "windows": 9,
+        "decoder_calls": 410
+      },
+      "transcript": "Mesdames et messieurs, bienvenue \u00e0 la conf\u00e9rence de ce soir sur l'histoire du chemin de fer. En 1804, la premi\u00e8re locomotive \u00e0 vapeur attracte une charge de fonte le long d\u00e8s une voie au pays de Galles. Et au milieu du si\u00e8cle suivant, les trains reliaient d\u00e9j\u00e0 toutes les grandes villes d'Europe. Les ing\u00e9nieurs de cette \u00e9poque ont rencontr\u00e9 des problems qui nous sont familiers. Il fallait se mettre des accords sur elle \u00e9cartement des rails, on d\u00e9battait des freins de s\u00e9curit\u00e9, et certains craignettes o\u00f9 une vitesse de 30 000 \u00e0 elle ne soit nocif pour le corps humain. Les gares sont devenus les portes fears de leur ville, et les h\u00f4tels, les horaires et les paniers repas se sont d\u00e9velopp\u00e9s autour d'elles. Les lignes de t\u00e9l\u00e9graphe poseuses le long des voies formaient le premier r\u00e9seau de dames qui permettait \u00e0 un aiguilleur de savoir o\u00f9 se trouvait chaque train. Quant \u00e0 l'automobile est arriv\u00e9e, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramen\u00e9 les voyageurs. Aujourd'hui, un train quitte Paris et arrive \u00e0 Lyon deux heures plus tard, alors que le m\u00eame voyage durait presque une journ\u00e9e il y a un si\u00e8cle."
+    }
+  ]
+}

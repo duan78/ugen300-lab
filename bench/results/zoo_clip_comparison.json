@@ -1,0 +1,22 @@
+{
+  "tinyclip_vit_8m_16_text_3m_yfcc15m_image_encoder": {
+    "mean_cross_cos": 0.2697,
+    "min_cross_cos": 0.233,
+    "dim": 512
+  },
+  "tinyclip_vit_39m_16_text_19m_yfcc15m_image_encoder": {
+    "mean_cross_cos": 0.1472,
+    "min_cross_cos": -0.0667,
+    "dim": 512
+  },
+  "clip_resnet_50_image_encoder": {
+    "mean_cross_cos": 0.2155,
+    "min_cross_cos": 0.0854,
+    "dim": 1024
+  },
+  "clip_vit_b_32_image_encoder": {
+    "mean_cross_cos": 0.2734,
+    "min_cross_cos": 0.2307,
+    "dim": 512
+  }
+}

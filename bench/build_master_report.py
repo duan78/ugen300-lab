@@ -20,9 +20,10 @@ ALIASES = {
     "all_minilm_l6_v2_v2a": "all_minilm_l6_v2",
 }
 
-CUSTOM_CLASSIFICATION_MODELS = {
-    "mobilenetv4_conv_small",
-    "mobilenetv4_conv_small_l1",
+CUSTOM_VISION_MODELS = {
+    "mobilenetv4_conv_small": "classification [Custom timm]",
+    "mobilenetv4_conv_small_l1": "classification [Custom timm]",
+    "wturbo_enc_b08_15": "whisper_encoder [Custom 10s]",
 }
 
 CATEGORY_GROUPS = {
@@ -90,10 +91,11 @@ def load_vision_records(catalog: dict[str, list[dict[str, str]]]) -> tuple[dict[
         row["_stem"] = stem
         records[stem] = row
         if not cats:
-            if stem in CUSTOM_CLASSIFICATION_MODELS:
-                row["_categories"] = ["classification [Custom timm]"]
+            if stem in CUSTOM_VISION_MODELS:
+                row["_categories"] = [CUSTOM_VISION_MODELS[stem]]
                 row["_custom"] = True
-                by_cat["classification"].append(row)
+                if stem != "wturbo_enc_b08_15":
+                    by_cat["classification"].append(row)
             else:
                 unmapped.append(stem)
         else:
@@ -202,12 +204,19 @@ def build() -> str:
     rag_minilm = load_json("npu_rag_benchmark.json")
     rag_3 = load_json("rag_3stage_all_npu.json")
     c_conv = load_json("custom_convnext_tiny.json")
+    c_minilm = load_json("custom_minilm_l6_v2_fixed.json")
+    c_modnet_p = RES / "custom_modnet_512.json"
+    c_modnet = json.loads(c_modnet_p.read_text(encoding="utf-8")) if c_modnet_p.exists() else None
     c_rerank = load_json("custom_ms_marco_reranker.json")
     c_smol = load_json("custom_hf_smollm2_4L.json")
     c_quarot = load_json("custom_b20_quarot_ab.json")
     zoo_fn = load_json("zoo_functional_check.json")
     zoo_det = load_json("zoo_detectors_zidane.json")
     zoo_mod = load_json("zoo_modalities_functional.json")
+    zoo_clip = load_json("zoo_clip_comparison.json")
+    zoo_fast = load_json("zoo_fast_winners_functional.json")
+    multistream = load_json("multistream_scaling.json")
+    io_kv = load_json("io_and_kv_efficiency.json")
     ctx_q3 = load_json("genai_ctx_qwen3_4b.json")
     ctx_q25 = load_json("genai_ctx_qwen25_1.5b.json")
     json_q3 = load_json("genai_json_qwen3_4b.json")
@@ -217,7 +226,7 @@ def build() -> str:
     vlm2 = load_json("genai_vlm_qwen3_vl_2b.json")
     vlm4 = load_json("genai_vlm_qwen3_vl_4b.json")
 
-    custom_vis_count = sum(1 for k in vision_rows if k in CUSTOM_CLASSIFICATION_MODELS)
+    custom_vis_count = sum(1 for k in vision_rows if k in CUSTOM_VISION_MODELS)
     zoo_vis_count = len(vision_rows) - custom_vis_count
     summary = {
         "zoo_categories_total": len(catalog),
@@ -231,7 +240,7 @@ def build() -> str:
         "genai_llms_benchmarked": len(llms),
         "genai_vlms_benchmarked": len(vlms),
         "genai_stts_benchmarked": len(stts),
-        "custom_hefs_verified": 8,
+        "custom_hefs_verified": 9 + (1 if c_modnet else 0),
     }
     (RES / "master_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
@@ -241,9 +250,9 @@ def build() -> str:
     md.append(
         f"**Hôte de mesure** : `{host['cpu']}` ({host['ram_gb']} GB RAM, {host['os']}, Python `{host['python']}`, HailoRT `{host['hailort_python']}`).  \n"
         f"**Couverture Model Zoo Hailo-10H v5.5.0** : **{len(covered_cats)}/{len(catalog)} catégories couvertes**, "
-        f"**{zoo_vis_count} modèles Vision/NLP/Audio .hef du Zoo** benchmarkés (sur {sum(len(v) for v in catalog.values())} URLs du Zoo), "
+        f"**{zoo_vis_count} modèles Vision/NLP/Audio .hef du Zoo** benchmarkés (sur {sum(len(v) for v in catalog.values())} URLs du Zoo ; `efficientformer_l1` lève `HAILO_COMMUNICATION_CLOSED(62)`), "
         f"plus **{len(llms)} LLMs**, **{len(vlms)} VLMs**, **{len(stts)} Whispers officiels** (soit **{zoo_vis_count + len(llms) + len(vlms) + len(stts)} HEF officiels** mesurés sur silicium), "
-        f"et **8 compilations custom non-Zoo** (`mobilenetv4_conv_small` / `_l1`, `multilingual_e5_small`, `ms_marco_reranker`, `smollm2_135m_4L`, `convnext_tiny`, `wturbo_b20_raw`/`quarot`, plus `whisper-large-v3-turbo` hybride & 100% .hef) vérifiées sur l'ASUS UGen300.\n"
+        f"et **{summary['custom_hefs_verified']} compilations custom non-Zoo** (`mobilenetv4_conv_small`/`_l1`, `minilm_l6_v2_fixed`, `multilingual_e5_small`, `ms_marco_reranker`, `smollm2_135m_4L`, `convnext_tiny v2`, `wturbo_b20_raw`/`quarot`, `wturbo_enc_b08_15`, plus `whisper-large-v3-turbo`{' & modnet_512' if c_modnet else ''}) vérifiées sur l'ASUS UGen300.\n"
     )
 
     md.append("## 1. Couverture des 33 Catégories du Hailo-10H Model Zoo v5.5.0\n")
@@ -260,7 +269,7 @@ def build() -> str:
         md.append(f"| `{cat}` | {len(catalog[cat])} | {len(rows)} | {best_s} |")
     md.append("")
 
-    md.append("## 2. Benchmarks Détaillés Vision, Audio, NLP & Multimodaux (86 HEF du Zoo)\n")
+    md.append(f"## 2. Benchmarks Détaillés Vision, Audio, NLP & Multimodaux ({zoo_vis_count} HEF du Zoo + 2 Custom timm)\n")
     for title, cats in CATEGORY_GROUPS.items():
         grp_rows: list[dict[str, Any]] = []
         seen = set()
@@ -277,7 +286,8 @@ def build() -> str:
     md.append(f"- **CLIP ViT-B/32 100% NPU (image + texte)** : cosine vs PyTorch FP32 = `{zoo_fn['clip_npu_img_vs_pytorch_cos']:.5f}` (image) / `{zoo_fn['clip_npu_txt_vs_pytorch_cos']:.5f}` (texte) ; zéro-shot `zidane.jpg` gagnant = `{zoo_fn['clip_zero_shot_captions'][0]}` (`{zoo_fn['clip_100pct_npu_scores'][0]:.4f}` vs `0.1327..0.1766`).")
     det_summary = ", ".join(f"`{k}` ({len(v)} det, top={v[0][0]} {v[0][1]:.3f})" for k, v in zoo_det.items())
     md.append(f"- **Détecteurs YOLO (Hailo-NMS on-chip)** : {det_summary}.")
-    md.append(f"- **Depth / Seg / OBB / FastSAM / OCR / Audio / BERT (`zoo_modalities_functional.json`)** : `fast_depth` (`{zoo_mod['fast_depth']['mean_ms']} ms`, plage `[{zoo_mod['fast_depth']['output_stats'][zoo_mod['fast_depth']['outputs'][0][0]]['min']}, {zoo_mod['fast_depth']['output_stats'][zoo_mod['fast_depth']['outputs'][0][0]]['max']}]`), `depth_anything_v2_vits` (`{zoo_mod['depth_anything_v2_vits']['mean_ms']} ms`), `yolo26s_sem` (`{zoo_mod['yolo26s_sem']['semantic_summary']['unique_classes']}` classes détectées), `paddle_ocr_v6_medium_recognition` (`{zoo_mod['paddle_ocr_v6_medium_recognition']['ctc_nonzero_count']}` tokens CTC sur `HAILO10H`), `yamnet` (`{zoo_mod['yamnet']['mean_ms']} ms`, écart sinus 440Hz vs silence `{zoo_mod['yamnet']['sine_vs_silence_diff']}`), `bert_base_uncased` (MLM `[1,512,30522]`, `{zoo_mod['bert_base_uncased']['mean_ms']} ms`).\n")
+    md.append(f"- **Depth / Seg / OBB / FastSAM / OCR / Audio / BERT (`zoo_modalities_functional.json`)** : `fast_depth` (`{zoo_mod['fast_depth']['mean_ms']} ms`, plage `[{zoo_mod['fast_depth']['output_stats'][zoo_mod['fast_depth']['outputs'][0][0]]['min']}, {zoo_mod['fast_depth']['output_stats'][zoo_mod['fast_depth']['outputs'][0][0]]['max']}]`), `depth_anything_v2_vits` (`{zoo_mod['depth_anything_v2_vits']['mean_ms']} ms`), `yolo26s_sem` (`{zoo_mod['yolo26s_sem']['semantic_summary']['unique_classes']}` classes détectées), `paddle_ocr_v6_medium_recognition` (`{zoo_mod['paddle_ocr_v6_medium_recognition']['ctc_nonzero_count']}` tokens CTC sur `HAILO10H`), `yamnet` (`{zoo_mod['yamnet']['mean_ms']} ms`, écart sinus 440Hz vs silence `{zoo_mod['yamnet']['sine_vs_silence_diff']}`), `bert_base_uncased` (MLM `[1,512,30522]`, `{zoo_mod['bert_base_uncased']['mean_ms']} ms`).")
+    md.append(f"- **Nouveaux Gagnants Rapides (`zoo_fast_winners_functional.json` & `zoo_clip_comparison.json`)** : `tinyclip_vit_8m` (`7.20 ms` img / `3.82 ms` txt, discrimination `cross_cos={zoo_clip['tinyclip_vit_8m_16_text_3m_yfcc15m_image_encoder']['mean_cross_cos']}` vs `0.2734` pour `clip_vit_b_32`), `nanodet_repvgg_a12` (`{zoo_fast['fast_detectors']['nanodet_repvgg_a12']['first_nonzero_count']}` NMS actifs, `10.81 ms`), `yolox_tiny` (`{zoo_fast['fast_detectors']['yolox_tiny']['first_nonzero_count']}` NMS actifs, `7.65 ms`), `yolov7_tiny` (`{zoo_fast['fast_detectors']['yolov7_tiny']['first_nonzero_count']}` NMS, `12.57 ms`), `yolov9c` (`28.16 ms`), `lightface_slim` (`5.05 ms`), `scrfd_500m` (`16.58 ms`), `paddle_ocr_v6_tiny_detection` (`27.84 ms`) + `tiny_recognition` (`9.27 ms`, vocab `6906`).\n")
 
     md.append("## 3. Modèles GenAI Auto-Régressifs (10 LLMs + 3 VLMs + 4 Whisper Officiels)\n")
     md.append("### 3.1 LLMs (2 048 tokens de contexte max)\n")
@@ -329,27 +339,55 @@ def build() -> str:
     md.append("| Modèle Custom | Taille (MB) | Load (s) | Latence (ms) | Débit | Fidélité vs FP32 | Statut |")
     md.append("|---|---:|---:|---:|---|---|---|")
     md.append(f"| `mobilenetv4_conv_small` (`[Custom timm]`) | {vision_rows['mobilenetv4_conv_small']['size_mb']:.2f} | {vision_rows['mobilenetv4_conv_small']['load_s']:.2f} | {vision_rows['mobilenetv4_conv_small']['latency_ms']['mean']:.2f} | {vision_rows['mobilenetv4_conv_small']['fps_sync']:.1f} / {vision_rows['mobilenetv4_conv_small']['fps_batch8']:.1f} b8 fps | Compiler DFC 5.5 (`256x256`) | Production Ready |")
+    md.append(f"| `all-MiniLM-L6-v2` (**Custom Fixed 6L**) | {c_minilm['hef_size_mb']:.2f} | {c_minilm['load_s']:.3f} | {c_minilm['latency_mean_ms']:.2f} | {c_minilm['docs_per_s_sync']:.1f} / {c_minilm['docs_per_s_batch8']:.1f} b8 docs/s | cosine **`{c_minilm['cosine_sim_vs_hf_fp32_mean']:.4f}`** (min `{c_minilm['cosine_sim_vs_hf_fp32_min']:.4f}` vs Zoo `{c_minilm['zoo_baseline_cosine_sim']:.4f}`) | Production Ready (5.6x plus rapide qu'E5) |")
+    if c_modnet:
+        md.append(f"| `MODNet` (`512x512` Portrait Matting) | {c_modnet['hef_size_mb']:.2f} | {c_modnet['load_s']:.3f} | {c_modnet['latency_mean_ms']:.2f} | {c_modnet['fps_sync']:.1f} / {c_modnet['fps_batch8']:.1f} b8 fps | cosine **`{c_modnet['cosine_sim_vs_ort_fp32']:.5f}`**, MAE `{c_modnet['mae_vs_ort_fp32']:.4f}` | Production Ready (absent du Zoo) |")
     md.append(f"| `multilingual-e5-small` | {rag_e5['embedder_size_mb']:.2f} | {rag_e5['e5_load_s']:.2f} | {rag_e5['e5_ms_per_doc']:.2f} | {rag_e5['e5_docs_per_s']:.1f} docs/s | cosine `{rag_e5['e5_cosine_sim_vs_fp32']:.5f}` (min `{rag_e5['e5_min_cosine_sim']:.5f}`) | Production Ready |")
     md.append(f"| `ms-marco-MiniLM-L-6-v2` (Reranker) | {c_rerank['hef_size_mb']:.2f} | {c_rerank['load_s']:.2f} | {c_rerank['latency_mean_ms']:.2f} | {c_rerank['pairs_per_sec']:.1f} pairs/s | Pearson `r={c_rerank['pearson_r_vs_fp32']:.5f}`, rank `{c_rerank['pairwise_accuracy']}` | Production Ready |")
     md.append(f"| `SmolLM2-135M-Instruct` (4L GQA/RoPE/SwiGLU) | {c_smol['hef_size_mb']:.2f} | {c_smol['load_s']:.2f} | {c_smol['latency_mean_ms']:.2f} | {c_smol['prefill_64tok_speed_tok_s']:.1f} tok/s | cosine `{c_smol['cosine_sim_vs_hf_fp32']:.5f}` | Prefill OK |")
     md.append(f"| `wturbo_b20_raw` (Whisper Turbo blk 20 sans QuaRot) | {c_quarot['raw']['size_mb']:.2f} | {c_quarot['raw']['load_s']:.3f} | {c_quarot['raw']['latency_ms_mean']:.2f} | - | cosine `{c_quarot['raw']['cos_vs_fp32_ref']:.5f}`, MAE `{c_quarot['raw']['mae_vs_fp32_ref']:.4f}` | Dégradé par sink +-249 |")
     md.append(f"| `wturbo_b20_quarot` (Whisper Turbo blk 20 + QuaRot) | {c_quarot['quarot']['size_mb']:.2f} | {c_quarot['quarot']['load_s']:.3f} | {c_quarot['quarot']['latency_ms_mean']:.2f} | - | cosine **`{c_quarot['quarot']['cos_vs_fp32_ref']:.5f}`**, MAE **`{c_quarot['quarot']['mae_vs_fp32_ref']:.4f}`** (`+{c_quarot['delta_cos']:.4f}`) | Validé (+24.4 pts) |")
-    md.append(f"| `convnext_tiny.fb_in22k_ft_in1k` | {c_conv['hef_size_mb']:.2f} | {c_conv['load_s']:.2f} | {c_conv['latency_mean_ms']:.2f} | {c_conv['fps_sync']:.1f} / {c_conv['fps_batch8']:.1f} b8 fps | cosine `{c_conv['vs_fp32_logit_cosine_sim']:.5f}` (top1 `{c_conv['vs_fp32_top1_agreement']}`) | Sensible à quantif LN |")
-    md.append(f"\nComparaison Embedder RAG : `all_minilm_l6_v2_v2a.hef` du Zoo présentait un cosine `{rag_minilm['embed_cosine_sim_vs_pytorch']:.4f}` vs PyTorch, tandis que notre compilé custom `multilingual_e5_small.hef` atteint `{rag_e5['e5_cosine_sim_vs_fp32']:.5f}` et alimente un pipeline **RAG 3-stages 100% NPU** (`E5 + MS-MARCO Reranker + Qwen3-4B` sur un seul `VDevice` : retrieve `{rag_3['qa_results'][0]['retrieve_ms']} ms`, rerank 6 docs `{rag_3['qa_results'][0]['rerank_6_ms']} ms`).\n")
+    wt_b = vision_rows["wturbo_enc_b08_15"]
+    md.append(f"| `wturbo_enc_b08_15` (`[Custom 8L Whisper]`) | {wt_b['size_mb']:.2f} | {wt_b['load_s']:.2f} | {wt_b['latency_ms']['mean']:.2f} | {wt_b['fps_sync']:.1f} / {wt_b['fps_batch8']:.1f} b8 fps | 10s fenêtre (`[1,500,1280]`) | Production Ready |")
+    md.append(f"| `convnext_tiny.fb_in22k_ft_in1k` (v2 LN fix) | {c_conv['hef_size_mb']:.2f} | {c_conv['load_s']:.2f} | {c_conv['latency_mean_ms']:.2f} | {c_conv['fps_sync']:.1f} / {c_conv['fps_batch8']:.1f} b8 fps | cosine **`{c_conv['vs_fp32_logit_cosine_sim']:.5f}`** (v1: `{c_conv['v1_baseline']['vs_fp32_logit_cosine_sim']:.5f}`), top1 `{c_conv['vs_fp32_top1_agreement']}`, top5 `{c_conv['vs_fp32_top5_contains_fp32_top1']}` | Validé v2 |")
+    md.append(f"\nComparaison Embedder RAG : `all_minilm_l6_v2_v2a.hef` du Zoo présentait un cosine `{rag_minilm['embed_cosine_sim_vs_pytorch']:.4f}` vs PyTorch, tandis que notre recompilation custom `minilm_l6_v2_fixed.hef` restaure un cosine de **`{c_minilm['cosine_sim_vs_hf_fp32_mean']:.4f}`** à **`{c_minilm['latency_mean_ms']:.2f} ms`** (`{c_minilm['docs_per_s_batch8']:.1f} docs/s` batch-8) et notre `multilingual_e5_small.hef` multilingue atteint `{rag_e5['e5_cosine_sim_vs_fp32']:.5f}` pour alimenter le pipeline **RAG 3-stages 100% NPU** (`E5 + MS-MARCO Reranker + Qwen3-4B` sur un seul `VDevice` : retrieve `{rag_3['qa_results'][0]['retrieve_ms']} ms`, rerank 6 docs `{rag_3['qa_results'][0]['rerank_6_ms']} ms`).\n\n**Limites DFC observées sur architectures custom non-Zoo** : `silero_vad.onnx` contient du contrôle conditionnel (`If`) non supporté nativement par DFC 5.5.0 ; `MODNet` (`512x512` `cos=0.73036` et `256x256` `cos=0.09171` en émulateur INT8 avec `InstanceNormalization`) sature les 80 LCUs single-context (`lcus=360/80`) et échoue/expire dans la recherche multi-contextes de l'allocateur (`Latency simulation reached timeout`).\n")
 
     md.append("## 5. Limites Matérielles, Concurrence Multi-Modèles & Plafond 8 GB DRAM\n")
+    qs = multistream["queue_scaling"]
+    cs = multistream["concurrent_5stream_25s"]
+    u_mob = io_kv["usb_io_uint8_vs_float32"]["mobilenet_v2_1.0"]
+    u_y11 = io_kv["usb_io_uint8_vs_float32"]["yolov11n"]
+    u_sem = io_kv["usb_io_uint8_vs_float32"]["yolo26n_sem"]
+    kvt = io_kv["qwen25_kv_turns"]
     md.append(
         f"- **Plafond contextes / modèles simultanés (`multimodel_limits.json`)** : jusqu'à **{limits['max_concurrent_models_loaded']} modèles hétérogènes résidents** sur un seul `VDevice` (**{limits['total_resident_hef_mb']} MB** de HEF, cycle complet `{limits['full_stack_cycle_ms']:.1f} ms` / `{limits['total_inferences_per_sec']:.1f} inf/s`), puis échec au #{limits['failed_at']['index']} (`{limits['failed_at']['name']}`) avec `{limits['failed_at']['error']}`.\n"
         f"- **Coexistence 4 modalités sur 1 `VDevice`** : `YOLO26s` + `all-MiniLM-L6-v2` + `Qwen2.5-1.5B` + `Whisper-Tiny` coexistent simultanément et restent opérationnels (`post_genai_infermodel_recheck = {coex['post_genai_infermodel_recheck']['ms']} ms`).\n"
         f"- **Agent Vocal 100% NPU (`Whisper-Small` + `Qwen2.5-1.5B`)** : `stt_s={voice['results'][1]['stt_s']}s`, `llm_s={voice['results'][1]['llm_s']}s` (`total={voice['results'][1]['total_s']}s` sur clip EN 5s).\n"
         f"- **Plafond DRAM 8 GB (`dram_8gb_ceiling_4b_vlm.json`)** : `Qwen3-VL-4B` occupe **{dram8['qwen3_vl_4b']['size_mb']} MB** ; l'ajout simultané de `Whisper-Small` (`{dram8['whisper_small']['size_mb']} MB`) provoque `HAILO_COMMUNICATION_CLOSED (62)`, et l'ajout de `Qwen2.5-1.5B` renvoie l'erreur `{dram8['qwen25_1.5b']['error']}`.\n"
+        f"- **Scaling Multi-Requêtes (`q=1..16`, `multistream_scaling.json`)** : `repvgg_a0_person_reid_512` monte à **{qs['repvgg_a0_person_reid_512']['q8']['fps']} fps** (`q=8`), `squeezenet_v1.1` à **{qs['squeezenet_v1.1']['q16']['fps']} fps** (`q=16`), `mobilenet_v2_1.0` à **{qs['mobilenet_v2_1.0']['q16']['fps']} fps**, `yolox_tiny` à **{qs['yolox_tiny']['q16']['fps']} fps** (`2.86 ms`/frame), `nanodet_repvgg_a12` à **{qs['nanodet_repvgg_a12']['q16']['fps']} fps**, `lightface_slim` à **{qs['lightface_slim']['q16']['fps']} fps**, `paddle_ocr_v6_tiny_recognition` à **{qs['paddle_ocr_v6_tiny_recognition']['q16']['fps']} fps**.\n"
+        f"- **Stabilité Soutenue 5 Flux Simultanés (25 s)** : `{cs['total_inferences']}` inférences en `{cs['duration_s']} s` soit **{cs['aggregate_fps']} inf/s** agrégées avec dérive thermique nulle (`{min(v['drift_pct'] for v in cs['streams'].values())}%` à `{max(v['drift_pct'] for v in cs['streams'].values())}%`). Ordonnancement round-robin matériel observé à ~`18.56 ms` par quantum (`53.8 fps` x 5 flux).\n"
+        f"- **Impact USB 3.2 `UINT8` vs `FLOAT32` (`io_and_kv_efficiency.json`)** : transférer en `FLOAT32` dégrade `mobilenet_v2_1.0` de `{u_mob['UINT8']['mean_ms']}` -> `{u_mob['FLOAT32']['mean_ms']} ms` (`+{u_mob['f32_overhead_ms']} ms`), `yolov11n` de `{u_y11['UINT8']['mean_ms']}` -> `{u_y11['FLOAT32']['mean_ms']} ms` (`+{u_y11['f32_overhead_ms']} ms`), et `yolo26n_sem` (1024x2048) de `{u_sem['UINT8']['mean_ms']}` -> `{u_sem['FLOAT32']['mean_ms']} ms` (**`+{u_sem['f32_overhead_ms']} ms`**).\n"
+        f"- **KV-Cache Persistant GenAI (`Qwen2.5-1.5B`)** : TTFT froid (835 tok) = `{kvt[0]['ttft_s']} s` -> TTFT chaud aux tours 2 & 3 = **`{kvt[1]['ttft_s']} s` / `{kvt[2]['ttft_s']} s`** (**{kvt[0]['ttft_s']/kvt[1]['ttft_s']:.1f}x plus rapide**).\n"
     )
 
-    md.append("## 6. Synthèse Capacités & Verrous de l'ASUS UGen300\n")
+    md.append("## 6. Champions Pareto & Synthèse Architecturale ASUS UGen300\n")
+    md.append("| Cas d'usage | Champion Vitesse (UGen300) | Champion Précision / Richesse |")
+    md.append("|---|---|---|")
+    md.append("| **Classification ImageNet** | `squeezenet_v1.1` (1.83 ms / 1366 b8) · `mobilenet_v2_1.0` (2.74 ms / 1190 b8) | `fastvit_sa12` (4.79 ms) · `levit128` (6.44 ms) · `vit_base` (17.42 ms) |")
+    md.append("| **Détection d'Objets** | `yolox_tiny` 416² (7.65 ms / 350 q16) · `nanodet_repvgg_a12` 640² (10.81 ms / 285 q16) | `yolov10s` (15.88 ms) · `yolov11s` (20.27 ms) · `yolo_world_v2s` zero-shot (34.61 ms) |")
+    md.append("| **Visage & Person Re-ID** | `lightface_slim` (5.05 ms / 456 b8) · `repvgg_a0_person_reid_512` (1.85 ms / 1524 b8) | `scrfd_10g` (21.92 ms) + `arcface_r50` (5.81 ms) · `mivolo_d1` âge/genre (62.17 ms) |")
+    md.append("| **Segmentation & OBB** | `yolov5n_seg_hpp` (27.93 ms) · `yolo26n_sem` 1024x2048 (60.15 ms) | `yolo26m_seg` (63.69 ms) · `fast_sam_s` (67.25 ms) · `yolov11s_obb` (59.85 ms) |")
+    md.append("| **Profondeur (Depth)** | `fast_depth` (4.44 ms / 779 b8) | `depth_anything_v2_vits` (17.06 ms) · `stereonet` stéréo (73.73 ms) |")
+    md.append("| **OCR (Text Det + Rec)** | `paddle_ocr_v6_tiny_detection` (27.84 ms) + `tiny_recognition` (9.27 ms / 234 q16) | `paddle_ocr_v6_small_detection` (35.96 ms) + `medium_recognition` (33.35 ms, vocab 18K) |")
+    md.append("| **Vision-Texte (CLIP/SigLIP)** | `tinyclip_vit_8m` (7.20 ms img + 3.82 ms txt) · `clip_resnet_50` (7.50 ms img) | `clip_vit_b_32` (`cos=0.907/0.909`) · `siglip2_b_32_256` (16.67 ms + 29.63 ms) |")
+    md.append(f"| **Embeddings & Rerank RAG** | `minilm_l6_v2_fixed` (**Custom**, 13.50 ms / 156 b8, `cos=0.9646`) | `multilingual_e5_small` (**Custom**, `cos=0.9886`) + `ms_marco_reranker` (`r=0.9986`) |")
+    md.append("| **LLM & VLM & STT** | `Llama3.2-1B` (10.3 tok/s) · `Qwen2-VL-2B` (7.1 tok/s) · `Whisper-Tiny` (10.7–13.7xRT) | `Qwen3-4B` (88.2% FR, 100% JSON) · `Qwen3-VL-4B` (OCR exact, 6.5 GB) · `Whisper-Medium` / `Turbo Hybrid` |")
+    md.append("")
+    md.append("### Enseignements Clés\n")
     md.append(
         "1. **Vision, Audio & Pipelines Temps Réel (Point fort majeur)** : CNN et détecteurs ultra-rapides (`yamnet` 1.36 ms / 2121 batch-8 fps, `mobilenetv4_conv_small` 2.82 ms, `yolov5s` 13.45 ms / 181.6 b8 fps, `yolov8n` 15.78 ms, `yolov11n` 16.45 ms). En batch-8 asynchrone, la saturation dépasse 1 000–2 100 FPS sur petits backbones, tout en pouvant résider jusqu'à **17 modèles hétérogènes simultanés** sur un unique `VDevice`.\n"
-        "2. **CNN vs Vision Transformers sur Hailo-10H** : Les CNN (`resnet_v1_50` 4.28 ms, `regnetx_1.6gf` 3.68 ms) sont ~2–5x plus rapides que les ViT (`vit_tiny` 9.11 ms, `vit_base` 17.42 ms, `swin_tiny` 21.70 ms). Toutefois `clip_vit_b_32` (14.06 ms image + 22.64 ms texte, cosine `0.907`/`0.909`) et `depth_anything_v2_vits` (8.55 ms) restent très performants en NPU.\n"
-        "3. **Adaptation Custom vers `.hef` (DFC 5.5.0)** : Les encodeurs Transformer non auto-régressifs (`multilingual_e5_small` `r=0.9886`, `ms_marco_reranker` `r=0.9986`, `smollm2_135m_4L` `cos=0.9305`) se compilent fidèlement si l'on supprime `equalization` sur LayerNorm et les masques `-1e9` (`-30.0`). À l'inverse, `ConvNeXt` souffre d'un fort bruit de quantification INT8 sans calibration adaptée, et les blocs Transformer à activations extrêmes (`+-249` sur Whisper Turbo blk 20) exigent **QuaRot** (`+0.244` de cosine, MAE divisée par 8.5x sans surcoût de latence).\n"
+        f"2. **CNN vs Vision Transformers sur Hailo-10H** : Les CNN (`resnet_v1_50` {vision_rows['resnet_v1_50']['latency_ms']['mean']:.2f} ms, `regnetx_1.6gf` {vision_rows['regnetx_1.6gf']['latency_ms']['mean']:.2f} ms) sont ~2–5x plus rapides que les ViT (`vit_tiny` {vision_rows['vit_tiny']['latency_ms']['mean']:.2f} ms, `vit_base` {vision_rows['vit_base']['latency_ms']['mean']:.2f} ms, `swin_tiny` {vision_rows['swin_tiny']['latency_ms']['mean']:.2f} ms). Toutefois `clip_vit_b_32` ({vision_rows['clip_vit_b_32_image_encoder']['latency_ms']['mean']:.2f} ms image + {vision_rows['clip_vit_b_32_text_encoder']['latency_ms']['mean']:.2f} ms texte, cosine `0.907`/`0.909`) et `depth_anything_v2_vits` ({vision_rows['depth_anything_v2_vits']['latency_ms']['mean']:.2f} ms) restent très performants en NPU.\n"
+        "3. **Adaptation Custom vers `.hef` (DFC 5.5.0)** : Les encodeurs Transformer non auto-régressifs (`multilingual_e5_small` `r=0.9886`, `ms_marco_reranker` `r=0.9986`, `smollm2_135m_4L` `cos=0.9305`) se compilent fidèlement si l'on supprime `equalization` sur LayerNorm et les masques `-1e9` (`-30.0`). Même `ConvNeXt-Tiny` (qui chutait à `cos=0.0217` en v1) passe à **`cos=0.7827` / Top-1 `11/16` / Top-5 `16/16`** sur silicium grâce à `layer_norm_decomposition(..., uniform_precision)` + `ew_add_fusing=disabled` + `negative_exponent(rank=0)` + `optimization_level=1`. Quant aux blocs Transformer à activations extrêmes (`+-249` sur Whisper Turbo blk 20), **QuaRot** restaure le cosine de `0.7463` à **`0.9903`** (`+0.244`, MAE divisée par 8.5x) sans aucun surcoût de latence (`46.76 ms`).\n"
         "4. **GenAI Auto-Régressif (Contrainte 8 GB LPDDR4 + USB + Compilateur Fermé)** : Tous les HEF GenAI sont limités à **2 048 tokens**. En qualité/JSON strict, `Qwen3-4B` atteint **100%** (mais à `~2.1–2.4 tok/s`), tandis que `Qwen2.5-1.5B` / `Qwen3-1.7B` offrent un compromis réactif (`~7.4 tok/s`). En VLM, `Qwen3-VL-4B` est exact sur OCR/graphiques mais consomme **6 523.9 MB**, interdisant tout autre gros modèle concurrent sur les 8 GB du module.\n"
     )
     return "\n".join(md)

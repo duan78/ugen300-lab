@@ -1,17 +1,23 @@
 {
-  "model": "convnext_tiny.fb_in22k_ft_in1k (custom non-Zoo HEF)",
-  "hef_size_mb": 20.57,
-  "load_s": 2.6,
+  "model": "convnext_tiny.fb_in22k_ft_in1k (custom non-Zoo HEF v2, LN+negative_exponent fix)",
+  "v1_baseline": {
+    "hef_size_mb": 20.57,
+    "vs_fp32_top1_agreement": "0/16",
+    "vs_fp32_top5_contains_fp32_top1": "1/16",
+    "vs_fp32_logit_cosine_sim": 0.02171
+  },
+  "hef_size_mb": 24.75,
+  "load_s": 0.13,
   "input_shape": [
     224,
     224,
     3
   ],
-  "latency_mean_ms": 15.16,
-  "latency_p95_ms": 15.61,
-  "fps_sync": 66.0,
-  "fps_batch8": 72.2,
-  "vs_fp32_top1_agreement": "0/16",
-  "vs_fp32_top5_contains_fp32_top1": "1/16",
-  "vs_fp32_logit_cosine_sim": 0.02171
+  "latency_mean_ms": 16.28,
+  "latency_p95_ms": 16.79,
+  "fps_sync": 61.4,
+  "fps_batch8": 65.9,
+  "vs_fp32_top1_agreement": "11/16",
+  "vs_fp32_top5_contains_fp32_top1": "16/16",
+  "vs_fp32_logit_cosine_sim": 0.78269
 }

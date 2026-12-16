@@ -1,0 +1,130 @@
+{
+  "combo1_4B_LLM_STT_RAG_Vision": {
+    "combo": [
+      "Qwen3-4B",
+      "Whisper-Small",
+      "minilm_fixed",
+      "yolox_tiny"
+    ],
+    "steps": [
+      {
+        "model": "Qwen3-4B",
+        "size_mb": 5656.35,
+        "ok": true,
+        "load_s": 21.94,
+        "probe": "OK<|im_end|>"
+      },
+      {
+        "model": "Whisper-Small",
+        "size_mb": 408.18,
+        "ok": true,
+        "load_s": 3.0,
+        "probe": "loaded"
+      },
+      {
+        "model": "minilm_fixed",
+        "size_mb": 11.72,
+        "ok": true,
+        "load_s": 0.29,
+        "probe": "ran"
+      },
+      {
+        "model": "yolox_tiny",
+        "size_mb": 8.88,
+        "ok": true,
+        "load_s": 0.26,
+        "probe": "ran"
+      }
+    ],
+    "all_ok": true,
+    "total_hef_mb": 6085.13
+  },
+  "combo2_2B_VLM_1.5B_LLM_STT": {
+    "combo": [
+      "Qwen3-VL-2B",
+      "Qwen2.5-1.5B",
+      "Whisper-Small"
+    ],
+    "steps": [
+      {
+        "model": "Qwen3-VL-2B",
+        "size_mb": 3193.56,
+        "ok": true,
+        "load_s": 13.9,
+        "probe": "Of course, here is the detailed explanat"
+      },
+      {
+        "model": "Qwen2.5-1.5B",
+        "size_mb": 2366.04,
+        "ok": false,
+        "error": "HailoRTStatusException: 6"
+      }
+    ],
+    "all_ok": false,
+    "total_hef_mb": 3193.56
+  },
+  "combo3_Gemma4_WhisperMed_TinyCLIP": {
+    "combo": [
+      "Gemma4-E2B",
+      "Whisper-Medium",
+      "tinyclip_img"
+    ],
+    "steps": [
+      {
+        "model": "Gemma4-E2B",
+        "size_mb": 3340.63,
+        "ok": true,
+        "load_s": 16.85,
+        "probe": "OK<turn|>"
+      },
+      {
+        "model": "Whisper-Medium",
+        "size_mb": 1425.71,
+        "ok": true,
+        "load_s": 9.41,
+        "probe": "loaded"
+      },
+      {
+        "model": "tinyclip_img",
+        "size_mb": 11.26,
+        "ok": true,
+        "load_s": 0.15,
+        "probe": "ran"
+      }
+    ],
+    "all_ok": true,
+    "total_hef_mb": 4777.6
+  },
+  "combo4_4B_VLM_plus_tiny_Infer": {
+    "combo": [
+      "Qwen3-VL-4B",
+      "yolox_tiny",
+      "minilm_fixed"
+    ],
+    "steps": [
+      {
+        "model": "Qwen3-VL-4B",
+        "size_mb": 6523.94,
+        "ok": true,
+        "load_s": 30.64,
+        "probe": "OK<|im_end|>"
+      },
+      {
+        "model": "yolox_tiny",
+        "size_mb": 8.88,
+        "ok": true,
+        "load_s": 0.28,
+        "probe": "ran"
+      },
+      {
+        "model": "minilm_fixed",
+        "size_mb": 11.72,
+        "ok": true,
+        "load_s": 0.64,
+        "probe": "ran"
+      }
+    ],
+    "all_ok": true,
+    "total_hef_mb": 6544.54
+  }
+}

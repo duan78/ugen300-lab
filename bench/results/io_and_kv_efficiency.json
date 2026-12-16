@@ -1,0 +1,91 @@
+{
+  "usb_io_uint8_vs_float32": {
+    "mobilenet_v2_1.0": {
+      "UINT8": {
+        "in_shape": [
+          224,
+          224,
+          3
+        ],
+        "in_mb": 0.151,
+        "mean_ms": 2.75
+      },
+      "FLOAT32": {
+        "in_shape": [
+          224,
+          224,
+          3
+        ],
+        "in_mb": 0.602,
+        "mean_ms": 5.43
+      },
+      "f32_overhead_ms": 2.68
+    },
+    "yolov11n": {
+      "UINT8": {
+        "in_shape": [
+          640,
+          640,
+          3
+        ],
+        "in_mb": 1.229,
+        "mean_ms": 15.98
+      },
+      "FLOAT32": {
+        "in_shape": [
+          640,
+          640,
+          3
+        ],
+        "in_mb": 4.915,
+        "mean_ms": 35.1
+      },
+      "f32_overhead_ms": 19.12
+    },
+    "yolo26n_sem": {
+      "UINT8": {
+        "in_shape": [
+          1024,
+          2048,
+          3
+        ],
+        "in_mb": 6.291,
+        "mean_ms": 59.51
+      },
+      "FLOAT32": {
+        "in_shape": [
+          1024,
+          2048,
+          3
+        ],
+        "in_mb": 25.166,
+        "mean_ms": 157.36
+      },
+      "f32_overhead_ms": 97.85
+    }
+  },
+  "qwen25_load_s": 7.08,
+  "qwen25_kv_turns": [
+    {
+      "turn": 1,
+      "ttft_s": 3.27,
+      "total_s": 5.121,
+      "ctx_tokens_used": 835,
+      "reply": "Yes, I'm ready. How can I assist you today?"
+    },
+    {
+      "turn": 2,
+      "ttft_s": 0.368,
+      "total_s": 3.641,
+      "ctx_tokens_used": 877,
+      "reply": "The ASUS UGen300 edge accelerator features Hailo-10H with 8 GB LPDDR4"
+    },
+    {
+      "turn": 3,
+      "ttft_s": 0.368,
+      "total_s": 3.644,
+      "ctx_tokens_used": 918,
+      "reply": "It connects to the host via USB 3.2. The ASUS UGen300 edge amplifier features Hail"
+    }
+  ]
+}

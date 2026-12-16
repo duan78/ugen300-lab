@@ -1,0 +1,30 @@
+[
+  {
+    "model": "yolov5n_seg_hpp",
+    "status": "ok",
+    "size_mb": 3.36,
+    "input_shape": [
+      640,
+      640,
+      3
+    ],
+    "extra_inputs": [],
+    "output_shape": [
+      2006402
+    ],
+    "note": "native UINT8 output required for yolov5_seg_nms_postprocess (sync only)",
+    "load_s": 0.024,
+    "configure_s": 0.265,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 27.926134999870555,
+      "median": 27.78454999861424,
+      "p95": 28.657204997580266,
+      "min": 27.37160000106087,
+      "max": 28.870800000731833
+    },
+    "fps_sync": 35.80875047709378,
+    "fps_batch8": null
+  }
+]

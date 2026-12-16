@@ -1,0 +1,96 @@
+{
+  "kokoro_82m_albert_encoder": {
+    "hef": "kokoro-albert-encoder.hef",
+    "size_mb": 69.03,
+    "load_s": 0.365,
+    "inputs": [
+      [
+        "kokoro_albert/input_layer1",
+        [
+          1,
+          128,
+          128
+        ],
+        "FormatType.FLOAT32"
+      ]
+    ],
+    "outputs": [
+      [
+        "kokoro_albert/conv74",
+        [
+          1,
+          128,
+          512
+        ],
+        "FormatType.FLOAT32"
+      ]
+    ],
+    "latency_mean_ms": 26.24,
+    "latency_p95_ms": 26.68,
+    "fps_sync": 38.1,
+    "fps_batch8": 41.5
+  },
+  "act_so101_vision": {
+    "hef": "act_vision.hef",
+    "size_mb": 9.23,
+    "load_s": 0.054,
+    "inputs": [
+      [
+        "act_vision/input_layer1",
+        [
+          480,
+          640,
+          3
+        ],
+        "FormatType.UINT8"
+      ]
+    ],
+    "outputs": [
+      [
+        "act_vision/conv21",
+        [
+          15,
+          20,
+          512
+        ],
+        "FormatType.FLOAT32"
+      ]
+    ],
+    "latency_mean_ms": 15.25,
+    "latency_p95_ms": 15.72,
+    "fps_sync": 65.6,
+    "fps_batch8": 191.0
+  },
+  "minilm_ruvector_speed": {
+    "hef": "minilm-l6-ruvector.hef",
+    "size_mb": 11.76,
+    "load_s": 0.071,
+    "inputs": [
+      [
+        "minilm_l6_ruv/input_layer1",
+        [
+          1,
+          128,
+          384
+        ],
+        "FormatType.FLOAT32"
+      ]
+    ],
+    "outputs": [
+      [
+        "minilm_l6_ruv/normalization13",
+        [
+          1,
+          128,
+          384
+        ],
+        "FormatType.FLOAT32"
+      ]
+    ],
+    "latency_mean_ms": 8.11,
+    "latency_p95_ms": 8.68,
+    "fps_sync": 123.3,
+    "fps_batch8": 196.1
+  },
+  "minilm_ruvector_cosine_mean": 0.2604
+}

@@ -1,0 +1,210 @@
+{
+  "queue_scaling": {
+    "squeezenet_v1.1": {
+      "q1": {
+        "fps": 532.6,
+        "ms_per_frame_eff": 1.88
+      },
+      "q2": {
+        "fps": 800.5,
+        "ms_per_frame_eff": 1.25
+      },
+      "q4": {
+        "fps": 1066.2,
+        "ms_per_frame_eff": 0.94
+      },
+      "q8": {
+        "fps": 1306.6,
+        "ms_per_frame_eff": 0.77
+      },
+      "q16": {
+        "fps": 1329.9,
+        "ms_per_frame_eff": 0.75
+      }
+    },
+    "mobilenet_v2_1.0": {
+      "q1": {
+        "fps": 362.1,
+        "ms_per_frame_eff": 2.76
+      },
+      "q2": {
+        "fps": 616.9,
+        "ms_per_frame_eff": 1.62
+      },
+      "q4": {
+        "fps": 857.4,
+        "ms_per_frame_eff": 1.17
+      },
+      "q8": {
+        "fps": 1132.8,
+        "ms_per_frame_eff": 0.88
+      },
+      "q16": {
+        "fps": 1216.2,
+        "ms_per_frame_eff": 0.82
+      }
+    },
+    "repvgg_a0_person_reid_512": {
+      "q1": {
+        "fps": 564.7,
+        "ms_per_frame_eff": 1.77
+      },
+      "q2": {
+        "fps": 897.5,
+        "ms_per_frame_eff": 1.11
+      },
+      "q4": {
+        "fps": 1207.2,
+        "ms_per_frame_eff": 0.83
+      },
+      "q8": {
+        "fps": 1437.3,
+        "ms_per_frame_eff": 0.7
+      },
+      "q16": {
+        "fps": 1356.0,
+        "ms_per_frame_eff": 0.74
+      }
+    },
+    "yolox_tiny": {
+      "q1": {
+        "fps": 134.0,
+        "ms_per_frame_eff": 7.46
+      },
+      "q2": {
+        "fps": 202.0,
+        "ms_per_frame_eff": 4.95
+      },
+      "q4": {
+        "fps": 263.1,
+        "ms_per_frame_eff": 3.8
+      },
+      "q8": {
+        "fps": 316.6,
+        "ms_per_frame_eff": 3.16
+      },
+      "q16": {
+        "fps": 349.8,
+        "ms_per_frame_eff": 2.86
+      }
+    },
+    "nanodet_repvgg_a12": {
+      "q1": {
+        "fps": 93.6,
+        "ms_per_frame_eff": 10.68
+      },
+      "q2": {
+        "fps": 148.3,
+        "ms_per_frame_eff": 6.74
+      },
+      "q4": {
+        "fps": 204.6,
+        "ms_per_frame_eff": 4.89
+      },
+      "q8": {
+        "fps": 251.4,
+        "ms_per_frame_eff": 3.98
+      },
+      "q16": {
+        "fps": 284.5,
+        "ms_per_frame_eff": 3.52
+      }
+    },
+    "lightface_slim": {
+      "q1": {
+        "fps": 204.7,
+        "ms_per_frame_eff": 4.89
+      },
+      "q2": {
+        "fps": 310.4,
+        "ms_per_frame_eff": 3.22
+      },
+      "q4": {
+        "fps": 380.3,
+        "ms_per_frame_eff": 2.63
+      },
+      "q8": {
+        "fps": 416.8,
+        "ms_per_frame_eff": 2.4
+      },
+      "q16": {
+        "fps": 437.9,
+        "ms_per_frame_eff": 2.28
+      }
+    },
+    "paddle_ocr_v6_tiny_recognition": {
+      "q1": {
+        "fps": 108.2,
+        "ms_per_frame_eff": 9.24
+      },
+      "q2": {
+        "fps": 152.7,
+        "ms_per_frame_eff": 6.55
+      },
+      "q4": {
+        "fps": 190.4,
+        "ms_per_frame_eff": 5.25
+      },
+      "q8": {
+        "fps": 215.8,
+        "ms_per_frame_eff": 4.63
+      },
+      "q16": {
+        "fps": 233.9,
+        "ms_per_frame_eff": 4.28
+      }
+    }
+  },
+  "concurrent_5stream_25s": {
+    "duration_s": 25.02,
+    "total_inferences": 6735,
+    "aggregate_fps": 269.2,
+    "streams": {
+      "nanodet_repvgg_a12": {
+        "frames": 1347,
+        "fps": 53.8,
+        "mean_ms": 18.56,
+        "p95_ms": 20.99,
+        "early_ms": 18.63,
+        "late_ms": 18.53,
+        "drift_pct": -0.5
+      },
+      "lightface_slim": {
+        "frames": 1347,
+        "fps": 53.8,
+        "mean_ms": 18.56,
+        "p95_ms": 21.09,
+        "early_ms": 18.64,
+        "late_ms": 18.53,
+        "drift_pct": -0.59
+      },
+      "repvgg_a0_person_reid_512": {
+        "frames": 1347,
+        "fps": 53.8,
+        "mean_ms": 18.57,
+        "p95_ms": 20.4,
+        "early_ms": 18.67,
+        "late_ms": 18.53,
+        "drift_pct": -0.76
+      },
+      "paddle_ocr_v6_tiny_recognition": {
+        "frames": 1347,
+        "fps": 53.8,
+        "mean_ms": 18.57,
+        "p95_ms": 21.16,
+        "early_ms": 18.67,
+        "late_ms": 18.53,
+        "drift_pct": -0.75
+      },
+      "yamnet": {
+        "frames": 1347,
+        "fps": 53.8,
+        "mean_ms": 18.57,
+        "p95_ms": 21.93,
+        "early_ms": 18.65,
+        "late_ms": 18.53,
+        "drift_pct": -0.66
+      }
+    }
+  }
+}

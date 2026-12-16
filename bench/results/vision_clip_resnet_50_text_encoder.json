@@ -1,0 +1,41 @@
+[
+  {
+    "model": "clip_resnet_50_text_encoder",
+    "status": "ok",
+    "size_mb": 79.9,
+    "input_shape": [
+      1,
+      77,
+      512
+    ],
+    "extra_inputs": [
+      [
+        "clip_resnet_50_text_encoder/input_layer1",
+        [
+          1,
+          77,
+          512
+        ],
+        "<class 'numpy.uint16'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      77,
+      512
+    ],
+    "load_s": 0.5577565000021423,
+    "configure_s": 0.19846749999851454,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 23.162231666598625,
+      "median": 23.04435000041849,
+      "p95": 23.879600001237122,
+      "min": 22.751299999072216,
+      "max": 24.12940000067465
+    },
+    "fps_sync": 43.16916650920922,
+    "fps_batch8": 47.075881612980595
+  }
+]
