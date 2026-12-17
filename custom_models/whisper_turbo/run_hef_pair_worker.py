@@ -16,6 +16,8 @@ def main():
     ap.add_argument("--in-npy", required=True)
     ap.add_argument("--out-npy", required=True)
     ap.add_argument("--stats-json", default="")
+    ap.add_argument("--center-between", action="store_true",
+                    help="re-center the residual stream between chained HEFs (QuaRot chains: RMS is not mean-invariant)")
     a = ap.parse_args()
 
     import bench_common as bc
@@ -48,7 +50,9 @@ def main():
     for i in range(n):
         ts = time.perf_counter()
         cur = x[i]
-        for in_sh, cfg, b, ob in stages:
+        for si, (in_sh, cfg, b, ob) in enumerate(stages):
+            if a.center_between and si > 0:
+                cur = cur - cur.mean(axis=-1, keepdims=True)
             b.input().set_buffer(np.ascontiguousarray(cur.reshape(in_sh), dtype=np.float32))
             cfg.run([b], 30000)
             cur = ob

@@ -63,7 +63,7 @@ def run_stages(hefs, x, tmp: Path, tag: str):
     i, o, s = tmp / f"{tag}_in.npy", tmp / f"{tag}_out.npy", tmp / f"{tag}_stats.json"
     np.save(i, x.astype(np.float32))
     p = subprocess.run([sys.executable, str(HERE / "run_hef_pair_worker.py"), "--hefs", ",".join(str(h) for h in hefs),
-                        "--in-npy", str(i), "--out-npy", str(o), "--stats-json", str(s)],
+                        "--in-npy", str(i), "--out-npy", str(o), "--stats-json", str(s), "--center-between"],
                        capture_output=True, text=True, timeout=7200, cwd=str(ROOT))
     if p.returncode == 0 and o.exists():
         print(p.stdout.strip().splitlines()[-1], flush=True)
