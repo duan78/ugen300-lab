@@ -213,9 +213,17 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
 - **Infra livrée** : `bench/preflight.py`, `bench/smoke.py`, `scripts/watchdog.py` (restart
   auto `pnputil`), `requirements.txt` à 2 profils (INFERENCE hôte minimal / TOOLING),
   mémoire `ugen300-runtime-pitfalls-2026-12-16.md`.
-- **QuaRot chunks Whisper** : la compilation d'un chunk de 8 blocs QuaRot échoue
-  (allocateur backend > 59 min, watchdog 1 h 05). Contournement en cours : chunks de
-  2 blocs + `context_switch_param(mode=disabled)` (`export_quarot_chunks.py --chunk-size 2`).
+- **QuaRot chunks Whisper** : leçons de compilation (17/12) —
+  - chunk de 8 blocs QuaRot : allocateur backend > 59 min → watchdog 1 h 05, échec ;
+  - chunk de 2 blocs QuaRot avec `context_switch_param(mode=disabled)` : échec immédiat
+    (« model could not fit in single context ») puis avec marges allégées : échec kernel
+    `conv6_dc` (MDC dimensions, la rotation densifie les poids du MLP) ; avec la recette
+    d'origine : mapping > 57 min, watchdog probable ;
+  - **plan retenu** : b16_19 en raw (blocs propres, peak 1,3–1,9) + b20..b31 en QuaRot
+    **1 bloc par chunk** (b20 seul prouvé en A/B) — `scripts/dfc/compile_quarot_1blk.sh`,
+    éval `whisper_turbo_quarot_eval2.py` (raw b16_19 → rotation Q → 12 encq → un-rotation).
+  - **coût** : même un chunk de 2 blocs raw prend ~40 min de mapping (9 contextes) →
+    prévoir une nuit de compile pour les 13 chunks, le watchdog DFC est à 1 h/chunk.
 
 ## Reste à faire
 
