@@ -335,5 +335,29 @@ plafond DRAM ; [A] cron de veille : diff `MODELS.rst` + `hailo.ai/releases` + pa
 - [S43] Kokoro-82M encodeur HEF hailo10h (6 contextes = 6× latence) : https://huggingface.co/cstr/Kokoro-82M-encoder-hailo10h/blob/main/README.md
 - [S44] Hailo-10H 2,5 W typ, 16/8 TOPS/W, idle 3,2 W ; Hailo-8 10,4 TOPS/W INT8 : https://specpicks.com/reviews/hailo-10h-raspberry-pi-5-on-device-llm-tokens-2026 · https://www.geniatech.com/hailo-8-vs-hailo-10h/
 - [S45] faster-whisper ROCm Strix Halo (gfx1151, 11,5× RT f16, ~30× int8 streaming) — **[H] host GPU** : https://github.com/nabe2030/faster-whisper-rocm-strix-halo
+- [S46] Forum 19530 « a16_w16 on a transformer encoder is not a blanket allocator wall — 3-stage cascade » (DFC 5.3, Hailo-10H) : https://community.hailo.ai/t/hailo-10h-dfc-v5-3-0-a16-w16-on-a-transformer-encoder-is-not-a-blanket-allocator-wall-its-a-3-stage-cascade-attention-crash-a16-conv-nan-exponent-needs-super-defuse-what-is-the-intended-16-bit-path/19530
+- [S47] FLEURS (fr_fr) parquet via API HF + pyarrow (contourne torchcodec) : https://huggingface.co/datasets/google/fleurs
+
+## 18. Quantification transformers sur Hailo-10H — murs mesurés le 17/12/2026
+
+- **Per-tensor INT8 obligatoire pour les activations** (per-channel = poids seulement).
+  Conséquence mesurée sur Whisper : un sink d'activations (±278 sur ~5/1280 canaux, bloc 20
+  du turbo ; ±790 sur small bloc 6) + un bulk ~1 → résolution INT8 ~2,2 → bulk noyé.
+  Métrique piège : le cosinus raw aplati est dominé par le sink (0,99) ; utiliser le cos
+  **standardisé par token** (0,2 réel) ou post-LN (0,05).
+- **a16_w16 / a16_w8 = mur « mercury »** (DFC 5.5.0, cible hailo10h) : crash LN decomp en
+  16 bits sur tenseurs 3D, `precision_change` non supporté sur Add/ew résiduels,
+  `Agent infeasible` même à resources 0.95. Forum 19530 rapporte la même cascade
+  (attention crash → a16-conv nan → super-defuse) en DFC 5.3.
+- **Décodeur monolithique 4 blocs seq64** : non compilable (`Agent infeasible` sur
+  conv_feature_splitter10_1). Rester en 4 HEF 1-bloc chaînés (158 ms/tok) ou CPU (49 ms/tok).
+- **Overhead par HEF ≈ 23 ms** : 16 chunks 1-bloc = 375 ms/win = aussi lent que le CPU
+  FP32 (376 ms/win) → découper en 1 bloc n'apporte rien ; viser 2–4 blocs/HEF.
+- `hailocs/hailo-whisper` (cloné dans `repos/`) ne supporte officiellement que
+  tiny/base (Hailo-8 era) ; pour small/turbo sur 10H, notre pipeline chunké custom reste
+  la voie. Forum 19528 (KV-cache Whisper fine-tuné custom sur 10H) à suivre.
+- **Fine-tune FR en cours** : LoRA r=16 de whisper-small sur FLEURS FR (3 193 clips ~9 h,
+  parquet lus directement via pyarrow + soundfile, torchcodec inopérant sur ce venv CPU),
+  `custom_models/whisper_fr_finetune/`. Smoke : WER 24,8 % (FLEURS test) après 16 éch.
 
 *Sources web consultées le 16/12/2026 — à recouper avant toute décision (données non contractuelles).*
