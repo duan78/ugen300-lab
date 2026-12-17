@@ -26,12 +26,52 @@ from hailo_platform import VDevice  # noqa: E402
 
 _KEEP = []
 _VDEVICE = None
+_LOCK_FH = None
+LOCK_PATH = ROOT / "bench" / ".LOCK"
+
+
+def acquire_device_lock(timeout_s=None):
+    """Exclusive inter-process lock on the module (bench/.LOCK).
+
+    Only one host process may drive the UGen300 at a time (a second process makes the
+    first one fail with HAILO_TIMEOUT / COMMUNICATION_CLOSED). The OS releases the lock
+    when the process dies, including on os._exit(). Disable with UGEN_NO_LOCK=1.
+    """
+    global _LOCK_FH
+    if _LOCK_FH is not None or os.environ.get("UGEN_NO_LOCK") == "1":
+        return
+    if timeout_s is None:
+        timeout_s = float(os.environ.get("UGEN_LOCK_TIMEOUT", "900"))
+    LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fh = open(LOCK_PATH, "a+")
+    t0 = time.time()
+    warned = False
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                fh.seek(0)
+                msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            break
+        except OSError:
+            if time.time() - t0 > timeout_s:
+                raise RuntimeError(f"UGen300 busy: lock {LOCK_PATH} held by another process")
+            if not warned:
+                print(f"[lock] module busy, waiting for {LOCK_PATH} ...", flush=True)
+                warned = True
+            time.sleep(2.0)
+    _LOCK_FH = fh
+    _KEEP.append(fh)
 
 
 def get_vdevice(retries=30, delay=3.0):
     """Process-wide VDevice singleton (retries while the device re-enumerates)."""
     global _VDEVICE
     if _VDEVICE is None:
+        acquire_device_lock()
         from hailo_platform import VDevice
         from hailo_platform.pyhailort import _pyhailort
         # The ASUS demos' sessions all ran with ROUND_ROBIN scheduling (their

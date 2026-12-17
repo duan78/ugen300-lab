@@ -233,22 +233,22 @@
 - **Depth / Seg / OBB / FastSAM / OCR / Audio / BERT (`zoo_modalities_functional.json`)** : `fast_depth` (`9.14 ms`, plage `[0.9284, 3.2969]`), `depth_anything_v2_vits` (`19.67 ms`), `yolo26s_sem` (`9` classes détectées), `paddle_ocr_v6_medium_recognition` (`9` tokens CTC sur `HAILO10H`), `yamnet` (`1.65 ms`, écart sinus 440Hz vs silence `7.06741`), `bert_base_uncased` (MLM `[1,512,30522]`, `395.59 ms`).
 - **Nouveaux Gagnants Rapides (`zoo_fast_winners_functional.json` & `zoo_clip_comparison.json`)** : `tinyclip_vit_8m` (`7.20 ms` img / `3.82 ms` txt, discrimination `cross_cos=0.2697` vs `0.2734` pour `clip_vit_b_32`), `nanodet_repvgg_a12` (`22` NMS actifs, `10.81 ms`), `yolox_tiny` (`20` NMS actifs, `7.65 ms`), `yolov7_tiny` (`21` NMS, `12.57 ms`), `yolov9c` (`28.16 ms`), `lightface_slim` (`5.05 ms`), `scrfd_500m` (`16.58 ms`), `paddle_ocr_v6_tiny_detection` (`27.84 ms`) + `tiny_recognition` (`9.27 ms`, vocab `6906`).
 
-## 3. Modèles GenAI Auto-Régressifs (10 LLMs + 3 VLMs + 4 Whisper Officiels)
+## 3. Modèles GenAI Auto-Régressifs (10 LLMs + 3 VLMs + 4 Whisper Officiels + Parakeet TDT)
 
 ### 3.1 LLMs (2 048 tokens de contexte max)
 
-| Modèle | Taille (MB) | Load (s) | Decode court (tok/s) | Prefill 1K (tok/s) | Decode 1K (tok/s) | Score FR |
-|---|---:|---:|---:|---:|---:|---:|
-| `Llama3.2-1B-Instruct` | 1402.4 | 5.20 | 10.26 | 277.3 | 10.19 | 44.1% |
-| `Qwen2-1.5B-Instruct` | 1657.6 | 6.80 | 8.46 | 298.7 | 8.41 | 50.0% |
-| `Qwen2.5-Coder-1.5B-Instruct` | 1678.0 | 8.07 | 8.49 | 300.4 | 8.44 | 29.4% |
-| `DeepSeek-R1-Distill-Qwen-1.5B` | 2255.6 | 7.33 | 7.79 | 120.6 | 7.78 | 0.0% |
-| `Qwen2.5-1.5B-Instruct` | 2366.0 | 10.40 | 7.05 | 255.2 | 7.04 | 32.4% |
-| `Qwen3-1.7B-Instruct` | 2880.7 | 10.35 | 4.89 | 150.4 | 4.85 | 55.9% |
-| `Gemma4-E2B-Instruct` | 3340.6 | 18.42 | 5.81 | 209.9 | 5.76 | 58.8% |
-| `Qwen2-1.5B-Instruct-Function-Calling-v1` | 3365.6 | 13.19 | 7.03 | 234.9 | 7.02 | 58.8% |
-| `Llama3.2-3B-Instruct-v5.1.1` | 3370.4 | 14.24 | 2.67 | 91.7 | 2.68 | 52.9% |
-| `Qwen3-4B-Instruct-2507` | 5656.4 | 23.75 | 2.13 | 60.6 | 2.12 | 88.2% |
+| Modèle | Taille (MB) | Load (s) | Decode court (tok/s) | Prefill 1K (tok/s) | Decode 1K (tok/s) | Score FR | Python Code |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `Llama3.2-1B-Instruct` | 1402.4 | 5.20 | 10.26 | 277.3 | 10.19 | 44.1% | 1/5 |
+| `Qwen2-1.5B-Instruct` | 1657.6 | 6.80 | 8.46 | 298.7 | 8.41 | 50.0% | 1/5 |
+| `Qwen2.5-Coder-1.5B-Instruct` | 1678.0 | 8.07 | 8.49 | 300.4 | 8.44 | 29.4% | 4/5 |
+| `DeepSeek-R1-Distill-Qwen-1.5B` | 2255.6 | 7.33 | 7.79 | 120.6 | 7.78 | 0.0% | 0/5 |
+| `Qwen2.5-1.5B-Instruct` | 2366.0 | 10.40 | 7.05 | 255.2 | 7.04 | 32.4% | 0/5 |
+| `Qwen3-1.7B-Instruct` | 2880.7 | 10.35 | 4.89 | 150.4 | 4.85 | 55.9% | 4/5 |
+| `Gemma4-E2B-Instruct` | 3340.6 | 18.42 | 5.81 | 209.9 | 5.76 | 58.8% | 3/5 |
+| `Qwen2-1.5B-Instruct-Function-Calling-v1` | 3365.6 | 13.19 | 7.03 | 234.9 | 7.02 | 58.8% | 2/5 |
+| `Llama3.2-3B-Instruct-v5.1.1` | 3370.4 | 14.24 | 2.67 | 91.7 | 2.68 | 52.9% | 2/5 |
+| `Qwen3-4B-Instruct-2507` | 5656.4 | 23.75 | 2.13 | 60.6 | 2.12 | 88.2% | 3/5 |
 
 ### 3.2 Scaling Contexte, JSON/Tool-Calling & DeepSeek-R1 512 tokens
 
@@ -260,9 +260,9 @@
 
 | Modèle | Taille (MB) | Load (s) | Frame | TTFT (s) | Decode (tok/s) | Qualité OCR / Chart / Count |
 |---|---:|---:|---|---:|---:|---|
-| `Qwen2-VL-2B-Instruct` | 3132.8 | 11.92 | `336x336x3` | 1.03 | 7.09 | Généraliste rapide 2B |
-| `Qwen3-VL-2B-Instruct` | 3193.6 | 19.55 | `288x512x3` | 1.47 | 4.98 | OCR partiel (`UGEN-20-96-42`), barres inversées (4.99 tok/s) |
-| `Qwen3-VL-4B-Instruct` | 6523.9 | 28.13 | `288x512x3` | 3.51 | 2.36 | OCR exact (`UGEN-2026-9042`), chart exact, count exact (2.36 tok/s) |
+| `Qwen2-VL-2B-Instruct` | 3132.8 | 11.92 | `336x336x3` | 1.03 | 7.09 | Rapide 2B ; échoue photo `zidane` & ticket JSON (`$0.00`) |
+| `Qwen3-VL-2B-Instruct` | 3193.6 | 19.55 | `288x512x3` | 1.47 | 4.98 | OCR partiel (`UGEN-20-96-42`), ticket `$13.75` erroné (4.99 tok/s) |
+| `Qwen3-VL-4B-Instruct` | 6523.9 | 28.13 | `288x512x3` | 3.51 | 2.36 | OCR exact (`UGEN-2026-9042`), ticket `$27.50` -> rendu **`$22.50`** multi-tours (2.36 tok/s) |
 
 ### 3.4 Speech-to-Text (Whisper Officiels vs Whisper large-v3-turbo Custom)
 
@@ -274,6 +274,7 @@
 | `Whisper-Tiny` | 75.4 | 1.81 | 10.73x | 3.5% | 13.71x | 45.7% |
 | `whisper-large-v3-turbo (Hybrid NPU+CPU)` | - | 3.85 | 4.21x | 3.5% | 3.01x | 31.8% |
 | `whisper-large-v3-turbo (100% .hef)` | - | 3.28 | 1.71x | 18.3% | 1.21x | 45.0% |
+| `fluid-speech-pro (Parakeet TDT 0.6B v3, 6 HEFs)` | 734.6 | 5.27 | **11.33x** | **2.6%** | **10.13x** | 30.2% |
 | `whisper-large-v3-turbo (CPU INT8 ref)` | - | - | 4.29x | 2.6% | 4.71x | 15.2% |
 
 ## 4. Adaptation Custom Non-Zoo vers `.hef` (Dataflow Compiler 5.5.0)
@@ -289,17 +290,24 @@
 | `wturbo_b20_quarot` (Whisper Turbo blk 20 + QuaRot) | 24.74 | 0.139 | 46.76 | - | cosine **`0.99035`**, MAE **`0.0992`** (`+0.2440`) | Validé (+24.4 pts) |
 | `wturbo_enc_b08_15` (`[Custom 8L Whisper]`) | 132.60 | 3.40 | 106.08 | 9.4 / 10.9 b8 fps | 10s fenêtre (`[1,500,1280]`) | Production Ready |
 | `convnext_tiny.fb_in22k_ft_in1k` (v2 LN fix) | 24.75 | 0.13 | 16.28 | 61.4 / 65.9 b8 fps | cosine **`0.78269`** (v1: `0.02171`), top1 `11/16`, top5 `16/16` | Validé v2 |
+| `kokoro-albert-encoder` (`[HF Communauté TTS]`) | 69.03 | 0.365 | 26.24 | 38.1 / 41.5 b8 fps | Encodeur TTS Kokoro-82M (`1x128x512`) | Validé |
+| `act_vision` (`[HF Communauté Robotique]`) | 9.23 | 0.054 | 15.25 | 65.6 / 191.0 b8 fps | Backbone ACT SO-101 (`480x640x3`) | Validé |
+| `minilm-l6-ruvector` (`[HF Communauté]`) | 11.76 | 0.071 | 8.11 | 123.3 / 196.1 b8 fps | cosine `0.2604` (sans masque) | Moins fidèle que notre fixed |
 
-Comparaison Embedder RAG : `all_minilm_l6_v2_v2a.hef` du Zoo présentait un cosine `0.2227` vs PyTorch, tandis que notre recompilation custom `minilm_l6_v2_fixed.hef` restaure un cosine de **`0.9646`** à **`13.50 ms`** (`155.7 docs/s` batch-8) et notre `multilingual_e5_small.hef` multilingue atteint `0.98863` pour alimenter le pipeline **RAG 3-stages 100% NPU** (`E5 + MS-MARCO Reranker + Qwen3-4B` sur un seul `VDevice` : retrieve `61.1 ms`, rerank 6 docs `227.9 ms`).
+Comparaison Embedder RAG : `all_minilm_l6_v2_v2a.hef` du Zoo (`cos = 0.2227`) et `minilm-l6-ruvector.hef` communautaire (`cos = 0.2604`) s'effondrent sur phrases paddées, tandis que notre recompilation custom `minilm_l6_v2_fixed.hef` restaure **`cos = 0.9646`** à **`13.50 ms`** (`155.7 docs/s` batch-8) et notre `multilingual_e5_small.hef` multilingue atteint `0.98863` pour alimenter le pipeline **RAG 3-stages 100% NPU** (`E5 + MS-MARCO Reranker + Qwen3-4B` sur un seul `VDevice` : retrieve `61.1 ms`, rerank 6 docs `227.9 ms`).
 
-**Limites DFC observées sur architectures custom non-Zoo** : `silero_vad.onnx` contient du contrôle conditionnel (`If`) non supporté nativement par DFC 5.5.0 ; `MODNet` (`512x512` `cos=0.73036` et `256x256` `cos=0.09171` en émulateur INT8 avec `InstanceNormalization`) sature les 80 LCUs single-context (`lcus=360/80`) et échoue/expire dans la recherche multi-contextes de l'allocateur (`Latency simulation reached timeout`).
+**Limites DFC observées sur architectures custom non-Zoo** : `silero_vad.onnx` contient du contrôle conditionnel (`If`) non supporté nativement par DFC 5.5.0 ; `MODNet` (`512x512` `cos=0.73036` et `256x256` `cos=0.09171` en émulateur INT8 avec `InstanceNormalization`) sature les 80 LCUs single-context (`lcus=360/80`) et échoue/expire dans l'allocateur (`Latency simulation reached timeout`) ; et l'extension de `SmolLM2-135M` de 4 couches (`cos=0.93051`) à **10 couches (`smollm2_b00_09`)** sans `QuaRot`/`GPTQ` chute à **`cos = 0.43534`** en émulateur INT8.
 
 ## 5. Limites Matérielles, Concurrence Multi-Modèles & Plafond 8 GB DRAM
 
 - **Plafond contextes / modèles simultanés (`multimodel_limits.json`)** : jusqu'à **17 modèles hétérogènes résidents** sur un seul `VDevice` (**273.82 MB** de HEF, cycle complet `670.1 ms` / `25.4 inf/s`), puis échec au #18 (`yolov8m_pose`) avec `libhailort failed with error: 81 (HAILO_RESOURCE_EXHAUSTED)`.
 - **Coexistence 4 modalités sur 1 `VDevice`** : `YOLO26s` + `all-MiniLM-L6-v2` + `Qwen2.5-1.5B` + `Whisper-Tiny` coexistent simultanément et restent opérationnels (`post_genai_infermodel_recheck = 30.41 ms`).
 - **Agent Vocal 100% NPU (`Whisper-Small` + `Qwen2.5-1.5B`)** : `stt_s=1.61s`, `llm_s=3.68s` (`total=5.28s` sur clip EN 5s).
-- **Plafond DRAM 8 GB (`dram_8gb_ceiling_4b_vlm.json`)** : `Qwen3-VL-4B` occupe **6523.9 MB** ; l'ajout simultané de `Whisper-Small` (`408.2 MB`) provoque `HAILO_COMMUNICATION_CLOSED (62)`, et l'ajout de `Qwen2.5-1.5B` renvoie l'erreur `98`.
+- **Plafond DRAM 8 GB (`dram_8gb_ceiling_4b_vlm.json` & `dram_8gb_matrix.json`)** :
+  - `Qwen3-4B + Whisper-Small + minilm_fixed + yolox_tiny` (**6085.13 MB**) -> **OK** (assistant complet 4B + STT + RAG + Vision simultané).
+  - `Gemma4-E2B + Whisper-Medium + tinyclip_img` (**4777.6 MB**) -> **OK**.
+  - `Qwen3-VL-4B` (**6523.9 MB**) + `yolox_tiny + minilm_fixed` (**6544.54 MB**) -> **OK**, mais ajouter `Whisper-Small` (`408.2 MB`) déclenche `HAILO_COMMUNICATION_CLOSED (62)`.
+  - **Verrou exclusif GenAI** : `Qwen3-VL-2B` (`3193.6 MB`) + `Qwen2.5-1.5B` (`2366.0 MB`) échoue à `HailoRTStatusException: 6` bien que sous 6 GB — HailoRT n'autorise qu'**un seul contexte LLM ou VLM** actif par `VDevice` (mais autorise 1 LLM/VLM + 1 Speech2Text + N InferModels).
 - **Scaling Multi-Requêtes (`q=1..16`, `multistream_scaling.json`)** : `repvgg_a0_person_reid_512` monte à **1437.3 fps** (`q=8`), `squeezenet_v1.1` à **1329.9 fps** (`q=16`), `mobilenet_v2_1.0` à **1216.2 fps**, `yolox_tiny` à **349.8 fps** (`2.86 ms`/frame), `nanodet_repvgg_a12` à **284.5 fps**, `lightface_slim` à **437.9 fps**, `paddle_ocr_v6_tiny_recognition` à **233.9 fps**.
 - **Stabilité Soutenue 5 Flux Simultanés (25 s)** : `6735` inférences en `25.02 s` soit **269.2 inf/s** agrégées avec dérive thermique nulle (`-0.76%` à `-0.5%`). Ordonnancement round-robin matériel observé à ~`18.56 ms` par quantum (`53.8 fps` x 5 flux).
 - **Impact USB 3.2 `UINT8` vs `FLOAT32` (`io_and_kv_efficiency.json`)** : transférer en `FLOAT32` dégrade `mobilenet_v2_1.0` de `2.75` -> `5.43 ms` (`+2.68 ms`), `yolov11n` de `15.98` -> `35.1 ms` (`+19.12 ms`), et `yolo26n_sem` (1024x2048) de `59.51` -> `157.36 ms` (**`+97.85 ms`**).
@@ -317,7 +325,7 @@ Comparaison Embedder RAG : `all_minilm_l6_v2_v2a.hef` du Zoo présentait un cosi
 | **OCR (Text Det + Rec)** | `paddle_ocr_v6_tiny_detection` (27.84 ms) + `tiny_recognition` (9.27 ms / 234 q16) | `paddle_ocr_v6_small_detection` (35.96 ms) + `medium_recognition` (33.35 ms, vocab 18K) |
 | **Vision-Texte (CLIP/SigLIP)** | `tinyclip_vit_8m` (7.20 ms img + 3.82 ms txt) · `clip_resnet_50` (7.50 ms img) | `clip_vit_b_32` (`cos=0.907/0.909`) · `siglip2_b_32_256` (16.67 ms + 29.63 ms) |
 | **Embeddings & Rerank RAG** | `minilm_l6_v2_fixed` (**Custom**, 13.50 ms / 156 b8, `cos=0.9646`) | `multilingual_e5_small` (**Custom**, `cos=0.9886`) + `ms_marco_reranker` (`r=0.9986`) |
-| **LLM & VLM & STT** | `Llama3.2-1B` (10.3 tok/s) · `Qwen2-VL-2B` (7.1 tok/s) · `Whisper-Tiny` (10.7–13.7xRT) | `Qwen3-4B` (88.2% FR, 100% JSON) · `Qwen3-VL-4B` (OCR exact, 6.5 GB) · `Whisper-Medium` / `Turbo Hybrid` |
+| **LLM & VLM & STT** | `Llama3.2-1B` (10.3 tok/s) · `Qwen2-VL-2B` (7.1 tok/s) · **`Parakeet TDT 0.6B` (11.3x RT, 2.6% EN)** | `Qwen3-4B` (88.2% FR, 100% JSON) · `Qwen2.5-Coder` / `Qwen3-1.7B` (4/5 code) · `Qwen3-VL-4B` (OCR/multi-tours exact) |
 
 ### Enseignements Clés
 

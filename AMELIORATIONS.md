@@ -1,5 +1,13 @@
 # AMELIORATIONS.md — propositions d'amélioration et d'optimisation par sujet
 
+> **Principe directeur (16/12/2026)** : le projet est **agnostique du CPU/GPU de la machine
+> hôte**. La cible est une **configuration minimale** (hôte 4 Go RAM / USB 3.0, ex. Raspberry
+> Pi 4 — le module UGen300 est *bus-powered*, 2,5 W < 4,5 W d'un port USB 3.0, et embarque
+> ses propres 8 Go de LPDDR4X). **Tout le calcul IA doit tourner sur le module UGen300** ;
+> l'hôte ne fait que de l'I/O et du pré-traitement léger (resize, VAD par énergie, découpage).
+> Les pistes « host puissant » (faster-whisper sur iGPU ROCm, CPU 16 threads…) sont des
+> **fallbacks hors périmètre**, notées [H] et jamais prioritaires.
+
 Document de travail : pour **chaque test, chaque sujet et chaque composant de ce dépôt**,
 ce qui existe aujourd'hui et ce qui pourrait être fait de mieux ou en plus — tests plus
 profonds, meilleure qualité/pertinence des mesures, performances des modèles, compilation,
@@ -9,346 +17,314 @@ Conventions : les chemins sont relatifs à la racine du projet. « Module » = A
 (Hailo-10H, 8 Go). Les mesures de référence sont dans `bench/results/REPORT.md`,
 `MASTER_UGEN300_REPORT.md` et `FRONTIER_REPORT.md`.
 
+> **Voir aussi `AUDIT_APPROFONDI.md`** (même dossier) : audit externe par recherches web
+> croisées avec l'état du dépôt — challenges sourcés, revus sous l'angle module-first.
+
 ---
 
-## 0. Transverse — outillage du dépôt et reproductibilité
+## 0. Transverse — outillage du dépôt, reproductibilité, host minimal
 
 **Ce qui existe** : `README.md`, `JOURNAL.md`, `bench/run_all.py` + `bench_common.py`, 204 JSON
-de résultats, `.gitignore` en liste noire, 9 commits, dépôt distant `duan78/ugen300`.
+de résultats, `.gitignore` en liste noire, dépôt distant `duan78/ugen300`.
 
 **Propositions** :
 
-- **Preflight automatique avant tout bench** : un `bench/preflight.py` qui vérifie en 5 s
-  que (a) le réglage Windows « USB 3 Link Power Management » est à 0 (AC + batterie),
-  (b) `hailo_usb_service` tourne et est en automatique, (c) aucun autre processus ne tient
-  le module (lock file `bench/.LOCK` + test `HAILO_LIBUSB_FAILURE`), (d) `C:\Program Files\HailoRT\bin`
-  est dans le PATH. Évite de perdre des heures sur une cause connue (JOURNAL §2).
-- **`requirements.txt` figé** pour `.venv` (versions exactes de hailort, opencv, torch, timm,
-  onnx, faster-whisper, av…) : aujourd'hui la reproductibilité dépend de mémoire.
-- **Script d'installation from-scratch** `scripts/setup_from_scratch.ps1` qui enchaîne
-  pilote → provision → venv → `scripts/download_models.sh` → smoke test, au lieu d'une
-  procédure éparpillée entre README et JOURNAL.
-- **Smoke test 2 min** (`bench/smoke.py`) : 1 modèle vision + 1 prompt LLM court, à lancer
-  avant toute nuit de bench pour valider la chaîne.
-- **Commits en attente** : `git status` montre 4 fichiers modifiés et ~15 non suivis
-  (benchs 8 Go, multistream, fluid-parakeet…) — à valider et pousser pour que le dépôt
-  distant reflète l'état réel.
-- **Centraliser les logs** : `hailort.log` (777 Ko), `probe_out.log` (4 Mo), `diag.out`…
-  à la racine → les déplacer dans `notes/logs/` ou `bench/logs/`.
-- **Schéma JSON des résultats** : un `bench/results/schema.json` + validateur, pour que les
-  204 JSON aient des champs homogènes et que `build_master_report.py` soit robuste aux
-  variantes.
-- **Prédicteur de perf** : un `bench/predict.py` qui applique les lois mesurées
-  (tok/s ≈ 14 Go/s ÷ taille .hef ; +12–25 ms/appel USB ; plafond DRAM ≈ 6,8 Go) pour
-  estimer la perf d'un .hef **avant** de le télécharger/mesurer.
+- **Preflight automatique avant tout bench** : `bench/preflight.py` vérifie en 5 s
+  (a) `powercfg` USB 3 Link Power Management = 0 (AC + batterie), (b) `hailo_usb_service`
+  automatique + tournant, (c) aucun autre processus ne tient le module (lock file
+  `bench/.LOCK`), (d) `C:\Program Files\HailoRT\bin` dans le PATH, (e) **hôte minimal OK** :
+  RAM hôte ≥ 2 Go libres, port USB 3.0 accepté (5 Gbps) avec batch augmenté.
+- **`requirements.txt` figé** pour `.venv` (hailort, opencv, numpy… versions exactes).
+- **Script d'installation from-scratch** `scripts/setup_from_scratch.ps1` : pilote →
+  provision → venv → modèles → smoke test.
+- **Smoke test 2 min** (`bench/smoke.py`) : 1 modèle vision + 1 prompt LLM court.
+- **Cible « host minimal » documentée** : un profil `bench --host minimal` qui suppose
+  USB 3.0 5 Gbps (~600 Mo/s) au lieu de 10 Gbps (~1,2 Go/s) et 4 Go de RAM hôte —
+  tous les benchs doivent produire leurs résultats dans ce profil aussi.
+- **Commits en attente** : `git status` montre des fichiers modifiés/non suivis à pousser.
+- **Centraliser les logs** de la racine vers `notes/logs/`.
+- **Schéma JSON des résultats** + validateur pour les 204 JSON.
+- **Prédicteur de perf embarqué** : `bench/predict.py` applique les lois mesurées
+  (tok/s ≈ 14 Go/s ÷ taille .hef — cohérent avec les 17 Go/s peak de la LPDDR4X-4267 ;
+  +12–25 ms/appel USB synchrone ; plafond DRAM ≈ 6,8 Go ; plafond ~3 B params en INT4/8 Go).
 
 ---
 
 ## 1. Installation et stabilité du module (`scripts/`, `_dl/`)
 
-**Ce qui existe** : HailoRT 5.5.0 + firmware 5.5.0 provisionné, cause racine des crashs
-trouvée (USB 3 Link Power Management), `pnputil /restart-device` comme recovery,
-`scripts/watch_replug.ps1`, `diag_on_replug.ps1`, `on_replug.ps1`.
+**Ce qui existe** : HailoRT 5.5.0 + firmware 5.5.0, cause racine des crashs (USB 3 Link Power
+Management), `pnputil /restart-device`, watchers de rebranchement.
 
 **Propositions** :
 
-- **Watchdog de santé** : un script qui toutes les 60 s fait un `hailortcli identify`
-  (ou un appel léger) et, en cas de `Communication closed` / status 62, lance
-  automatiquement `pnputil /restart-device "USB\VID_0B05&PID_1D6F\HRT-USB-001"` puis
-  re-vérifie — au lieu d'attendre un rebranchement manuel.
-- **Vérification automatique du powercfg au démarrage de chaque bench** (voir §0 preflight)
-  avec message explicite si le réglage a été réactivé.
-- **Documenter la matrice de compatibilité** firmware × HailoRT (5.2.2/5.3.0 refusent le
-  build v1.13.0 ; 5.5.0 OK bien que ASUS documente 5.3.2) dans un tableau dans `notes/memoire/`.
-- **Backup systématique** : le `.swu` de provision est backé (`_dl/...ORIG_5.5.0.swu`) ;
-  ajouter une copie dans `C:\Windows\System32\drivers\hailo\hailo10h_usb\` documentée
-  comme obligatoire, avec un check dans le preflight.
+- **Watchdog de santé** : toutes les 60 s un appel léger ; en cas de `Communication closed`
+  → `pnputil /restart-device "USB\VID_0B05&PID_1D6F\HRT-USB-001"` automatique.
+- **Preflight powercfg** + **Device Manager** : décocher « allow the computer to turn off
+  this device » sur **chaque hub USB** ; sur lien PCIe (futur), ASPM off.
+- **Test de vieillissement** : 60 min idle puis inférence — vérifier l'absence de
+  `Communication closed` (issue D3 wake documentée côté Linux via `no_power_mode=Y`).
+- **Matrice de compatibilité** firmware × HailoRT dans `notes/memoire/`.
+- **Alimentation** : le module est bus-powered (2,5 W typ, < 4,5 W USB 3.0) — aucune alim
+  externe ; documenter qu'un hub USB non alimenté suffit, utile en config minimale.
 
 ---
 
-## 2. Bench vision (`bench/bench_vision.py`, `run_all.py --only vision`)
+## 2. Bench vision — latence USB cachée par async et batch
 
-**Ce qui existe** : 24 modèles `models/vision/` + 109 du zoo mesurés en latence/throughput,
-images = bruit aléatoire redimensionné (mesure l'accélérateur seul), synchrone + lot de 8.
+**Ce qui existe** : 24 modèles `models/vision/` + 109 du zoo, latence/throughput synchrone
+et lot de 8, entrées = bruit aléatoire (accélérateur seul).
 
 **Propositions** :
 
-- **Vraies images** : le README admet que les entrées sont du bruit. Ajouter un mode
-  `--images bench/assets/` (COCO val2017 déjà dans `custom_models/_downloads/coco_val2017`)
-  pour mesurer latence **avec pré/post-traitement réel** (resize, NMS, decoding) — souvent
-  le vrai goulot en production, pas l'accélérateur.
-- **Tailles de lot plus grandes** : tester des lots de 16/32 (pas seulement 8) pour trouver
-  le point optimal USB (la loi des +12–25 ms/appel synchrone suggère un gain jusqu'à un
-  plateau lié à la table de context-switch ~64 contextes).
-- **Coût du post-traitement host** : mesurer séparément NMS, sigmoid, decode YOLO côté
-  CPU pour savoir si un modèle "lent" ne l'est pas à cause du host.
-- **Précision fonctionnelle** : pour la détection/pose/OCR, ajouter un score de qualité
-  (mAP sur COCO val, WER OCR sur un jeu réel) — aujourd'hui seul le custom MobileNetV4 a
-  un contrôle de précision (`check_hef.py`).
-- **Conso électrique** : la carte est vendue sur la basse conso ; aucune mesure de watts
-  n'existe. Un wattmètre USB ou HWiNFO pendant le bench donnerait les img/s/W.
+- **Async + pipelining (prioritaire)** : utiliser `run_async(bindings)` + `job.wait()` avec
+  **plusieurs bindings** et soumettre les jobs avant la fin du précédent — jusqu'à
+  **64 frame sets in-flight** en mode scheduled. C'est le levier standard pour cacher les
+  12–25 ms USB. Mesurer img/s en pipeline profond vs synchrone vs lot de 8, sur USB 3.0
+  5 Gbps (profil minimal) et 10 Gbps.
+- **Batch > 8** : 16/32 pour trouver le plateau (table de context-switch ~64 contextes).
+- **Vraies images + pré/post-traitement host** : COCO val2017 (`custom_models/_downloads/`),
+  mesurer séparément resize/NMS/décodage (le vrai goulot en production sur host minimal).
+- **Un seul HEF multi-network-groups** : compiler plusieurs petits modèles dans un seul
+  `.hef` (network groups) pour switcher sans recharger — réduit le context-switch.
+- **Précision fonctionnelle** : mAP COCO val, WER OCR sur jeu réel (aujourd'hui seul le
+  custom a un contrôle via `check_hef.py`).
+- **Thermique** : `hailortcli ... --measure-temp` pendant un bench long — throttling
+  ~75 °C (plateau 73–74 °C observé) ; un thread forum rapporte une dégradation
+  irréversible (125 → 41 fps) en usage continu USB → à monitorer.
+- **Conso** : 2,5 W typ (16 TOPS/W INT4, 8 INT8) — wattmètre USB pour publier img/s/W.
 
 ---
 
-## 3. Bench LLM (`bench/bench_llm.py`, `bench_llm_fr.py`, `bench_genai_limits.py`)
+## 3. Bench LLM — tout sur le module, contexte et mémoire
 
-**Ce qui existe** : 8 LLM mesurés (prefill, TTFT, decode, global sur 3 longueurs de prompt),
-sonde FR 34 questions maison, context-scaling + needle-in-a-haystack jusqu'à ~2 777 tokens,
-JSON strict / function-calling.
+**Ce qui existe** : 8 LLM mesurés (prefill/TTFT/decode/global), sonde FR 34 questions,
+context-scaling + needle jusqu'à ~2 777 tokens, JSON strict.
 
 **Propositions** :
 
-- **Contexte au-delà de 2 048** : la dissection (`custom_models/llm_compiler/DISSECTION_REPORT.md`)
-  montre que la limite 2 048 est un simple paramètre `cache_size` du `.alls`. Les presets 4k
-  existent (`generated_presets/qwen2_1.5b_4k_*`) → recompiler un LLM officiel en 4k/8k et
-  re-faire le needle test au-delà de 2 777 tokens.
-- **Qualité de génération** : au-delà de la sonde FR maison, ajouter un mini-benchmark
-  externe (sous-ensemble FLORES-200 FR ou XNLI) pour un score comparable entre cartes et
-  dans le temps. Élargir la sonde maison (mathématiques, code, raisonnement multi-étapes).
-- **Perplexité on-device** : mesurer la perplexité du modèle sur un corpus FR via les
-  logits exposés, métrique plus fine que le QCM.
-- **Prefill chunking / TTFT perçu** : découper les longs prompts en chunks côté client
-  pour réduire le temps d'attente perçu (le prefill de Qwen3-4B monte à 33,7 s à 2 777
-  tokens — un streaming partiel serait utile).
-- **KV-cache & sliding window** : `bench_genai_limits.py` montre que Qwen3-4B tient 5/5 à
-  2 777 tokens via KV glissant ; mesurer le débit en sliding window vs context plein, et
-  l'empreinte mémoire réelle (`get_context_usage_size`).
-- **Speculative decoding** : tester si le module accepte un draft model (ex. SmolLM2 135M
-  custom compilé) pour accélérer le décodage d'un grand modèle — le proto-compilateur
-  rend ça possible côté custom.
+- **Contexte > 2 048** : la limite est dans `hailo-config.json` embarqué dans le `.hef`
+  (`max_context_capacity`) **et** dans `cache_size` du `.alls`. Le patch hex est déconseillé
+  → recompiler via le proto-compilateur (presets 4k/8k déjà générés) + YaRN RoPE scaling.
+  Refaires le needle test à 4k/6k.
+- **Modèles 1–3 B uniquement** : plafond ~3 B params INT4 en 8 Go (loi 14 Go/s cohérente
+  avec les 17 Go/s LPDDR4X). Mistral-7B (14 Go) ne tiendra pas — à confirmer.
+- **Sliding window** (`sliding_cache_size` Mistral/Gemma) pour un contexte long effectif
+  avec KV-cache borné (Qwen3-4B tient déjà 5/5 à 2 777 tokens en KV glissant).
+- **Speculative decoding on-device** : draft = SmolLM2-135M custom (déjà compilé,
+  4 729 tok/s prefill) + target 1.5B sur le même VDevice — mesurer le taux d'acceptation.
+- **Sonde FR externe** (sous-ensemble FLORES/XNLI) en plus des 34 questions maison ;
+  perplexité on-device si logits exposés (gap confirmé côté Hailo : pas de logits).
+- **JSON sans contrainte** : mesurer le taux de retries (parse → re-génère) dans
+  `bench_genai_limits.py --json-tools` ; function-calling model comme voie structurée.
 
 ---
 
-## 4. Bench VLM (`bench/bench_vlm.py`, `bench_genai_limits.py --vlm-deep`)
+## 4. Bench VLM — 100 % module
 
-**Ce qui existe** : Qwen2-VL-2B et Qwen3-VL-2B/4B mesurés (TTFT, decode, caption/count sur
-zidane.jpg ; vlm-deep sur 3 images synthétiques OCR/graphique/comptage).
+**Ce qui existe** : Qwen2-VL-2B, Qwen3-VL-2B/4B mesurés ; vlm-deep sur 3 images synthétiques.
 
 **Propositions** :
 
-- **Images réelles variées** : au-delà de zidane.jpg, un petit jeu de documents réels
-  (factures, photos de rue, écrans) pour un OCR/lecture de documents crédible.
-- **`optimize_memory_on_device` systématique** : Qwen3-VL-4B (6,5 Go) coupe le module sans
-  ce flag — le tester sur tous les VLM et documenter le seuil exact.
-- **Résolution d'entrée** : mesurer l'impact de la résolution image sur TTFT et qualité
-  (le bench fixe la frame shape du modèle ; tester des images plus petites redimensionnées).
-- **VLM + outils** : combiner VLM (détection d'écran) + LLM function-calling pour un
-  pipeline agent simple, mesuré de bout en bout.
+- **`optimize_memory_on_device=True` systématique** (Qwen3-VL-4B coupe le module sinon).
+- **Images réelles variées** (factures, photos, écrans) + résolutions d'entrée testées.
+- **Pré-traitement image minimal côté hôte** : un simple resize OpenCV suffit ; le VLM
+  gère le reste on-device.
 
 ---
 
-## 5. Bench STT / Whisper (`bench/bench_whisper*.py`, `bench/audio/`)
+## 5. Bench STT / Whisper — module d'abord, host en fallback [H]
 
-**Ce qui existe** : 4 Whisper officiels mesurés (RTF, WER sur 6 clips FR/EN 5–68 s),
-scaling encodeur/décodeur, penalty de répétition, turbo CPU (faster-whisper) et turbo
-chunké sur module (hybride + 100 % HEF).
+**Ce qui existe** : 4 Whisper officiels sur le module (RTF, WER, 6 clips FR/EN), scaling,
+penalty, turbo chunké hybride/100 % HEF.
 
-**Propositions** :
+**Règle module-first** : par défaut **tout sur le module** (Whisper-Medium = seul correct
+en FR à 1× RT). Le host (faster-whisper CPU/iGPU) n'est un fallback [H] que si le module
+est indisponible — hors périmètre prioritaire.
 
-- **Routeur NPU ↔ CPU** : les mesures montrent que faster-whisper INT8 sur le host bat le
-  module en WER (Medium CPU 13,4 % vs 19,2 % module) à 3,7–4,3× RT. Formaliser une règle
-  « STT → host CPU » et ne garder le module que pour libérer le CPU.
-- **QuaRot sur le bloc 20** : la découverte clé (activation sink ±278 au bloc 20) détruit
-  l'INT8 du 100 % HEF (WER FR 54 %). Le DFC embarque QuaRot/SpinQuant
-  (`hailo_model_optimization/algorithms/quarot/`) qui réduit le pic de 5,9× — recompiler
-  les chunks `b16_23`/`b24_31` avec QuaRot viserait < 20 % WER en 100 % HEF.
-- **VAD côté host** : seul levier proportionnel identifié sur le module (couper les
-  silences avant l'envoi) — mesurer le gain RTF/WER avec un VAD (ex. Silero) en amont.
-- **Plus de langues** : les clips sont FR/EN ; ajouter ES/DE/IT (mêmes textes traduits)
-  pour valider le multilingue de Whisper-Medium et du turbo hybride.
-- **Beam search / température** sur le module : la pénalité de répétition a été testée,
-  pas le beam size ni la température — à balayer sur `en_60s`/`fr_60s`.
-- **Autres modèles STT** : `models/community/fluid_speech_pro/` et `bench_fluid_parakeet.py`
-  existent (Parakeet TDT) — comparer WER/RTF avec Whisper sur les mêmes clips.
+**Propositions (sur le module)** :
+
+- **QuaRot/SpinQuant sur les blocs 16–31** du turbo chunké (sink ±278 au bloc 20) :
+  WER FR 54 % → < 20 % visé en 100 % HEF.
+- **VAD 100 % module** : `yamnet.hef` (zoo_bench) classe 521 événements audio incl. parole
+  → VAD on-NPU ; sinon VAD par énergie pure (numpy, quasi gratuit même sur host minimal).
+  Le VAD reste le seul levier proportionnel identifié côté module.
+- **Chunks 10 s + head_groups=4** (déjà en place) ; tester des chunks plus fins (4 blocs)
+  et un décodeur 2 couches (157 ms/tok → plus rapide).
+- **Whisper-Small fine-tuné français** : LoRA sur MLS/CommonVoice FR (WER ~9,65 publié),
+  puis compilation via `hailocs/hailo-whisper` (DFC 5.x, chunks encodeur/décodeur) —
+  piège connu : erreur de kernel shape MatMul à l'export. Cible : WER FR < 19 % (Medium)
+  à > 1× RT.
+- **Pénalités** : `repetition_penalty` 1,1–1,3 + `condition_on_previous_text=False` +
+  seuils `no_speech` / `compression_ratio` 2,4 dans `bench_whisper_penalty.py`.
+- **Plus de langues** : ES/DE/IT sur les mêmes textes.
 
 ---
 
-## 6. Concurrence, DRAM et limites (`bench_multimodel_limits.py`, `bench_8gb_matrix.py`, `bench_multistream.py`)
+## 6. Concurrence, DRAM, contextes — un VDevice, plusieurs modèles
 
 **Ce qui existe** : 17 modèles vision simultanés sur un VDevice, plafond ~64 contextes USB,
 vision+LLM+STT coexistants, matrice 8 Go (Qwen3-VL-4B seul au-dessus de ~6,8 Go).
 
 **Propositions** :
 
-- **Bench de batch multi-modèles en parallèle réel** : mesurer le débit agrégé quand 4
-  modèles vision tournent en concurrence (round-robin) vs séquentiel — quantifier le coût
-  du context-switch USB.
-- **Table de contextes** : documenter quels modèles consomment combien de contextes
-  (les chunks whisper = 21–23 chacun) pour un planificateur de chargement automatique.
-- **Planificateur** : un `bench/scheduler.py` qui, selon la DRAM restante (~6,8 Go utiles)
-  et les contextes, décide quels modèles charger ensemble.
+- **Group_id multi-processus** : `VDeviceParams.group_id` identique + ROUND_ROBIN +
+  `multi_process_service="true"` (chaîne !) — échec connu sur Windows HailoRT 4.23
+  (`HAILO_INTERNAL_FAILURE(8)`) → **retester sur 5.5.0** ; si OK, assouplit la règle
+  « un processus à la fois ».
+- **HEF multi-network-groups** pour les petits modèles : switch sans recharger.
+- **Planificateur** : selon DRAM restante (~6,8 Go) et contextes (~64), décider quels
+  modèles charger ensemble.
+- **Bench de concurrence réelle** : 4 modèles vision en round-robin vs séquentiel.
 
 ---
 
-## 7. RAG 100 % NPU (`apps/npu_rag.py`, `bench/results/npu_rag_*.json`)
+## 7. RAG 100 % NPU — hôte = simple serveur de fichiers
 
-**Ce qui existe** : MiniLM/e5-small custom + reranker MS-MARCO + Qwen3-4B sur un seul
-VDevice, indexation de 4 fichiers du workspace, cos NPU vs PyTorch ≈ 0,99.
+**Ce qui existe** : MiniLM/e5 custom + reranker MS-MARCO + Qwen3-4B sur un seul VDevice,
+cos ≈ 0,99, indexation de 4 fichiers.
 
 **Propositions** :
 
-- **Indexer tout le dépôt** (README, JOURNAL, notes/memoire, custom_models/README,
-  DISSECTION_REPORT, REPORTs) au lieu de 4 fichiers, avec overlap ajustable.
-- **Retrieval hybride** : BM25 (host, gratuit) + dense NPU, fusion RRF — compare le
-  top-3 retrieval vs dense seul.
-- **Reranker dans la boucle** : `rag_3stage_all_npu.json` existe ; mesurer le gain de
-  pertinence (rerank top-10 → top-3) sur un jeu de 20 questions avec vérité connue.
-- **Latence de bout en bout** : mesurer retrieval + génération séparément et ensemble,
-  et le débit de génération avec/sans contexte RAG.
-- **Multilingue** : `npu_rag_multilingual_e5.json` existe (e5 multilingue, cos 0,9886) —
-  faire un QA FR + EN sur le même index.
+- **Pattern production 2026** : BM25 (hôte, quasi gratuit même minimal) + dense NPU →
+  **RRF k=60** → reranker NPU sur top 50–100 avec timeout 100 ms → LLM. Métriques
+  NDCG@5/Recall@5 sur 20 questions à vérité connue.
+- **Indexer tout le dépôt** (README, JOURNAL, notes, rapports) avec overlap ajustable.
+- **Choisir l'embedder par mesure** : e5-small custom (cos 0,9886) vs MiniLM-L6-v2 sur le
+  même jeu FR (NDCG).
 
 ---
 
-## 8. Compilation DFC — modèles vision custom (`custom_models/`, `scripts/dfc/`)
+## 8. Compilation DFC — vision custom (compile-time peut être déporté)
 
 **Ce qui existe** : chaîne vérifiée (export ONNX → calibration → compile → check),
-MobileNetV4-Conv-Small compilé (354 img/s), piège du niveau 0 documenté, niveau 1 retenu
-(72 % d'accord vs 88 % pour un modèle zoo au même outil).
+MobileNetV4-Conv-Small (354 img/s), niveau 1 retenu (72 %), niveau 2 cassé sur CPU.
+
+**Note config minimale** : la compilation DFC (24 Go RAM conseillés, GPU pour niveaux 2+)
+se fait **hors du poste minimal** (cloud) ; le poste minimal ne fait qu'inférer.
 
 **Propositions** :
 
-- **GPU pour niveaux 2+** : louer un GPU cloud (RunPod/Vast.ai, quelques €) pour compiler
-  en niveau 2 (fine-tune) ou 3/4 (AdaRound) et viser ≥ 95 % d'accord — le niveau 2 sur CPU
-  détruit le modèle.
-- **Calibration sur ImageNet** (vraies images de la tâche) plutôt que COCO pour la
-  classification — le README note que la marge top-2 sur COCO n'est que de 1,46.
-- **Quantification mixte** : tester A8W4 / INT4 group-wise sur les gros modèles vision
-  (segmentation, super-résolution) pour diviser la taille .hef et augmenter le batch.
-- **Compiler des modèles utiles absents du zoo** : un détecteur de plaques FR, un OCR
-  de documents manuscrits, un modèle de segmentation sémantique de rue.
-- **Automatiser le choix du niveau** : wrapper qui lit la précision émulateur à chaque
-  niveau et garde le meilleur .hef (au lieu du choix manuel).
+- **GPU cloud 2 h** (RunPod/Vast.ai) pour niveaux 2/3 (AdaRound) → viser ≥ 95 % d'accord.
+- **Build guard** dans `scripts/dfc/compile.sh` : échouer si le log contient
+  « Reducing optimization level ».
+- **Calibration ImageNet** (vraie tâche) plutôt que COCO ; ≥ 1024 images (seuil dur).
+- **Export Ultralytics natif** `model.export(format="hailo", name="hailo10h")` pour un
+  YOLO26 custom fine-tuné — chaîne plus simple que le pipeline manuel.
+- **INT4** réservé aux LLM/VLM (W4A8) ; la vision reste en INT8.
 
 ---
 
-## 9. Whisper large-v3-turbo chunké (`custom_models/whisper_turbo/`)
+## 9. Whisper large-v3-turbo chunké (100 % module)
 
-**Ce qui existe** : encodeur 32 L en 4 chunks de 8 blocs (head_groups=4), décodeur 4 blocs,
-505 ms/fenêtre de 10 s sur NPU, hybride 3,1–4,2× RT (WER EN 2,3–3,5 %, FR 14,3 %),
-100 % HEF dégradé par le bloc 20.
+**Ce qui existe** : encodeur 32 L en 4×8 blocs, décodeur 4 blocs, 505 ms/fenêtre 10 s,
+19,8× RT encodeur seul ; hybride 3,1–4,2× RT (WER EN 2,3–3,5 %, FR 14,3 %).
 
 **Propositions** :
 
-- **QuaRot/Hadamard dans les chunks b16–31** (voir §5) : premier levier pour un turbo
-  100 % HEF de qualité.
-- **Résiduel 16 bits** sur les blocs à outliers (A16W8) au lieu de INT8 pur.
-- **Chunks plus fins** (4 blocs au lieu de 8) pour réduire la latence par fenêtre et
-  passer sous la limite des 1,5 Mo du transpose — au prix de plus de contextes (table ~64).
-- **Décodeur plus gros** : le décodeur 4 L coûte 157 ms/token ; tester un décodeur 2 L
-  (plus rapide, un peu moins précis) pour du temps réel.
+- **QuaRot/Hadamard (ou SpinQuant) sur b16–31** ; résiduel 16 bits (A16W8) sur les blocs
+  à outliers.
+- **Moins de contextes par HEF** (leçon Kokoro : 6 contextes = 6× latence) : viser des
+  chunks en 1–2 contextes pour rester sous la table ~64.
+- **Décodeur 2 couches** pour le temps réel.
 
 ---
 
-## 10. Proto-compilateur LLM custom (`custom_models/llm_compiler/`)
+## 10. Proto-compilateur LLM custom — lever la limite 2 048
 
-**Ce qui existe** : dissection complète du pipeline GenAI interne (Saitama, `mirror`,
-QuaROT, GPTQ, LoRA tutorial caché), `proto_tiny_4k.hef` validé (5,78 ms/64 tok, cos 0,924),
-SmolLM2-135M compilé (cos 0,93), presets 4k pour Qwen2-1.5B et Ministral-3B.
+**Ce qui existe** : dissection du pipeline interne (Saitama, `mirror`, QuaROT, GPTQ,
+tutoriel LoRA), `proto_tiny_4k.hef` (5,78 ms/64 tok, cos 0,924), SmolLM2-135M (cos 0,93),
+presets 4k Qwen2-1.5B /ministral-3B.
 
 **Propositions** :
 
-- **Monter en taille** : compiler SmolLM2-360M puis un 1B avec les poids HF réels via le
-  proto-compilateur + Saitama (fallback CPU natif) — viser un LLM custom fonctionnel
-  en français.
-- **Contexte 8k/16k** : `cache_size` est un paramètre `.alls` — générer les presets 8k/16k
-  et mesurer le débit (la loi 14 Go/s ÷ taille prédit la chute).
-- **LoRA** : le tutoriel `DFC_7_LoRA_Tutorial.ipynb` est dans l'image — compiler un
-  adaptateur LoRA (r=32) sur un modèle de base pour spécialiser (ex. français juridique,
-  code) sans re-entraîner.
-- **GPTQ 4-bit** : `hailo_model_optimization/algorithms/gptq/` existe — quantifier un 7–8 B
-  en A8W4 pour le faire tenir en 8 Go (Mistral-7B = 14 Go en INT8, ~4 Go en INT4).
-- **Sliding window attention** : `duplicate_llm_to_network_groups.py` supporte
-  `sliding_cache_size` (Mistral/Gemma) — utile pour un contexte effectively long.
+- **Monter en taille** : SmolLM2-360M puis 1B, poids HF réels, Saitama (fallback CPU).
+- **Presets 8k/16k + YaRN** ; `sliding_cache_size=4096` pour Mistral/Gemma.
+- **LoRA r=32 FFN-only** (contrainte officielle) — piège forum : LoRA Qwen2-1.5B score
+  39 % on-device vs 100 % GPU → mesurer le score FR de la sonde avant/après sur le module.
+- **GPTQ/INT4 W4A4KV4** pour viser un 7B en ~4 Go (plafond 8 Go).
+- **Comparer avec `l-nmch/hailo-10h-llm-compiler`** (pipeline HF→HEF fonctionnel, MIT) :
+  porter leurs correctifs (>12 incompatibilités HF) dans notre proto.
 
 ---
 
-## 11. Balayage du zoo (`bench/run_zoo_bench.py`, `zoo_catalog_hailo10h.json`, `models/zoo_bench/`)
+## 11. Balayage du zoo — tout télécharger, tout mesurer sur le module
 
-**Ce qui existe** : 109 .hef du zoo téléchargés, 84 mesurés (33/33 catégories), rapports
+**Ce qui existe** : 109 .hef zoo téléchargés, 84 mesurés (33/33 catégories), rapports
 MASTER + FRONTIER.
 
 **Propositions** :
 
-- **Finir le balayage** : ~165 .hef restent non mesurés sur les 249 du zoo hailo10h —
-  compléter et classer par cas d'usage.
-- **Recommandation automatique** : un `bench/recommend.py` qui, given un besoin
-  (détection rapide, OCR, profondeur…), sort le meilleur .hef du zoo selon les mesures.
-- **Comparer zoo vs custom** : pour chaque catégorie, mettre côte à côte le meilleur zoo
-  et le meilleur custom compilé (précision + vitesse).
+- **Finir les ~165 .hef restants** des 249 hailo10h.
+- **Recommandateur automatique** par usage (détection rapide, OCR, profondeur…) à partir
+  des JSON.
+- **Comparer zoo vs custom** par catégorie (précision + vitesse sur le module).
 
 ---
 
-## 12. Modèles communautaires (`models/community/`, `bench/results/community_hefs.json`)
+## 12. Modèles communautaires — 100 % module
 
-**Ce qui existe** : act_so101, fluid_speech_pro, kokoro_82m_enc, minilm_ruvector téléchargés
-et partiellement mesurés.
+**Ce qui existe** : act_so101, fluid_speech_pro, kokoro_82m_enc, minilm_ruvector.
 
 **Propositions** :
 
-- **TTS kokoro** : tester la latence de synthèse vocale (carte NPU + voix = pipeline
-  voice complet avec Whisper CPU) et la qualité (MOS informel).
-- **act_so101** (robotique) : si pertinent, mesurer la latence de politique de contrôle.
-- **minilm_ruvector** : comparer les embeddings avec all-MiniLM-L6-v2 sur un jeu de
-  similarité sémantique FR.
+- **Kokoro TTS** : seul l'encodeur ALBERT est publié en HEF (6 contextes → 6× latence) ;
+  compiler le **décodeur/StyleBERT/PL-BERT/vocoder** en 1–2 contextes. Pipeline voix
+  complet 100 % module : Whisper (module) → LLM (module) → Kokoro (module).
+- **fluid_speech_pro / Parakeet** : comparer WER/RTF avec Whisper sur les mêmes clips.
+- **minilm_ruvector** : comparer les embeddings FR avec MiniLM-L6-v2 (similarité sémantique).
 
 ---
 
-## 13. Démos ASUS (`repos/ugen300-demos/`)
+## 13. Démos ASUS — hôte minimal
 
-**Ce qui existe** : dépôt cloné, modèles reliés par liens durs, launchers .bat, **non
-testés sous Python 3.12** (annoncé 3.10).
+**Ce qui existe** : dépôt cloné, modèles en liens durs, non testés sous Python 3.12.
 
 **Propositions** :
 
-- **Smoke test de chaque démo** sous `.venv` (3.12) : lancer V1, Y1, WQ1… en headless
-  (source = image/vidéo fichier, pas webcam) et noter ceux qui cassent.
-- **Adapter les démos cassées** : patcher les appels API obsolètes (ex. `temperature=0`,
-  entrées multi-sorties) comme fait dans le bench.
+- **Smoke test headless** de chaque démo (V1, Y1, WQ1…) sous `.venv`, source = fichier.
+- **Adapter les appels obsolètes** (temperature=0, multi-sorties) comme dans le bench.
 
 ---
 
-## 14. Publication et partage (`git`, `duan78/ugen300`)
-
-**Ce qui existe** : dépôt privé GitHub, .gitignore strict (pas de modèles/installers/PDF).
+## 14. Publication et partage
 
 **Propositions** :
 
-- **Pousser l'état courant** (4 modifiés + ~15 non suivis) puis taguer une release
-  (ex. `v1.0-bench-2026-12-16`).
-- **Forum Hailo** : poster la demande de `.hef` Whisper large-v3-turbo et
-  Ministral-3 3B (thread 19368) + partager le contournement par chunks (intérêt
-  communautaire fort).
-- **README en anglais** (ou section EN) pour le dépôt public : les lois mesurées
-  (14 Go/s, +12–25 ms USB) intéressent tous les possesseurs de Hailo-10H USB.
+- Pousser l'état courant + tag release sur `duan78/ugen300`.
+- **Post forum Hailo** : demande `.hef` Whisper large-v3-turbo +ministral-3 3B +
+  exposition des logits/constrained output + partage du contournement par chunks.
+- **README EN** + profil « host minimal » documenté (Pi 4 / 4 Go RAM / USB 3.0).
 
 ---
 
-## 15. Pistes transverses « aller plus loin »
+## 15. Pistes transverses « aller plus loin » (module-first)
 
-- **Matrice de décision modèle × usage** maintenue automatiquement à partir des JSON
-  (aujourd'hui dans README en dur) : un `build_master_report.py` qui régénère le tableau
-  « meilleur modèle par usage » à chaque nouveau résultat.
-- **Comparaison inter-cartes** : appliquer le même protocole à une autre NPU (ex.
-  Hailo-8L, Coral TPU, Orin) pour situer le Hailo-10H USB.
-- **Pipeline multimodal complet** mesuré de bout en bout : Whisper (CPU) → LLM (NPU) →
-  TTS kokoro (NPU) ou Whisper → VLM → LLM, avec latence totale et qualité.
-- **Fine-tuning on-device** : explorer LoRA (§10) pour un assistant FR spécialisé.
-- **Veille** : suivre les releases Hailo (5.6+) et le forum pour GenAI custom ; suivre
-  les nouveaux `.hef` GenAI (Mistral, Whisper large) à chaque version.
+- **Matrice de décision modèle × usage** régénérée automatiquement depuis les JSON.
+- **Pipeline multimodal 100 % module** mesuré de bout en bout : Whisper → LLM → (TTS),
+  latence totale + qualité, sur hôte minimal.
+- **Veille automatisée** (cron) : `MODELS.rst` GenAI, `hailo.ai/releases`, page ASUS
+  UGen300 (dernier firmware officiel ASUS = 5.3.0 ; on tourne en 5.5.0 via provision).
+- **Multi-stream vidéo** : `bench_multistream.py` + async 64 in-flight pour saturer le NPU
+  malgré l'USB.
 
 ---
 
-## Priorisation proposée
+## Priorisation proposée (module-first)
 
-| Priorité | Piste | Pourquoi |
-|---|---|---|
-| P0 | Preflight + lock + watchdog (§0, §1) | protège chaque run futur, coût faible |
-| P0 | Routeur STT CPU vs NPU (§5) | gain qualité immédiat (WER 13 % vs 19 %) |
-| P1 | QuaRot sur blocs 16–31 de Whisper turbo (§5, §9) | clé identifiée pour turbo 100 % HEF |
-| P1 | Finir le balayage zoo + recommandation auto (§11) | couvre les 249 modèles hailo10h |
-| P1 | LLM custom 1B+ / 4k-8k via proto-compilateur (§3, §10) | lève la limite 2 048 tokens |
-| P2 | GPU cloud pour niveaux DFC 2+ (§8) | précision custom ≥ 95 % |
-| P2 | Vraies images + conso électrique en bench vision (§2) | mesures proches de la production |
-| P2 | RAG sur tout le dépôt + hybride BM25 (§7) | pertinence RAG mesurable |
-| P3 | Démos ASUS sous 3.12, TTS kokoro, LoRA FR (§12, §13, §10) | compléments d'usage |
+| Priorité | Piste | Où | Pourquoi |
+|---|---|---|---|
+| P0 | Preflight + lock + watchdog + profil host minimal | §0, §1 | protège chaque run, cible config minimale |
+| P0 | Async `run_async` + bindings multiples (64 in-flight) en bench vision | §2 | cache les 12–25 ms USB, gain direct sur module |
+| P0 | QuaRot/SpinQuant sur blocs 16–31 de Whisper turbo | §5, §9 | WER FR 54 % → < 20 % en 100 % HEF |
+| P1 | VAD on-NPU (yamnet.hef) ou énergie pure ; chunks 10 s | §5 | seul levier proportionnel STT sur module |
+| P1 | HEF multi-network-groups + group_id retesté sur 5.5.0 | §2, §6 | moins de context-switch, multi-processus |
+| P1 | Whisper-Small fine-tuné FR → compile HEF | §5 | WER FR < 19 % à > 1× RT |
+| P1 | LLM custom 360M–1B, presets 8k + YaRN, speculative decoding on-device | §3, §10 | lève la limite 2 048, accélère le décodage |
+| P1 | Finir le balayage zoo + recommandateur auto | §11 | couvre les 249 modèles hailo10h |
+| P2 | RAG BM25+RRF+rerank top-50 timeout, NDCG | §7 | pertinence mesurable, hôte minimal |
+| P2 | GPU cloud niveaux DFC 2/3 (hors poste minimal) | §8 | précision custom ≥ 95 % |
+| P2 | YOLO26 custom via export Ultralytics natif | §8 | détection custom sans pipeline manuel |
+| P2 | Thermique (hailortcli --measure-temp) + conso wattmètre | §2 | throttling ~75 °C, img/s/W publiés |
+| P3 | Kokoro decoder NPU, pipeline voix 100 % module | §12 | TTS on-device |
+| P3 | Démos ASUS sous 3.12, LoRA FR (avec mesure du piège 39 %) | §13, §10 | compléments |
+| [H] | faster-whisper CPU/iGPU host puissant | §5 | **fallback hors périmètre** si module HS |

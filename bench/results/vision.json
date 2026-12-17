@@ -1,0 +1,7 @@
+[
+  {
+    "model": "yolov5s_seg_hpp",
+    "status": "error",
+    "error": "Invalid argument. See hailort.log for more information"
+  }
+]

@@ -101,7 +101,7 @@ def make_receipt_img(shape: tuple[int, int, int]) -> np.ndarray:
     for ln in lines:
         d.text((16, y), ln, fill=(0, 0, 0))
         y += max(18, h // 13)
-    return np.array(im, dtype=np.uint8)
+    return np.ascontiguousarray(np.array(im, dtype=np.uint8))
 
 
 def worker_llm(fname: str) -> None:
@@ -163,7 +163,7 @@ def worker_vlm(fname: str) -> None:
         h, w, _ = fsh
 
         zid = cv2.cvtColor(cv2.imread(str(ROOT / "bench" / "assets" / "zidane.jpg")), cv2.COLOR_BGR2RGB)
-        zid_rs = cv2.resize(zid, (w, h)).astype(np.uint8)
+        zid_rs = np.ascontiguousarray(cv2.resize(zid, (w, h)).astype(np.uint8))
         rec_img = make_receipt_img(fsh)
 
         # 1. Real photo scene understanding
@@ -173,9 +173,9 @@ def worker_vlm(fname: str) -> None:
             prompt=[{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": "How many men are in this photo, what are they wearing, and what color are their ties?"}]}],
             frames=[zid_rs],
             max_generated_tokens=80,
-            temperature=0.01,
+            temperature=0.05,
         ) as g:
-            a_zid = "".join(g).strip()
+            a_zid = "".join(g).replace("<|im_end|>", "").strip()
         s_zid = round(time.perf_counter() - t1, 2)
 
         # 2 & 3. Receipt OCR + JSON + Multi-turn follow-up without re-sending image!
@@ -185,18 +185,19 @@ def worker_vlm(fname: str) -> None:
             prompt=[{"role": "user", "content": [{"type": "image"}, {"type": "text", "text": "Extract subtotal, tax, and total from this receipt as JSON."}]}],
             frames=[rec_img],
             max_generated_tokens=96,
-            temperature=0.01,
+            temperature=0.05,
         ) as g:
-            a_rec1 = "".join(g).strip()
+            a_rec1 = "".join(g).replace("<|im_end|>", "").strip()
         s_rec1 = round(time.perf_counter() - t2, 2)
 
         t3 = time.perf_counter()
         with vlm.generate(
-            prompt=[{"role": "user", "content": "If I pay with a $50 bill, how much change should I receive?"}],
+            prompt=[{"role": "user", "content": [{"type": "text", "text": "If I pay with a $50 bill, how much change should I receive?"}]}],
+            frames=[],
             max_generated_tokens=48,
-            temperature=0.01,
+            temperature=0.05,
         ) as g:
-            a_rec2 = "".join(g).strip()
+            a_rec2 = "".join(g).replace("<|im_end|>", "").strip()
         s_rec2 = round(time.perf_counter() - t3, 2)
 
         out = {
@@ -208,6 +209,9 @@ def worker_vlm(fname: str) -> None:
             "receipt_turn2_multiturn_kv": {"time_s": s_rec2, "answer": a_rec2},
         }
         print("JSON_RESULT:" + json.dumps(out), flush=True)
+    except Exception:
+        import traceback
+        traceback.print_exc()
     finally:
         bc.exit_now(0)
 
@@ -243,6 +247,7 @@ def main():
         vlm_res.append(row)
         vlm_path.write_text(json.dumps(vlm_res, indent=2), encoding="utf-8")
         print(f"  -> zid={row.get('zidane', {}).get('time_s')}s | rec2={row.get('receipt_turn2_multiturn_kv', {}).get('answer', '')[:60]}", flush=True)
+        time.sleep(3)
 
 
 if __name__ == "__main__":

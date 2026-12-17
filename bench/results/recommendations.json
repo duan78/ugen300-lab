@@ -1,0 +1,1676 @@
+{
+  "Classification": {
+    "n_measured": 22,
+    "fastest": {
+      "model": "squeezenet_v1.1",
+      "cats": [
+        "classification"
+      ],
+      "lat_ms": 1.83,
+      "fps_sync": 546.8,
+      "fps_b8": 1365.6,
+      "size_mb": 1.6,
+      "input": "224x224x3",
+      "async_best_fps": 1687.0,
+      "metric": "Accuracy (top1)",
+      "hw_value": 59.3,
+      "float_value": 59.8,
+      "ref_pcie_fps_b1": 2879.0,
+      "ref_pcie_fps_b8": 2807.0,
+      "dataset": "Imagenet"
+    },
+    "best_throughput": {
+      "model": "squeezenet_v1.1",
+      "cats": [
+        "classification"
+      ],
+      "lat_ms": 1.83,
+      "fps_sync": 546.8,
+      "fps_b8": 1365.6,
+      "size_mb": 1.6,
+      "input": "224x224x3",
+      "async_best_fps": 1687.0,
+      "metric": "Accuracy (top1)",
+      "hw_value": 59.3,
+      "float_value": 59.8,
+      "ref_pcie_fps_b1": 2879.0,
+      "ref_pcie_fps_b8": 2807.0,
+      "dataset": "Imagenet"
+    },
+    "pareto": [
+      {
+        "model": "squeezenet_v1.1",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 1.83,
+        "fps_sync": 546.8,
+        "fps_b8": 1365.6,
+        "size_mb": 1.6,
+        "input": "224x224x3",
+        "async_best_fps": 1687.0,
+        "metric": "Accuracy (top1)",
+        "hw_value": 59.3,
+        "float_value": 59.8,
+        "ref_pcie_fps_b1": 2879.0,
+        "ref_pcie_fps_b8": 2807.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "mobilenet_v2_1.0",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 2.74,
+        "fps_sync": 364.8,
+        "fps_b8": 1190.0,
+        "size_mb": 4.0,
+        "input": "224x224x3",
+        "async_best_fps": 1552.7,
+        "metric": "Accuracy (top1)",
+        "hw_value": 71.0,
+        "float_value": 71.8,
+        "ref_pcie_fps_b1": 2651.0,
+        "ref_pcie_fps_b8": 2707.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "hardnet39ds",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 2.88,
+        "fps_sync": 347.4,
+        "fps_b8": 525.6,
+        "size_mb": 3.9,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 73.0,
+        "float_value": 73.4,
+        "ref_pcie_fps_b1": 564.0,
+        "ref_pcie_fps_b8": 1489.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "regnetx_800mf",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 3.18,
+        "fps_sync": 314.1,
+        "fps_b8": 1022.0,
+        "size_mb": 6.1,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 74.9,
+        "float_value": 75.2,
+        "ref_pcie_fps_b1": 2918.0,
+        "ref_pcie_fps_b8": 2956.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "regnetx_1.6gf",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 3.68,
+        "fps_sync": 271.3,
+        "fps_b8": 1089.5,
+        "size_mb": 7.7,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 76.7,
+        "float_value": 77.0,
+        "ref_pcie_fps_b1": 2742.0,
+        "ref_pcie_fps_b8": 2742.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "repghost_2_0x",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 6.07,
+        "fps_sync": 164.7,
+        "fps_b8": 203.6,
+        "size_mb": 10.6,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 76.9,
+        "float_value": 77.2,
+        "ref_pcie_fps_b1": 208.0,
+        "ref_pcie_fps_b8": 735.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "efficientnet_lite4",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 8.97,
+        "fps_sync": 111.5,
+        "fps_b8": 133.7,
+        "size_mb": 14.6,
+        "input": "300x300x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 80.1,
+        "float_value": 80.8,
+        "ref_pcie_fps_b1": 137.0,
+        "ref_pcie_fps_b8": 323.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "vit_small",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 10.41,
+        "fps_sync": 96.0,
+        "fps_b8": 113.1,
+        "size_mb": 25.3,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 80.5,
+        "float_value": 81.5,
+        "ref_pcie_fps_b1": 116.0,
+        "ref_pcie_fps_b8": 414.0,
+        "dataset": "Imagenet"
+      },
+      {
+        "model": "vit_base",
+        "cats": [
+          "classification"
+        ],
+        "lat_ms": 17.42,
+        "fps_sync": 57.4,
+        "fps_b8": 61.1,
+        "size_mb": 77.5,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 83.5,
+        "float_value": 84.5,
+        "ref_pcie_fps_b1": 61.7,
+        "ref_pcie_fps_b8": 180.0,
+        "dataset": "Imagenet"
+      }
+    ]
+  },
+  "Détection d'objets": {
+    "n_measured": 26,
+    "fastest": {
+      "model": "yolox_tiny",
+      "cats": [
+        "object_detection"
+      ],
+      "lat_ms": 7.65,
+      "fps_sync": 130.7,
+      "fps_b8": 322.1,
+      "size_mb": 8.9,
+      "input": "416x416x3",
+      "async_best_fps": 397.0,
+      "metric": "mAP",
+      "hw_value": 31.4,
+      "float_value": 32.6,
+      "ref_pcie_fps_b1": 399.0,
+      "ref_pcie_fps_b8": 566.0,
+      "dataset": "Coco"
+    },
+    "best_throughput": {
+      "model": "yolox_tiny",
+      "cats": [
+        "object_detection"
+      ],
+      "lat_ms": 7.65,
+      "fps_sync": 130.7,
+      "fps_b8": 322.1,
+      "size_mb": 8.9,
+      "input": "416x416x3",
+      "async_best_fps": 397.0,
+      "metric": "mAP",
+      "hw_value": 31.4,
+      "float_value": 32.6,
+      "ref_pcie_fps_b1": 399.0,
+      "ref_pcie_fps_b8": 566.0,
+      "dataset": "Coco"
+    },
+    "pareto": [
+      {
+        "model": "yolox_tiny",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 7.65,
+        "fps_sync": 130.7,
+        "fps_b8": 322.1,
+        "size_mb": 8.9,
+        "input": "416x416x3",
+        "async_best_fps": 397.0,
+        "metric": "mAP",
+        "hw_value": 31.4,
+        "float_value": 32.6,
+        "ref_pcie_fps_b1": 399.0,
+        "ref_pcie_fps_b8": 566.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "nanodet_repvgg_a12",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 10.81,
+        "fps_sync": 92.5,
+        "fps_b8": 257.7,
+        "size_mb": 4.6,
+        "input": "640x640x3",
+        "async_best_fps": 334.2,
+        "metric": "mAP",
+        "hw_value": 32.6,
+        "float_value": 33.7,
+        "ref_pcie_fps_b1": 338.0,
+        "ref_pcie_fps_b8": 338.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov7_tiny",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 12.57,
+        "fps_sync": 79.6,
+        "fps_b8": 189.5,
+        "size_mb": 8.9,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 36.3,
+        "float_value": 37.1,
+        "ref_pcie_fps_b1": 288.0,
+        "ref_pcie_fps_b8": 372.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolox_s_leaky",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 14.25,
+        "fps_sync": 70.2,
+        "fps_b8": 163.5,
+        "size_mb": 14.5,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 37.2,
+        "float_value": 38.1,
+        "ref_pcie_fps_b1": 199.0,
+        "ref_pcie_fps_b8": 234.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov10s",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 15.88,
+        "fps_sync": 63.0,
+        "fps_b8": 128.6,
+        "size_mb": 10.2,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 45.1,
+        "float_value": 45.9,
+        "ref_pcie_fps_b1": 149.0,
+        "ref_pcie_fps_b8": 235.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov11s",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 20.27,
+        "fps_sync": 49.3,
+        "fps_b8": 115.9,
+        "size_mb": 16.3,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 45.4,
+        "float_value": 46.3,
+        "ref_pcie_fps_b1": 142.0,
+        "ref_pcie_fps_b8": 223.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov8m",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 25.71,
+        "fps_sync": 38.9,
+        "fps_b8": 69.9,
+        "size_mb": 26.7,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 49.3,
+        "float_value": 49.9,
+        "ref_pcie_fps_b1": 76.4,
+        "ref_pcie_fps_b8": 132.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov11m",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 27.16,
+        "fps_sync": 36.8,
+        "fps_b8": 63.5,
+        "size_mb": 27.0,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 50.0,
+        "float_value": 51.1,
+        "ref_pcie_fps_b1": 70.6,
+        "ref_pcie_fps_b8": 123.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov9c",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 28.16,
+        "fps_sync": 35.5,
+        "fps_b8": 49.7,
+        "size_mb": 29.0,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 51.5,
+        "float_value": 52.6,
+        "ref_pcie_fps_b1": 52.7,
+        "ref_pcie_fps_b8": 85.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov11l",
+        "cats": [
+          "object_detection"
+        ],
+        "lat_ms": 32.66,
+        "fps_sync": 30.6,
+        "fps_b8": 41.0,
+        "size_mb": 30.0,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 52.2,
+        "float_value": 52.8,
+        "ref_pcie_fps_b1": 42.9,
+        "ref_pcie_fps_b8": 74.1,
+        "dataset": "Coco"
+      }
+    ]
+  },
+  "Détection zero-shot": {
+    "n_measured": 2,
+    "fastest": {
+      "model": "yolo_world_v2s",
+      "cats": [
+        "zero_shot_object_detection"
+      ],
+      "lat_ms": 34.61,
+      "fps_sync": 28.9,
+      "fps_b8": 40.6,
+      "size_mb": 27.0,
+      "input": "640x640x3",
+      "async_best_fps": null,
+      "metric": "mAP",
+      "hw_value": 34.9,
+      "float_value": 36.3,
+      "ref_pcie_fps_b1": 42.8,
+      "ref_pcie_fps_b8": 57.4,
+      "dataset": "Coco"
+    },
+    "best_throughput": {
+      "model": "yolo_world_v2s",
+      "cats": [
+        "zero_shot_object_detection"
+      ],
+      "lat_ms": 34.61,
+      "fps_sync": 28.9,
+      "fps_b8": 40.6,
+      "size_mb": 27.0,
+      "input": "640x640x3",
+      "async_best_fps": null,
+      "metric": "mAP",
+      "hw_value": 34.9,
+      "float_value": 36.3,
+      "ref_pcie_fps_b1": 42.8,
+      "ref_pcie_fps_b8": 57.4,
+      "dataset": "Coco"
+    },
+    "pareto": [
+      {
+        "model": "yolo_world_v2s",
+        "cats": [
+          "zero_shot_object_detection"
+        ],
+        "lat_ms": 34.61,
+        "fps_sync": 28.9,
+        "fps_b8": 40.6,
+        "size_mb": 27.0,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 34.9,
+        "float_value": 36.3,
+        "ref_pcie_fps_b1": 42.8,
+        "ref_pcie_fps_b8": 57.4,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolo_world_v2m",
+        "cats": [
+          "zero_shot_object_detection"
+        ],
+        "lat_ms": 63.72,
+        "fps_sync": 15.7,
+        "fps_b8": 21.5,
+        "size_mb": 47.3,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 38.4,
+        "float_value": 42.0,
+        "ref_pcie_fps_b1": 22.7,
+        "ref_pcie_fps_b8": 29.9,
+        "dataset": "Coco"
+      }
+    ]
+  },
+  "Segmentation d'instances": {
+    "n_measured": 8,
+    "fastest": {
+      "model": "yolov5n_seg_hpp",
+      "cats": [
+        "instance_segmentation"
+      ],
+      "lat_ms": 27.93,
+      "fps_sync": 35.8,
+      "fps_b8": 0,
+      "size_mb": 3.36,
+      "input": "640x640x3",
+      "async_best_fps": null,
+      "metric": "mAP-segmentation",
+      "hw_value": 19.8,
+      "float_value": 20.7,
+      "ref_pcie_fps_b1": 78.6,
+      "ref_pcie_fps_b8": 79.1,
+      "dataset": "Coco"
+    },
+    "best_throughput": {
+      "model": "yolo26n_seg",
+      "cats": [
+        "instance_segmentation"
+      ],
+      "lat_ms": 47.82,
+      "fps_sync": 20.9,
+      "fps_b8": 43.1,
+      "size_mb": 6.3,
+      "input": "640x640x3",
+      "async_best_fps": null,
+      "metric": "mAP-segmentation",
+      "hw_value": 32.4,
+      "float_value": 33.5,
+      "ref_pcie_fps_b1": 182.0,
+      "ref_pcie_fps_b8": 181.0,
+      "dataset": "Coco"
+    },
+    "pareto": [
+      {
+        "model": "yolov5n_seg_hpp",
+        "cats": [
+          "instance_segmentation"
+        ],
+        "lat_ms": 27.93,
+        "fps_sync": 35.8,
+        "fps_b8": 0,
+        "size_mb": 3.36,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP-segmentation",
+        "hw_value": 19.8,
+        "float_value": 20.7,
+        "ref_pcie_fps_b1": 78.6,
+        "ref_pcie_fps_b8": 79.1,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolov11s_seg",
+        "cats": [
+          "instance_segmentation"
+        ],
+        "lat_ms": 44.32,
+        "fps_sync": 22.6,
+        "fps_b8": 40.9,
+        "size_mb": 17.9,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP-segmentation",
+        "hw_value": 37.2,
+        "float_value": 37.7,
+        "ref_pcie_fps_b1": 119.0,
+        "ref_pcie_fps_b8": 158.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolo26s_seg",
+        "cats": [
+          "instance_segmentation"
+        ],
+        "lat_ms": 52.78,
+        "fps_sync": 18.9,
+        "fps_b8": 40.5,
+        "size_mb": 18.3,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP-segmentation",
+        "hw_value": 37.5,
+        "float_value": 39.5,
+        "ref_pcie_fps_b1": 92.0,
+        "ref_pcie_fps_b8": 134.0,
+        "dataset": "Coco"
+      },
+      {
+        "model": "yolo26m_seg",
+        "cats": [
+          "instance_segmentation"
+        ],
+        "lat_ms": 63.69,
+        "fps_sync": 15.7,
+        "fps_b8": 32.2,
+        "size_mb": 28.3,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP-segmentation",
+        "hw_value": 41.1,
+        "float_value": 43.5,
+        "ref_pcie_fps_b1": 38.8,
+        "ref_pcie_fps_b8": 63.9,
+        "dataset": "Coco"
+      }
+    ]
+  },
+  "Segmentation sémantique": {
+    "n_measured": 9,
+    "fastest": {
+      "model": "yolo26n_sem",
+      "cats": [
+        "semantic_segmentation"
+      ],
+      "lat_ms": 60.15,
+      "fps_sync": 16.6,
+      "fps_b8": 38.8,
+      "size_mb": 3.8,
+      "input": "1024x2048x3",
+      "async_best_fps": 48.5,
+      "metric": "mIoU",
+      "hw_value": 76.0,
+      "float_value": 77.4,
+      "ref_pcie_fps_b1": 106.0,
+      "ref_pcie_fps_b8": 152.0,
+      "dataset": "Cityscapes"
+    },
+    "best_throughput": {
+      "model": "yolo26n_sem",
+      "cats": [
+        "semantic_segmentation"
+      ],
+      "lat_ms": 60.15,
+      "fps_sync": 16.6,
+      "fps_b8": 38.8,
+      "size_mb": 3.8,
+      "input": "1024x2048x3",
+      "async_best_fps": 48.5,
+      "metric": "mIoU",
+      "hw_value": 76.0,
+      "float_value": 77.4,
+      "ref_pcie_fps_b1": 106.0,
+      "ref_pcie_fps_b8": 152.0,
+      "dataset": "Cityscapes"
+    },
+    "pareto": [
+      {
+        "model": "yolo26n_sem",
+        "cats": [
+          "semantic_segmentation"
+        ],
+        "lat_ms": 60.15,
+        "fps_sync": 16.6,
+        "fps_b8": 38.8,
+        "size_mb": 3.8,
+        "input": "1024x2048x3",
+        "async_best_fps": 48.5,
+        "metric": "mIoU",
+        "hw_value": 76.0,
+        "float_value": 77.4,
+        "ref_pcie_fps_b1": 106.0,
+        "ref_pcie_fps_b8": 152.0,
+        "dataset": "Cityscapes"
+      },
+      {
+        "model": "yolo26s_sem",
+        "cats": [
+          "semantic_segmentation"
+        ],
+        "lat_ms": 67.78,
+        "fps_sync": 14.8,
+        "fps_b8": 35.8,
+        "size_mb": 13.2,
+        "input": "1024x2048x3",
+        "async_best_fps": null,
+        "metric": "mIoU",
+        "hw_value": 79.6,
+        "float_value": 80.0,
+        "ref_pcie_fps_b1": 57.2,
+        "ref_pcie_fps_b8": 80.0,
+        "dataset": "Cityscapes"
+      }
+    ]
+  },
+  "Boîtes orientées (OBB)": {
+    "n_measured": 2,
+    "fastest": {
+      "model": "yolov11n_obb",
+      "cats": [
+        "oriented_object_detection"
+      ],
+      "lat_ms": 53.68,
+      "fps_sync": 18.6,
+      "fps_b8": 42.9,
+      "size_mb": 5.9,
+      "input": "1024x1024x3",
+      "async_best_fps": null,
+      "metric": "mAP",
+      "hw_value": 48.2,
+      "float_value": 49.7,
+      "ref_pcie_fps_b1": 170.0,
+      "ref_pcie_fps_b8": 185.0,
+      "dataset": "Dotav1"
+    },
+    "best_throughput": {
+      "model": "yolov11n_obb",
+      "cats": [
+        "oriented_object_detection"
+      ],
+      "lat_ms": 53.68,
+      "fps_sync": 18.6,
+      "fps_b8": 42.9,
+      "size_mb": 5.9,
+      "input": "1024x1024x3",
+      "async_best_fps": null,
+      "metric": "mAP",
+      "hw_value": 48.2,
+      "float_value": 49.7,
+      "ref_pcie_fps_b1": 170.0,
+      "ref_pcie_fps_b8": 185.0,
+      "dataset": "Dotav1"
+    },
+    "pareto": [
+      {
+        "model": "yolov11n_obb",
+        "cats": [
+          "oriented_object_detection"
+        ],
+        "lat_ms": 53.68,
+        "fps_sync": 18.6,
+        "fps_b8": 42.9,
+        "size_mb": 5.9,
+        "input": "1024x1024x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 48.2,
+        "float_value": 49.7,
+        "ref_pcie_fps_b1": 170.0,
+        "ref_pcie_fps_b8": 185.0,
+        "dataset": "Dotav1"
+      },
+      {
+        "model": "yolov11s_obb",
+        "cats": [
+          "oriented_object_detection"
+        ],
+        "lat_ms": 59.85,
+        "fps_sync": 16.7,
+        "fps_b8": 41.5,
+        "size_mb": 14.7,
+        "input": "1024x1024x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 52.2,
+        "float_value": 53.2,
+        "ref_pcie_fps_b1": 80.7,
+        "ref_pcie_fps_b8": 128.0,
+        "dataset": "Dotav1"
+      }
+    ]
+  },
+  "Visage (détection)": {
+    "n_measured": 5,
+    "fastest": {
+      "model": "lightface_slim",
+      "cats": [
+        "face_detection"
+      ],
+      "lat_ms": 5.05,
+      "fps_sync": 198.0,
+      "fps_b8": 456.4,
+      "size_mb": 0.8,
+      "input": "240x320x3",
+      "async_best_fps": 544.4,
+      "metric": "mAP",
+      "hw_value": 39.3,
+      "float_value": 39.7,
+      "ref_pcie_fps_b1": 807.0,
+      "ref_pcie_fps_b8": 798.0,
+      "dataset": "Widerface"
+    },
+    "best_throughput": {
+      "model": "lightface_slim",
+      "cats": [
+        "face_detection"
+      ],
+      "lat_ms": 5.05,
+      "fps_sync": 198.0,
+      "fps_b8": 456.4,
+      "size_mb": 0.8,
+      "input": "240x320x3",
+      "async_best_fps": 544.4,
+      "metric": "mAP",
+      "hw_value": 39.3,
+      "float_value": 39.7,
+      "ref_pcie_fps_b1": 807.0,
+      "ref_pcie_fps_b8": 798.0,
+      "dataset": "Widerface"
+    },
+    "pareto": [
+      {
+        "model": "lightface_slim",
+        "cats": [
+          "face_detection"
+        ],
+        "lat_ms": 5.05,
+        "fps_sync": 198.0,
+        "fps_b8": 456.4,
+        "size_mb": 0.8,
+        "input": "240x320x3",
+        "async_best_fps": 544.4,
+        "metric": "mAP",
+        "hw_value": 39.3,
+        "float_value": 39.7,
+        "ref_pcie_fps_b1": 807.0,
+        "ref_pcie_fps_b8": 798.0,
+        "dataset": "Widerface"
+      },
+      {
+        "model": "scrfd_500m",
+        "cats": [
+          "face_detection"
+        ],
+        "lat_ms": 16.58,
+        "fps_sync": 60.3,
+        "fps_b8": 157.1,
+        "size_mb": 1.2,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 68.5,
+        "float_value": 69.0,
+        "ref_pcie_fps_b1": 564.0,
+        "ref_pcie_fps_b8": 565.0,
+        "dataset": "Widerface"
+      },
+      {
+        "model": "scrfd_2.5g",
+        "cats": [
+          "face_detection"
+        ],
+        "lat_ms": 16.95,
+        "fps_sync": 59.0,
+        "fps_b8": 149.9,
+        "size_mb": 1.5,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 76.5,
+        "float_value": 76.6,
+        "ref_pcie_fps_b1": 494.0,
+        "ref_pcie_fps_b8": 562.0,
+        "dataset": "Widerface"
+      },
+      {
+        "model": "scrfd_10g",
+        "cats": [
+          "face_detection"
+        ],
+        "lat_ms": 21.92,
+        "fps_sync": 45.6,
+        "fps_b8": 140.8,
+        "size_mb": 4.6,
+        "input": "640x640x3",
+        "async_best_fps": null,
+        "metric": "mAP",
+        "hw_value": 82.0,
+        "float_value": 82.1,
+        "ref_pcie_fps_b1": 290.0,
+        "ref_pcie_fps_b8": 290.0,
+        "dataset": "Widerface"
+      }
+    ]
+  },
+  "Visage (reconnaissance/attributs/landmarks)": {
+    "n_measured": 5,
+    "fastest": {
+      "model": "arcface_mobilefacenet",
+      "cats": [
+        "face_recognition"
+      ],
+      "lat_ms": 2.22,
+      "fps_sync": 450.3,
+      "fps_b8": 1573.5,
+      "size_mb": 2.7,
+      "input": "112x112x3",
+      "async_best_fps": null,
+      "metric": "lfw verification accuracy",
+      "hw_value": 99.4,
+      "float_value": 99.4,
+      "ref_pcie_fps_b1": 3441.0,
+      "ref_pcie_fps_b8": 3537.0,
+      "dataset": "Lfw"
+    },
+    "best_throughput": {
+      "model": "arcface_mobilefacenet",
+      "cats": [
+        "face_recognition"
+      ],
+      "lat_ms": 2.22,
+      "fps_sync": 450.3,
+      "fps_b8": 1573.5,
+      "size_mb": 2.7,
+      "input": "112x112x3",
+      "async_best_fps": null,
+      "metric": "lfw verification accuracy",
+      "hw_value": 99.4,
+      "float_value": 99.4,
+      "ref_pcie_fps_b1": 3441.0,
+      "ref_pcie_fps_b8": 3537.0,
+      "dataset": "Lfw"
+    },
+    "pareto": [
+      {
+        "model": "arcface_mobilefacenet",
+        "cats": [
+          "face_recognition"
+        ],
+        "lat_ms": 2.22,
+        "fps_sync": 450.3,
+        "fps_b8": 1573.5,
+        "size_mb": 2.7,
+        "input": "112x112x3",
+        "async_best_fps": null,
+        "metric": "lfw verification accuracy",
+        "hw_value": 99.4,
+        "float_value": 99.4,
+        "ref_pcie_fps_b1": 3441.0,
+        "ref_pcie_fps_b8": 3537.0,
+        "dataset": "Lfw"
+      },
+      {
+        "model": "arcface_r50",
+        "cats": [
+          "face_recognition"
+        ],
+        "lat_ms": 5.81,
+        "fps_sync": 172.1,
+        "fps_b8": 195.1,
+        "size_mb": 25.3,
+        "input": "112x112x3",
+        "async_best_fps": null,
+        "metric": "lfw verification accuracy",
+        "hw_value": 99.7,
+        "float_value": 99.7,
+        "ref_pcie_fps_b1": 199.0,
+        "ref_pcie_fps_b8": 506.0,
+        "dataset": "Lfw"
+      }
+    ]
+  },
+  "Personne (Re-ID / attributs)": {
+    "n_measured": 3,
+    "fastest": {
+      "model": "repvgg_a0_person_reid_512",
+      "cats": [
+        "person_re_id"
+      ],
+      "lat_ms": 1.85,
+      "fps_sync": 540.3,
+      "fps_b8": 1523.9,
+      "size_mb": 4.7,
+      "input": "256x128x3",
+      "async_best_fps": 1858.6,
+      "metric": "rank1",
+      "hw_value": 89.3,
+      "float_value": 89.9,
+      "ref_pcie_fps_b1": 3227.0,
+      "ref_pcie_fps_b8": 3229.0,
+      "dataset": "Market1501"
+    },
+    "best_throughput": {
+      "model": "repvgg_a0_person_reid_512",
+      "cats": [
+        "person_re_id"
+      ],
+      "lat_ms": 1.85,
+      "fps_sync": 540.3,
+      "fps_b8": 1523.9,
+      "size_mb": 4.7,
+      "input": "256x128x3",
+      "async_best_fps": 1858.6,
+      "metric": "rank1",
+      "hw_value": 89.3,
+      "float_value": 89.9,
+      "ref_pcie_fps_b1": 3227.0,
+      "ref_pcie_fps_b8": 3229.0,
+      "dataset": "Market1501"
+    },
+    "pareto": [
+      {
+        "model": "repvgg_a0_person_reid_512",
+        "cats": [
+          "person_re_id"
+        ],
+        "lat_ms": 1.85,
+        "fps_sync": 540.3,
+        "fps_b8": 1523.9,
+        "size_mb": 4.7,
+        "input": "256x128x3",
+        "async_best_fps": 1858.6,
+        "metric": "rank1",
+        "hw_value": 89.3,
+        "float_value": 89.9,
+        "ref_pcie_fps_b1": 3227.0,
+        "ref_pcie_fps_b8": 3229.0,
+        "dataset": "Market1501"
+      },
+      {
+        "model": "osnet_x1_0",
+        "cats": [
+          "person_re_id"
+        ],
+        "lat_ms": 4.4,
+        "fps_sync": 227.2,
+        "fps_b8": 286.5,
+        "size_mb": 3.9,
+        "input": "256x128x3",
+        "async_best_fps": null,
+        "metric": "rank1",
+        "hw_value": 93.5,
+        "float_value": 94.4,
+        "ref_pcie_fps_b1": 292.0,
+        "ref_pcie_fps_b8": 815.0,
+        "dataset": "Market1501"
+      }
+    ]
+  },
+  "Pose / main": {
+    "n_measured": 5,
+    "fastest": {
+      "model": "hand_landmark_lite",
+      "cats": [
+        "hand_landmark_detection"
+      ],
+      "lat_ms": 4.85,
+      "fps_sync": 206.1,
+      "fps_b8": 778.3,
+      "size_mb": 1.3,
+      "input": "224x224x3",
+      "async_best_fps": null,
+      "metric": null,
+      "hw_value": null,
+      "float_value": null,
+      "ref_pcie_fps_b1": 1580.0,
+      "ref_pcie_fps_b8": 1544.0,
+      "dataset": "Hand Landmark"
+    },
+    "best_throughput": {
+      "model": "hand_landmark_lite",
+      "cats": [
+        "hand_landmark_detection"
+      ],
+      "lat_ms": 4.85,
+      "fps_sync": 206.1,
+      "fps_b8": 778.3,
+      "size_mb": 1.3,
+      "input": "224x224x3",
+      "async_best_fps": null,
+      "metric": null,
+      "hw_value": null,
+      "float_value": null,
+      "ref_pcie_fps_b1": 1580.0,
+      "ref_pcie_fps_b8": 1544.0,
+      "dataset": "Hand Landmark"
+    },
+    "pareto": [
+      {
+        "model": "vit_pose_small",
+        "cats": [
+          "single_person_pose_estimation"
+        ],
+        "lat_ms": 17.0,
+        "fps_sync": 58.8,
+        "fps_b8": 68.7,
+        "size_mb": 25.8,
+        "input": "256x192x3",
+        "async_best_fps": null,
+        "metric": "AP",
+        "hw_value": 73.0,
+        "float_value": 74.2,
+        "ref_pcie_fps_b1": 70.2,
+        "ref_pcie_fps_b8": 215.0,
+        "dataset": "Coco"
+      }
+    ]
+  },
+  "Suivi": {
+    "n_measured": 3,
+    "fastest": {
+      "model": "stark_lightning_repvgg_a0",
+      "cats": [
+        "single_object_tracking"
+      ],
+      "lat_ms": 4.68,
+      "fps_sync": 213.8,
+      "fps_b8": 349.9,
+      "size_mb": 6.0,
+      "input": "320x320x3",
+      "async_best_fps": null,
+      "metric": "Success-plot AUC",
+      "hw_value": 54.3,
+      "float_value": 56.9,
+      "ref_pcie_fps_b1": 396.0,
+      "ref_pcie_fps_b8": 1023.0,
+      "dataset": "Lasot"
+    },
+    "best_throughput": {
+      "model": "stark_lightning_repvgg_a0",
+      "cats": [
+        "single_object_tracking"
+      ],
+      "lat_ms": 4.68,
+      "fps_sync": 213.8,
+      "fps_b8": 349.9,
+      "size_mb": 6.0,
+      "input": "320x320x3",
+      "async_best_fps": null,
+      "metric": "Success-plot AUC",
+      "hw_value": 54.3,
+      "float_value": 56.9,
+      "ref_pcie_fps_b1": 396.0,
+      "ref_pcie_fps_b8": 1023.0,
+      "dataset": "Lasot"
+    },
+    "pareto": [
+      {
+        "model": "bytetrack_tiny_mot17",
+        "cats": [
+          "multiple_object_tracking"
+        ],
+        "lat_ms": 20.11,
+        "fps_sync": 49.7,
+        "fps_b8": 116.0,
+        "size_mb": 9.9,
+        "input": "608x1088x3",
+        "async_best_fps": null,
+        "metric": "MOTA",
+        "hw_value": 75.8,
+        "float_value": 77.1,
+        "ref_pcie_fps_b1": 195.0,
+        "ref_pcie_fps_b8": 311.0,
+        "dataset": "Mot16"
+      },
+      {
+        "model": "bytetrack_s_mot17",
+        "cats": [
+          "multiple_object_tracking"
+        ],
+        "lat_ms": 22.5,
+        "fps_sync": 44.4,
+        "fps_b8": 106.8,
+        "size_mb": 14.8,
+        "input": "608x1088x3",
+        "async_best_fps": null,
+        "metric": "MOTA",
+        "hw_value": 78.1,
+        "float_value": 79.5,
+        "ref_pcie_fps_b1": 133.0,
+        "ref_pcie_fps_b8": 200.0,
+        "dataset": "Mot16"
+      }
+    ]
+  },
+  "Profondeur": {
+    "n_measured": 4,
+    "fastest": {
+      "model": "fast_depth",
+      "cats": [
+        "depth_estimation"
+      ],
+      "lat_ms": 4.44,
+      "fps_sync": 225.2,
+      "fps_b8": 778.9,
+      "size_mb": 2.0,
+      "input": "224x224x3",
+      "async_best_fps": 1048.1,
+      "metric": "RMSE",
+      "hw_value": 0.61,
+      "float_value": 0.6,
+      "ref_pcie_fps_b1": 2289.0,
+      "ref_pcie_fps_b8": 2289.0,
+      "dataset": "Nyu"
+    },
+    "best_throughput": {
+      "model": "fast_depth",
+      "cats": [
+        "depth_estimation"
+      ],
+      "lat_ms": 4.44,
+      "fps_sync": 225.2,
+      "fps_b8": 778.9,
+      "size_mb": 2.0,
+      "input": "224x224x3",
+      "async_best_fps": 1048.1,
+      "metric": "RMSE",
+      "hw_value": 0.61,
+      "float_value": 0.6,
+      "ref_pcie_fps_b1": 2289.0,
+      "ref_pcie_fps_b8": 2289.0,
+      "dataset": "Nyu"
+    },
+    "pareto": [
+      {
+        "model": "fast_depth",
+        "cats": [
+          "depth_estimation"
+        ],
+        "lat_ms": 4.44,
+        "fps_sync": 225.2,
+        "fps_b8": 778.9,
+        "size_mb": 2.0,
+        "input": "224x224x3",
+        "async_best_fps": 1048.1,
+        "metric": "RMSE",
+        "hw_value": 0.61,
+        "float_value": 0.6,
+        "ref_pcie_fps_b1": 2289.0,
+        "ref_pcie_fps_b8": 2289.0,
+        "dataset": "Nyu"
+      },
+      {
+        "model": "scdepthv3",
+        "cats": [
+          "depth_estimation"
+        ],
+        "lat_ms": 8.27,
+        "fps_sync": 120.9,
+        "fps_b8": 447.7,
+        "size_mb": 11.6,
+        "input": "256x320x3",
+        "async_best_fps": null,
+        "metric": "RMSE",
+        "hw_value": 0.48,
+        "float_value": 0.48,
+        "ref_pcie_fps_b1": 737.0,
+        "ref_pcie_fps_b8": 737.0,
+        "dataset": "Nyu"
+      }
+    ]
+  },
+  "Restauration d'image": {
+    "n_measured": 10,
+    "fastest": {
+      "model": "espcn_x4",
+      "cats": [
+        "super_resolution"
+      ],
+      "lat_ms": 4.82,
+      "fps_sync": 207.3,
+      "fps_b8": 397.0,
+      "size_mb": 0.1,
+      "input": "78x120x1",
+      "async_best_fps": null,
+      "metric": "PSNR",
+      "hw_value": 26.7,
+      "float_value": 26.8,
+      "ref_pcie_fps_b1": 1909.0,
+      "ref_pcie_fps_b8": 1910.0,
+      "dataset": "Bsd100"
+    },
+    "best_throughput": {
+      "model": "espcn_x2",
+      "cats": [
+        "super_resolution"
+      ],
+      "lat_ms": 4.98,
+      "fps_sync": 200.9,
+      "fps_b8": 410.4,
+      "size_mb": 0.4,
+      "input": "156x240x1",
+      "async_best_fps": null,
+      "metric": "PSNR",
+      "hw_value": 30.8,
+      "float_value": 31.2,
+      "ref_pcie_fps_b1": 1637.0,
+      "ref_pcie_fps_b8": 1638.0,
+      "dataset": "Bsd100"
+    },
+    "pareto": [
+      {
+        "model": "spanf_x4",
+        "cats": [
+          "super_resolution"
+        ],
+        "lat_ms": 342.05,
+        "fps_sync": 2.9,
+        "fps_b8": 0.8,
+        "size_mb": 0.6,
+        "input": "512x512x3",
+        "async_best_fps": null,
+        "metric": "PSNR",
+        "hw_value": 29.5,
+        "float_value": 30.3,
+        "ref_pcie_fps_b1": 64.8,
+        "ref_pcie_fps_b8": 67.3,
+        "dataset": "Div2K"
+      },
+      {
+        "model": "span_x4",
+        "cats": [
+          "super_resolution"
+        ],
+        "lat_ms": 361.86,
+        "fps_sync": 2.8,
+        "fps_b8": 0.8,
+        "size_mb": 3.4,
+        "input": "512x512x3",
+        "async_best_fps": null,
+        "metric": "PSNR",
+        "hw_value": 30.0,
+        "float_value": 30.5,
+        "ref_pcie_fps_b1": 26.5,
+        "ref_pcie_fps_b8": null,
+        "dataset": "Div2K"
+      },
+      {
+        "model": "span_x2",
+        "cats": [
+          "super_resolution"
+        ],
+        "lat_ms": 596.57,
+        "fps_sync": 1.7,
+        "fps_b8": 0.8,
+        "size_mb": 4.6,
+        "input": "1024x1024x3",
+        "async_best_fps": null,
+        "metric": "PSNR",
+        "hw_value": 34.7,
+        "float_value": 36.2,
+        "ref_pcie_fps_b1": 3.09,
+        "ref_pcie_fps_b8": null,
+        "dataset": "Div2K"
+      }
+    ]
+  },
+  "OCR": {
+    "n_measured": 8,
+    "fastest": {
+      "model": "paddle_ocr_v6_tiny_recognition",
+      "cats": [
+        "text_recognition"
+      ],
+      "lat_ms": 9.27,
+      "fps_sync": 107.9,
+      "fps_b8": 217.0,
+      "size_mb": 1.4,
+      "input": "48x320x3",
+      "async_best_fps": 264.1,
+      "metric": "metric",
+      "hw_value": 57.6,
+      "float_value": 63.7,
+      "ref_pcie_fps_b1": 2517.0,
+      "ref_pcie_fps_b8": 2503.0,
+      "dataset": "Icdar15 Recognition"
+    },
+    "best_throughput": {
+      "model": "paddle_ocr_v6_tiny_recognition",
+      "cats": [
+        "text_recognition"
+      ],
+      "lat_ms": 9.27,
+      "fps_sync": 107.9,
+      "fps_b8": 217.0,
+      "size_mb": 1.4,
+      "input": "48x320x3",
+      "async_best_fps": 264.1,
+      "metric": "metric",
+      "hw_value": 57.6,
+      "float_value": 63.7,
+      "ref_pcie_fps_b1": 2517.0,
+      "ref_pcie_fps_b8": 2503.0,
+      "dataset": "Icdar15 Recognition"
+    },
+    "pareto": [
+      {
+        "model": "paddle_ocr_v6_tiny_detection",
+        "cats": [
+          "text_detection"
+        ],
+        "lat_ms": 27.84,
+        "fps_sync": 35.9,
+        "fps_b8": 71.3,
+        "size_mb": 2.0,
+        "input": "544x960x3",
+        "async_best_fps": null,
+        "metric": "metric",
+        "hw_value": 3.94,
+        "float_value": 3.92,
+        "ref_pcie_fps_b1": 84.2,
+        "ref_pcie_fps_b8": 175.0,
+        "dataset": "Icdar15 Detection"
+      },
+      {
+        "model": "paddle_ocr_v6_small_detection",
+        "cats": [
+          "text_detection"
+        ],
+        "lat_ms": 35.96,
+        "fps_sync": 27.8,
+        "fps_b8": 45.5,
+        "size_mb": 3.8,
+        "input": "544x960x3",
+        "async_best_fps": null,
+        "metric": "metric",
+        "hw_value": 6.01,
+        "float_value": 5.98,
+        "ref_pcie_fps_b1": 50.5,
+        "ref_pcie_fps_b8": 97.0,
+        "dataset": "Icdar15 Detection"
+      },
+      {
+        "model": "paddle_ocr_v6_medium_detection",
+        "cats": [
+          "text_detection"
+        ],
+        "lat_ms": 68.82,
+        "fps_sync": 14.5,
+        "fps_b8": 18.3,
+        "size_mb": 13.3,
+        "input": "544x960x3",
+        "async_best_fps": null,
+        "metric": "metric",
+        "hw_value": 7.4,
+        "float_value": 7.13,
+        "ref_pcie_fps_b1": 19.1,
+        "ref_pcie_fps_b8": 39.3,
+        "dataset": "Icdar15 Detection"
+      }
+    ]
+  },
+  "Vision-texte (CLIP/SigLIP)": {
+    "n_measured": 15,
+    "fastest": {
+      "model": "tinyclip_vit_8m_16_text_3m_yfcc15m_text_encoder",
+      "cats": [
+        "text_image_retrieval"
+      ],
+      "lat_ms": 3.82,
+      "fps_sync": 261.5,
+      "fps_b8": 377.4,
+      "size_mb": 7.8,
+      "input": "1x77x256",
+      "async_best_fps": null,
+      "metric": "Retrieval@10",
+      "hw_value": 83.9,
+      "float_value": 84.4,
+      "ref_pcie_fps_b1": 405.0,
+      "ref_pcie_fps_b8": 1064.0,
+      "dataset": "Text Image Retrieval"
+    },
+    "best_throughput": {
+      "model": "tinyclip_vit_8m_16_text_3m_yfcc15m_text_encoder",
+      "cats": [
+        "text_image_retrieval"
+      ],
+      "lat_ms": 3.82,
+      "fps_sync": 261.5,
+      "fps_b8": 377.4,
+      "size_mb": 7.8,
+      "input": "1x77x256",
+      "async_best_fps": null,
+      "metric": "Retrieval@10",
+      "hw_value": 83.9,
+      "float_value": 84.4,
+      "ref_pcie_fps_b1": 405.0,
+      "ref_pcie_fps_b8": 1064.0,
+      "dataset": "Text Image Retrieval"
+    },
+    "pareto": [
+      {
+        "model": "tinyclip_vit_8m_16_text_3m_yfcc15m_image_encoder",
+        "cats": [
+          "zero_shot_classification"
+        ],
+        "lat_ms": 7.2,
+        "fps_sync": 138.8,
+        "fps_b8": 161.4,
+        "size_mb": 11.3,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 41.0,
+        "float_value": 42.0,
+        "ref_pcie_fps_b1": 164.0,
+        "ref_pcie_fps_b8": 546.0,
+        "dataset": "Cifar100"
+      },
+      {
+        "model": "tinyclip_vit_39m_16_text_19m_yfcc15m_image_encoder",
+        "cats": [
+          "zero_shot_classification"
+        ],
+        "lat_ms": 12.29,
+        "fps_sync": 81.4,
+        "fps_b8": 89.1,
+        "size_mb": 39.9,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 65.4,
+        "float_value": 67.9,
+        "ref_pcie_fps_b1": 90.2,
+        "ref_pcie_fps_b8": 271.0,
+        "dataset": "Cifar100"
+      },
+      {
+        "model": "siglip2_b_32_256_image_encoder",
+        "cats": [
+          "zero_shot_classification"
+        ],
+        "lat_ms": 16.67,
+        "fps_sync": 60.0,
+        "fps_b8": 64.2,
+        "size_mb": 102.7,
+        "input": "256x256x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 70.4,
+        "float_value": 74.7,
+        "ref_pcie_fps_b1": 64.6,
+        "ref_pcie_fps_b8": 222.0,
+        "dataset": "Cifar100"
+      },
+      {
+        "model": "siglip_b_16_image_encoder",
+        "cats": [
+          "zero_shot_classification"
+        ],
+        "lat_ms": 31.69,
+        "fps_sync": 31.6,
+        "fps_b8": 32.9,
+        "size_mb": 99.1,
+        "input": "224x224x3",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 71.6,
+        "float_value": 72.2,
+        "ref_pcie_fps_b1": 33.0,
+        "ref_pcie_fps_b8": 80.1,
+        "dataset": "Cifar100"
+      }
+    ]
+  },
+  "NLP / embeddings": {
+    "n_measured": 2,
+    "fastest": {
+      "model": "all_minilm_l6_v2_v2a",
+      "cats": [
+        "sentence_embedding_generation"
+      ],
+      "lat_ms": 6.11,
+      "fps_sync": 163.5,
+      "fps_b8": 234.5,
+      "size_mb": 12.3,
+      "input": "1x128x128",
+      "async_best_fps": null,
+      "metric": "Retrieval@10",
+      "hw_value": 95.1,
+      "float_value": 96.4,
+      "ref_pcie_fps_b1": 249.0,
+      "ref_pcie_fps_b8": 879.0,
+      "dataset": "Mteb"
+    },
+    "best_throughput": {
+      "model": "all_minilm_l6_v2_v2a",
+      "cats": [
+        "sentence_embedding_generation"
+      ],
+      "lat_ms": 6.11,
+      "fps_sync": 163.5,
+      "fps_b8": 234.5,
+      "size_mb": 12.3,
+      "input": "1x128x128",
+      "async_best_fps": null,
+      "metric": "Retrieval@10",
+      "hw_value": 95.1,
+      "float_value": 96.4,
+      "ref_pcie_fps_b1": 249.0,
+      "ref_pcie_fps_b8": 879.0,
+      "dataset": "Mteb"
+    },
+    "pareto": [
+      {
+        "model": "all_minilm_l6_v2_v2a",
+        "cats": [
+          "sentence_embedding_generation"
+        ],
+        "lat_ms": 6.11,
+        "fps_sync": 163.5,
+        "fps_b8": 234.5,
+        "size_mb": 12.3,
+        "input": "1x128x128",
+        "async_best_fps": null,
+        "metric": "Retrieval@10",
+        "hw_value": 95.1,
+        "float_value": 96.4,
+        "ref_pcie_fps_b1": 249.0,
+        "ref_pcie_fps_b8": 879.0,
+        "dataset": "Mteb"
+      }
+    ]
+  },
+  "Audio / vidéo": {
+    "n_measured": 2,
+    "fastest": {
+      "model": "yamnet",
+      "cats": [
+        "audio_classification"
+      ],
+      "lat_ms": 1.36,
+      "fps_sync": 737.2,
+      "fps_b8": 2121.2,
+      "size_mb": 3.6,
+      "input": "96x64x1",
+      "async_best_fps": null,
+      "metric": "mAP",
+      "hw_value": 45.0,
+      "float_value": 45.8,
+      "ref_pcie_fps_b1": 3595.0,
+      "ref_pcie_fps_b8": 3649.0,
+      "dataset": "Audioset"
+    },
+    "best_throughput": {
+      "model": "yamnet",
+      "cats": [
+        "audio_classification"
+      ],
+      "lat_ms": 1.36,
+      "fps_sync": 737.2,
+      "fps_b8": 2121.2,
+      "size_mb": 3.6,
+      "input": "96x64x1",
+      "async_best_fps": null,
+      "metric": "mAP",
+      "hw_value": 45.0,
+      "float_value": 45.8,
+      "ref_pcie_fps_b1": 3595.0,
+      "ref_pcie_fps_b8": 3649.0,
+      "dataset": "Audioset"
+    },
+    "pareto": [
+      {
+        "model": "r3d_18",
+        "cats": [
+          "video_classification"
+        ],
+        "lat_ms": 21.21,
+        "fps_sync": 47.1,
+        "fps_b8": 53.7,
+        "size_mb": 29.9,
+        "input": "112x112x48",
+        "async_best_fps": null,
+        "metric": "Accuracy (top1)",
+        "hw_value": 49.1,
+        "float_value": 48.9,
+        "ref_pcie_fps_b1": 54.6,
+        "ref_pcie_fps_b8": 87.9,
+        "dataset": "Kinetics400"
+      }
+    ]
+  },
+  "_usb_vs_pcie": {
+    "n": 131,
+    "median_sync_over_pcie_b1": 0.396,
+    "median_b8_over_pcie_b8": 0.414
+  }
+}

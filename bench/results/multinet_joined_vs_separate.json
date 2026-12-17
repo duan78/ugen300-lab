@@ -1,0 +1,14 @@
+{
+  "joined_hef_mb": 7.67,
+  "single_hef_mb": 3.5,
+  "joined_inputs": [
+    "mnv4b/input_layer1",
+    "mnv4a/input_layer1"
+  ],
+  "single_alone_sync_fps": 280.4,
+  "joined_sync_pairs_per_s": 191.6,
+  "two_hefs_alternating_sync_pairs_per_s": 141.1,
+  "joined_async8_pairs_per_s": 490.5,
+  "two_hefs_async8_pairs_per_s": 539.8,
+  "single_alone_async8_fps": 1164.8
+}

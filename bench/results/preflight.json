@@ -1,0 +1,71 @@
+{
+  "ok": true,
+  "checks": [
+    {
+      "check": "USB3 Link Power Management = 0",
+      "ok": true,
+      "mandatory": true,
+      "detail": {
+        "ac": 0,
+        "dc": 0
+      }
+    },
+    {
+      "check": "USB selective suspend = 0",
+      "ok": true,
+      "mandatory": false,
+      "detail": {
+        "ac": 0,
+        "dc": 0
+      }
+    },
+    {
+      "check": "hailo service present",
+      "ok": true,
+      "mandatory": false,
+      "detail": "hailo_usb_service=Running/Automatic"
+    },
+    {
+      "check": "UGen300 present (USB VID_0B05 PID_1D6F)",
+      "ok": true,
+      "mandatory": true,
+      "detail": "USB\\VID_0B05&PID_1D6F\\HRT-USB-001 OK"
+    },
+    {
+      "check": "USB location",
+      "ok": true,
+      "mandatory": false,
+      "detail": "Port_#0002.Hub_#0004"
+    },
+    {
+      "check": "bench/.LOCK libre",
+      "ok": true,
+      "mandatory": true,
+      "detail": "libre"
+    },
+    {
+      "check": "HailoRT bin dans le PATH",
+      "ok": true,
+      "mandatory": false,
+      "detail": "oui"
+    },
+    {
+      "check": "hailo_platform importable",
+      "ok": true,
+      "mandatory": true,
+      "detail": "5.5.0"
+    },
+    {
+      "check": "RAM hote libre >= 2 Go (profil host minimal)",
+      "ok": true,
+      "mandatory": true,
+      "detail": "94.23 Go libres"
+    },
+    {
+      "check": "CPU logiques hote",
+      "ok": true,
+      "mandatory": false,
+      "detail": 32
+    }
+  ]
+}

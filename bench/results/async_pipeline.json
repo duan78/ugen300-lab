@@ -1,0 +1,728 @@
+{
+  "squeezenet_v1.1": {
+    "hef_mb": 1.63,
+    "input": [
+      [
+        224,
+        224,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 514.9,
+      "ms": 1.94,
+      "host_cpu_ms": 0.0
+    },
+    "batch8": {
+      "fps": 1308.7,
+      "ms": 0.76,
+      "host_cpu_ms": 0.195
+    },
+    "batch16": {
+      "fps": 1379.7,
+      "ms": 0.72,
+      "host_cpu_ms": 0.293
+    },
+    "async1": {
+      "fps": 566.3,
+      "ms": 1.77,
+      "host_cpu_ms": 0.26
+    },
+    "async2": {
+      "fps": 1100.7,
+      "ms": 0.91,
+      "host_cpu_ms": 0.13
+    },
+    "async4": {
+      "fps": 1656.1,
+      "ms": 0.6,
+      "host_cpu_ms": 0.26
+    },
+    "async8": {
+      "fps": 1435.8,
+      "ms": 0.7,
+      "host_cpu_ms": 0.13
+    },
+    "async16": {
+      "fps": 1687.0,
+      "ms": 0.59,
+      "host_cpu_ms": 0.13
+    },
+    "async32": {
+      "fps": 1671.3,
+      "ms": 0.6,
+      "host_cpu_ms": 0.732
+    },
+    "async64": {
+      "fps": 1601.7,
+      "ms": 0.62,
+      "host_cpu_ms": 0.529
+    },
+    "best": {
+      "mode": "async16",
+      "fps": 1687.0,
+      "speedup_vs_sync": 3.28
+    }
+  },
+  "mobilenet_v2_1.0": {
+    "hef_mb": 4.0,
+    "input": [
+      [
+        224,
+        224,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 363.4,
+      "ms": 2.75,
+      "host_cpu_ms": 0.26
+    },
+    "batch8": {
+      "fps": 1056.6,
+      "ms": 0.95,
+      "host_cpu_ms": 0.391
+    },
+    "batch16": {
+      "fps": 1280.3,
+      "ms": 0.78,
+      "host_cpu_ms": 0.195
+    },
+    "async1": {
+      "fps": 361.6,
+      "ms": 2.77,
+      "host_cpu_ms": 0.391
+    },
+    "async2": {
+      "fps": 739.0,
+      "ms": 1.35,
+      "host_cpu_ms": 0.26
+    },
+    "async4": {
+      "fps": 1278.2,
+      "ms": 0.78,
+      "host_cpu_ms": 0.391
+    },
+    "async8": {
+      "fps": 1496.9,
+      "ms": 0.67,
+      "host_cpu_ms": 0.0
+    },
+    "async16": {
+      "fps": 1517.2,
+      "ms": 0.66,
+      "host_cpu_ms": 0.26
+    },
+    "async32": {
+      "fps": 1463.3,
+      "ms": 0.68,
+      "host_cpu_ms": 0.163
+    },
+    "async64": {
+      "fps": 1552.7,
+      "ms": 0.64,
+      "host_cpu_ms": 0.326
+    },
+    "best": {
+      "mode": "async64",
+      "fps": 1552.7,
+      "speedup_vs_sync": 4.27
+    }
+  },
+  "repvgg_a0_person_reid_512": {
+    "hef_mb": 4.68,
+    "input": [
+      [
+        256,
+        128,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 559.6,
+      "ms": 1.79,
+      "host_cpu_ms": 0.521
+    },
+    "batch8": {
+      "fps": 1335.7,
+      "ms": 0.75,
+      "host_cpu_ms": 0.098
+    },
+    "batch16": {
+      "fps": 1599.8,
+      "ms": 0.63,
+      "host_cpu_ms": 0.293
+    },
+    "async1": {
+      "fps": 559.3,
+      "ms": 1.79,
+      "host_cpu_ms": 0.13
+    },
+    "async2": {
+      "fps": 1117.3,
+      "ms": 0.9,
+      "host_cpu_ms": 0.13
+    },
+    "async4": {
+      "fps": 1801.0,
+      "ms": 0.56,
+      "host_cpu_ms": 0.521
+    },
+    "async8": {
+      "fps": 1811.9,
+      "ms": 0.55,
+      "host_cpu_ms": 0.13
+    },
+    "async16": {
+      "fps": 1812.5,
+      "ms": 0.55,
+      "host_cpu_ms": 0.26
+    },
+    "async32": {
+      "fps": 1675.1,
+      "ms": 0.6,
+      "host_cpu_ms": 0.081
+    },
+    "async64": {
+      "fps": 1858.6,
+      "ms": 0.54,
+      "host_cpu_ms": 0.163
+    },
+    "best": {
+      "mode": "async64",
+      "fps": 1858.6,
+      "speedup_vs_sync": 3.32
+    }
+  },
+  "yolox_tiny": {
+    "hef_mb": 8.88,
+    "input": [
+      [
+        416,
+        416,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 133.3,
+      "ms": 7.5,
+      "host_cpu_ms": 0.781
+    },
+    "batch8": {
+      "fps": 316.6,
+      "ms": 3.16,
+      "host_cpu_ms": 0.098
+    },
+    "batch16": {
+      "fps": 348.8,
+      "ms": 2.87,
+      "host_cpu_ms": 0.293
+    },
+    "async1": {
+      "fps": 133.0,
+      "ms": 7.52,
+      "host_cpu_ms": 0.521
+    },
+    "async2": {
+      "fps": 258.4,
+      "ms": 3.87,
+      "host_cpu_ms": 0.521
+    },
+    "async4": {
+      "fps": 382.1,
+      "ms": 2.62,
+      "host_cpu_ms": 0.391
+    },
+    "async8": {
+      "fps": 392.6,
+      "ms": 2.55,
+      "host_cpu_ms": 0.0
+    },
+    "async16": {
+      "fps": 392.5,
+      "ms": 2.55,
+      "host_cpu_ms": 0.13
+    },
+    "async32": {
+      "fps": 395.7,
+      "ms": 2.53,
+      "host_cpu_ms": 0.163
+    },
+    "async64": {
+      "fps": 397.0,
+      "ms": 2.52,
+      "host_cpu_ms": 0.366
+    },
+    "best": {
+      "mode": "async64",
+      "fps": 397.0,
+      "speedup_vs_sync": 2.98
+    }
+  },
+  "nanodet_repvgg_a12": {
+    "hef_mb": 4.62,
+    "input": [
+      [
+        640,
+        640,
+        3
+      ]
+    ],
+    "async_queue_size": 27,
+    "sync": {
+      "fps": 92.5,
+      "ms": 10.81,
+      "host_cpu_ms": 0.521
+    },
+    "batch8": {
+      "fps": 250.0,
+      "ms": 4.0,
+      "host_cpu_ms": 0.098
+    },
+    "batch16": {
+      "fps": 285.2,
+      "ms": 3.51,
+      "host_cpu_ms": 0.586
+    },
+    "async1": {
+      "fps": 94.2,
+      "ms": 10.62,
+      "host_cpu_ms": 0.26
+    },
+    "async2": {
+      "fps": 186.9,
+      "ms": 5.35,
+      "host_cpu_ms": 0.651
+    },
+    "async4": {
+      "fps": 329.1,
+      "ms": 3.04,
+      "host_cpu_ms": 0.521
+    },
+    "async8": {
+      "fps": 324.9,
+      "ms": 3.08,
+      "host_cpu_ms": 0.0
+    },
+    "async16": {
+      "fps": 331.1,
+      "ms": 3.02,
+      "host_cpu_ms": 0.781
+    },
+    "async32": {
+      "fps": 327.9,
+      "ms": 3.05,
+      "host_cpu_ms": 0.651
+    },
+    "async64": {
+      "fps": 334.2,
+      "ms": 2.99,
+      "host_cpu_ms": 0.407
+    },
+    "best": {
+      "mode": "async64",
+      "fps": 334.2,
+      "speedup_vs_sync": 3.61
+    }
+  },
+  "yolov8n": {
+    "hef_mb": 7.03,
+    "input": [
+      [
+        640,
+        640,
+        3
+      ]
+    ],
+    "async_queue_size": 27,
+    "sync": {
+      "fps": 65.1,
+      "ms": 15.36,
+      "host_cpu_ms": 0.521
+    },
+    "batch8": {
+      "fps": 165.3,
+      "ms": 6.05,
+      "host_cpu_ms": 0.293
+    },
+    "batch16": {
+      "fps": 189.5,
+      "ms": 5.28,
+      "host_cpu_ms": 0.586
+    },
+    "async1": {
+      "fps": 64.6,
+      "ms": 15.47,
+      "host_cpu_ms": 0.521
+    },
+    "async2": {
+      "fps": 128.7,
+      "ms": 7.77,
+      "host_cpu_ms": 0.13
+    },
+    "async4": {
+      "fps": 209.7,
+      "ms": 4.77,
+      "host_cpu_ms": 0.391
+    },
+    "async8": {
+      "fps": 207.1,
+      "ms": 4.83,
+      "host_cpu_ms": 0.781
+    },
+    "async16": {
+      "fps": 207.6,
+      "ms": 4.82,
+      "host_cpu_ms": 1.302
+    },
+    "async32": {
+      "fps": 207.0,
+      "ms": 4.83,
+      "host_cpu_ms": 0.407
+    },
+    "async64": {
+      "fps": 225.6,
+      "ms": 4.43,
+      "host_cpu_ms": 0.326
+    },
+    "best": {
+      "mode": "async64",
+      "fps": 225.6,
+      "speedup_vs_sync": 3.47
+    }
+  },
+  "yolov11n": {
+    "hef_mb": 5.48,
+    "input": [
+      [
+        640,
+        640,
+        3
+      ]
+    ],
+    "async_queue_size": 27,
+    "sync": {
+      "fps": 62.4,
+      "ms": 16.03,
+      "host_cpu_ms": 0.521
+    },
+    "batch8": {
+      "fps": 162.3,
+      "ms": 6.16,
+      "host_cpu_ms": 0.586
+    },
+    "batch16": {
+      "fps": 186.1,
+      "ms": 5.37,
+      "host_cpu_ms": 0.391
+    },
+    "async1": {
+      "fps": 62.0,
+      "ms": 16.14,
+      "host_cpu_ms": 0.521
+    },
+    "async2": {
+      "fps": 123.3,
+      "ms": 8.11,
+      "host_cpu_ms": 0.651
+    },
+    "async4": {
+      "fps": 206.0,
+      "ms": 4.85,
+      "host_cpu_ms": 0.26
+    },
+    "async8": {
+      "fps": 218.9,
+      "ms": 4.57,
+      "host_cpu_ms": 0.13
+    },
+    "async16": {
+      "fps": 205.7,
+      "ms": 4.86,
+      "host_cpu_ms": 0.13
+    },
+    "async32": {
+      "fps": 211.5,
+      "ms": 4.73,
+      "host_cpu_ms": 0.163
+    },
+    "async64": {
+      "fps": 208.7,
+      "ms": 4.79,
+      "host_cpu_ms": 0.732
+    },
+    "best": {
+      "mode": "async8",
+      "fps": 218.9,
+      "speedup_vs_sync": 3.51
+    }
+  },
+  "lightface_slim": {
+    "hef_mb": 0.77,
+    "input": [
+      [
+        240,
+        320,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 200.9,
+      "ms": 4.98,
+      "host_cpu_ms": 0.26
+    },
+    "batch8": {
+      "fps": 431.2,
+      "ms": 2.32,
+      "host_cpu_ms": 0.488
+    },
+    "batch16": {
+      "fps": 443.8,
+      "ms": 2.25,
+      "host_cpu_ms": 0.977
+    },
+    "async1": {
+      "fps": 199.4,
+      "ms": 5.01,
+      "host_cpu_ms": 0.781
+    },
+    "async2": {
+      "fps": 351.9,
+      "ms": 2.84,
+      "host_cpu_ms": 0.13
+    },
+    "async4": {
+      "fps": 473.7,
+      "ms": 2.11,
+      "host_cpu_ms": 1.042
+    },
+    "async8": {
+      "fps": 507.7,
+      "ms": 1.97,
+      "host_cpu_ms": 0.781
+    },
+    "async16": {
+      "fps": 469.1,
+      "ms": 2.13,
+      "host_cpu_ms": 0.13
+    },
+    "async32": {
+      "fps": 544.4,
+      "ms": 1.84,
+      "host_cpu_ms": 0.488
+    },
+    "async64": {
+      "fps": 519.2,
+      "ms": 1.93,
+      "host_cpu_ms": 0.732
+    },
+    "best": {
+      "mode": "async32",
+      "fps": 544.4,
+      "speedup_vs_sync": 2.71
+    }
+  },
+  "paddle_ocr_v6_tiny_recognition": {
+    "hef_mb": 1.37,
+    "input": [
+      [
+        48,
+        320,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 107.6,
+      "ms": 9.3,
+      "host_cpu_ms": 0.0
+    },
+    "batch8": {
+      "fps": 216.2,
+      "ms": 4.63,
+      "host_cpu_ms": 0.586
+    },
+    "batch16": {
+      "fps": 235.1,
+      "ms": 4.25,
+      "host_cpu_ms": 0.781
+    },
+    "async1": {
+      "fps": 107.8,
+      "ms": 9.27,
+      "host_cpu_ms": 1.302
+    },
+    "async2": {
+      "fps": 210.5,
+      "ms": 4.75,
+      "host_cpu_ms": 0.391
+    },
+    "async4": {
+      "fps": 250.2,
+      "ms": 4.0,
+      "host_cpu_ms": 0.651
+    },
+    "async8": {
+      "fps": 255.4,
+      "ms": 3.91,
+      "host_cpu_ms": 0.521
+    },
+    "async16": {
+      "fps": 263.0,
+      "ms": 3.8,
+      "host_cpu_ms": 0.521
+    },
+    "async32": {
+      "fps": 264.1,
+      "ms": 3.79,
+      "host_cpu_ms": 0.407
+    },
+    "async64": {
+      "fps": 256.9,
+      "ms": 3.89,
+      "host_cpu_ms": 0.448
+    },
+    "best": {
+      "mode": "async32",
+      "fps": 264.1,
+      "speedup_vs_sync": 2.45
+    }
+  },
+  "fast_depth": {
+    "hef_mb": 2.02,
+    "input": [
+      [
+        224,
+        224,
+        3
+      ]
+    ],
+    "async_queue_size": 32,
+    "sync": {
+      "fps": 235.5,
+      "ms": 4.25,
+      "host_cpu_ms": 0.521
+    },
+    "batch8": {
+      "fps": 695.3,
+      "ms": 1.44,
+      "host_cpu_ms": 0.391
+    },
+    "batch16": {
+      "fps": 800.5,
+      "ms": 1.25,
+      "host_cpu_ms": 0.293
+    },
+    "async1": {
+      "fps": 236.3,
+      "ms": 4.23,
+      "host_cpu_ms": 0.391
+    },
+    "async2": {
+      "fps": 450.6,
+      "ms": 2.22,
+      "host_cpu_ms": 0.521
+    },
+    "async4": {
+      "fps": 827.8,
+      "ms": 1.21,
+      "host_cpu_ms": 0.26
+    },
+    "async8": {
+      "fps": 1015.7,
+      "ms": 0.98,
+      "host_cpu_ms": 0.521
+    },
+    "async16": {
+      "fps": 1014.0,
+      "ms": 0.99,
+      "host_cpu_ms": 0.521
+    },
+    "async32": {
+      "fps": 1048.1,
+      "ms": 0.95,
+      "host_cpu_ms": 0.163
+    },
+    "async64": {
+      "fps": 1047.7,
+      "ms": 0.95,
+      "host_cpu_ms": 0.163
+    },
+    "best": {
+      "mode": "async32",
+      "fps": 1048.1,
+      "speedup_vs_sync": 4.45
+    }
+  },
+  "yolo26n_sem": {
+    "hef_mb": 3.81,
+    "input": [
+      [
+        1024,
+        2048,
+        3
+      ]
+    ],
+    "async_queue_size": 5,
+    "sync": {
+      "fps": 16.9,
+      "ms": 59.32,
+      "host_cpu_ms": 1.302
+    },
+    "batch8": {
+      "fps": 38.4,
+      "ms": 26.05,
+      "host_cpu_ms": 1.172
+    },
+    "batch16": {
+      "fps": 42.7,
+      "ms": 23.4,
+      "host_cpu_ms": 1.855
+    },
+    "async1": {
+      "fps": 16.7,
+      "ms": 60.0,
+      "host_cpu_ms": 3.646
+    },
+    "async2": {
+      "fps": 32.6,
+      "ms": 30.69,
+      "host_cpu_ms": 1.823
+    },
+    "async4": {
+      "fps": 47.2,
+      "ms": 21.18,
+      "host_cpu_ms": 1.562
+    },
+    "async8": {
+      "fps": 47.2,
+      "ms": 21.17,
+      "host_cpu_ms": 0.781
+    },
+    "async16": {
+      "fps": 45.4,
+      "ms": 22.05,
+      "host_cpu_ms": 2.474
+    },
+    "async32": {
+      "fps": 47.7,
+      "ms": 20.98,
+      "host_cpu_ms": 2.035
+    },
+    "async64": {
+      "fps": 48.5,
+      "ms": 20.63,
+      "host_cpu_ms": 1.912
+    },
+    "best": {
+      "mode": "async64",
+      "fps": 48.5,
+      "speedup_vs_sync": 2.87
+    }
+  }
+}

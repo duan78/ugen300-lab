@@ -1,0 +1,28 @@
+# UGen300 / Hailo-10H benchmark suite — pinned host environment (Windows 11, Python 3.12).
+# Two profiles:
+#  * INFERENCE (minimal host, e.g. 4 GB RAM, USB 3.0): hailort + numpy + opencv + pillow + tokenizers are enough
+#    for vision / GenAI LLM-VLM-Whisper benches (the module does all the compute).
+#  * TOOLING (export / reference / RAG embeddings on host): + torch, transformers, onnx*, whisper, librosa, timm.
+#
+# HailoRT 5.5.0 wheel comes with the HailoRT Windows installer:
+#   pip install "C:\Program Files\HailoRT\python\hailort-5.5.0-cp312-cp312-win_amd64.whl"
+
+# --- inference profile ---
+numpy==2.5.5
+opencv-python==5.1.0.95
+pillow==13.0.0
+tokenizers==0.23.3
+soundfile==0.14.0
+
+# --- tooling profile ---
+torch==2.15.0
+torchvision==0.29.2
+transformers==5.27.1
+huggingface_hub==2.7.0
+onnx==1.23.2
+onnxruntime==1.32.0
+onnxscript==0.7.2
+onnx-ir==1.2.0
+openai-whisper==20250625
+librosa==1.0.1
+timm==1.0.32

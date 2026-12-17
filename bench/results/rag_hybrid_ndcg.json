@@ -1,0 +1,256 @@
+{
+  "chunks": 317,
+  "questions": 20,
+  "dropped_questions": [],
+  "index_s": {
+    "bm25": 0.011,
+    "minilm_npu": 4.6,
+    "e5_npu": 19.28
+  },
+  "summary": {
+    "bm25": {
+      "recall5": 0.422,
+      "hit5": 0.75,
+      "mrr10": 0.585,
+      "ndcg5": 0.474,
+      "latency_ms_mean": 1.0
+    },
+    "minilm_npu": {
+      "recall5": 0.145,
+      "hit5": 0.35,
+      "mrr10": 0.327,
+      "ndcg5": 0.204,
+      "latency_ms_mean": 16.7
+    },
+    "e5_npu": {
+      "recall5": 0.286,
+      "hit5": 0.7,
+      "mrr10": 0.591,
+      "ndcg5": 0.375,
+      "latency_ms_mean": 62.1
+    },
+    "rrf_bm25_e5": {
+      "recall5": 0.378,
+      "hit5": 0.7,
+      "mrr10": 0.601,
+      "ndcg5": 0.448,
+      "latency_ms_mean": 63.1
+    },
+    "rrf_bm25_e5_minilm": {
+      "recall5": 0.203,
+      "hit5": 0.5,
+      "mrr10": 0.452,
+      "ndcg5": 0.28,
+      "latency_ms_mean": 79.8
+    },
+    "rrf+rerank_top20": {
+      "recall5": 0.241,
+      "hit5": 0.55,
+      "mrr10": 0.457,
+      "ndcg5": 0.313,
+      "latency_ms_mean": 804.1
+    }
+  },
+  "per_question_ndcg5": [
+    {
+      "q": "Combien de modèles hétérogènes peuvent résider simultanément sur un seul VDevice ?",
+      "n_rel": 6,
+      "bm25": 0.854,
+      "minilm_npu": 0.699,
+      "e5_npu": 0.869,
+      "rrf_bm25_e5": 0.869,
+      "rrf_bm25_e5_minilm": 0.723,
+      "rrf+rerank_top20": 0.869
+    },
+    {
+      "q": "Quelle est la latence de l'encodeur Whisper large-v3-turbo 32 couches par fenêtre de 10 s ?",
+      "n_rel": 2,
+      "bm25": 0.307,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.264,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.237
+    },
+    {
+      "q": "Quelle est la vitesse et le WER anglais de Parakeet TDT (fluid-speech-pro) sur le module ?",
+      "n_rel": 1,
+      "bm25": 0.0,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.5,
+      "rrf_bm25_e5": 1.0,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Quelle similarité cosinus obtient la recompilation custom de all-MiniLM-L6-v2 ?",
+      "n_rel": 4,
+      "bm25": 0.414,
+      "minilm_npu": 0.586,
+      "e5_npu": 0.586,
+      "rrf_bm25_e5": 0.637,
+      "rrf_bm25_e5_minilm": 0.559,
+      "rrf+rerank_top20": 0.637
+    },
+    {
+      "q": "Pourquoi le bloc 20 de Whisper turbo détruit-il la quantification INT8 ?",
+      "n_rel": 6,
+      "bm25": 0.83,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.485,
+      "rrf_bm25_e5": 0.699,
+      "rrf_bm25_e5_minilm": 0.723,
+      "rrf+rerank_top20": 0.47
+    },
+    {
+      "q": "Quel réglage d'alimentation USB provoquait les crashs du module ?",
+      "n_rel": 5,
+      "bm25": 0.36,
+      "minilm_npu": 0.214,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.339,
+      "rrf_bm25_e5_minilm": 0.339,
+      "rrf+rerank_top20": 0.345
+    },
+    {
+      "q": "Combien de contextes ou frame sets la table de context-switch USB accepte-t-elle ?",
+      "n_rel": 13,
+      "bm25": 1.0,
+      "minilm_npu": 0.339,
+      "e5_npu": 0.83,
+      "rrf_bm25_e5": 0.869,
+      "rrf_bm25_e5_minilm": 0.723,
+      "rrf+rerank_top20": 0.616
+    },
+    {
+      "q": "Combien de tokens de contexte maximum pour les LLM GenAI officiels ?",
+      "n_rel": 25,
+      "bm25": 0.723,
+      "minilm_npu": 0.723,
+      "e5_npu": 0.699,
+      "rrf_bm25_e5": 0.854,
+      "rrf_bm25_e5_minilm": 0.723,
+      "rrf+rerank_top20": 0.83
+    },
+    {
+      "q": "Quelle est la mémoire occupée par Qwen3-VL-4B sur le module ?",
+      "n_rel": 6,
+      "bm25": 0.0,
+      "minilm_npu": 0.515,
+      "e5_npu": 0.214,
+      "rrf_bm25_e5": 0.0,
+      "rrf_bm25_e5_minilm": 0.17,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Quel est le dernier firmware officiel ASUS pour l'UGen300 ?",
+      "n_rel": 6,
+      "bm25": 0.723,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.214,
+      "rrf_bm25_e5": 0.64,
+      "rrf_bm25_e5_minilm": 0.345,
+      "rrf+rerank_top20": 0.301
+    },
+    {
+      "q": "De combien QuaRot améliore-t-il la similarité du bloc 20 de Whisper turbo ?",
+      "n_rel": 2,
+      "bm25": 0.264,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.613,
+      "rrf_bm25_e5": 0.613,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.613
+    },
+    {
+      "q": "Quelle est la consommation électrique typique du module Hailo-10H ?",
+      "n_rel": 9,
+      "bm25": 0.214,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.553,
+      "rrf_bm25_e5": 0.0,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "What is the fastest object detector measured on the UGen300?",
+      "n_rel": 8,
+      "bm25": 0.0,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.0,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Quel VLM calcule correctement le rendu de monnaie sur le ticket de caisse ?",
+      "n_rel": 2,
+      "bm25": 0.613,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.0,
+      "rrf_bm25_e5_minilm": 0.307,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Quel LLM réussit le mieux les tests de code Python exécutables ?",
+      "n_rel": 3,
+      "bm25": 0.0,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.469,
+      "rrf_bm25_e5": 0.296,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Quel est le surcoût du transfert FLOAT32 par rapport à UINT8 sur yolo26n_sem ?",
+      "n_rel": 1,
+      "bm25": 1.0,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.5,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Quel TTFT obtient-on avec un KV-cache chaud sur Qwen2.5-1.5B ?",
+      "n_rel": 1,
+      "bm25": 1.0,
+      "minilm_npu": 1.0,
+      "e5_npu": 1.0,
+      "rrf_bm25_e5": 1.0,
+      "rrf_bm25_e5_minilm": 1.0,
+      "rrf+rerank_top20": 1.0
+    },
+    {
+      "q": "Que se passe-t-il quand on charge un VLM et un LLM sur le même VDevice ?",
+      "n_rel": 1,
+      "bm25": 0.5,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.0,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    },
+    {
+      "q": "Combien de contextes au total pour les 4 chunks de l'encodeur turbo ?",
+      "n_rel": 5,
+      "bm25": 0.684,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.131,
+      "rrf_bm25_e5": 0.384,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.339
+    },
+    {
+      "q": "Quel débit atteint SqueezeNet en batch ou pipeline sur le module ?",
+      "n_rel": 5,
+      "bm25": 0.0,
+      "minilm_npu": 0.0,
+      "e5_npu": 0.339,
+      "rrf_bm25_e5": 0.0,
+      "rrf_bm25_e5_minilm": 0.0,
+      "rrf+rerank_top20": 0.0
+    }
+  ]
+}

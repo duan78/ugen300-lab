@@ -1,0 +1,317 @@
+{
+  "Qwen3-1.7B-Instruct.hef": {
+    "model": "Qwen3-1.7B-Instruct.hef",
+    "first_pass_schema_rate": 0.833,
+    "final_schema_rate": 0.833,
+    "mean_attempts": 1.33,
+    "mean_time_s": 11.63,
+    "rows": [
+      {
+        "test": "weather_tool",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 4.77
+      },
+      {
+        "test": "extract_invoice",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 9.32
+      },
+      {
+        "test": "sql_plan",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 6.01
+      },
+      {
+        "test": "fr_sentiment",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 14.28
+      },
+      {
+        "test": "device_cmd",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 13.65
+      },
+      {
+        "test": "bug_triage",
+        "first_valid": true,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 21.74
+      }
+    ]
+  },
+  "Qwen2.5-1.5B-Instruct.hef": {
+    "model": "Qwen2.5-1.5B-Instruct.hef",
+    "first_pass_schema_rate": 0.5,
+    "final_schema_rate": 0.667,
+    "mean_attempts": 1.83,
+    "mean_time_s": 17.75,
+    "rows": [
+      {
+        "test": "weather_tool",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 5.97
+      },
+      {
+        "test": "extract_invoice",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 6.54
+      },
+      {
+        "test": "sql_plan",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 36.26
+      },
+      {
+        "test": "fr_sentiment",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 9.84
+      },
+      {
+        "test": "device_cmd",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 2,
+        "time_s": 19.97
+      },
+      {
+        "test": "bug_triage",
+        "first_valid": true,
+        "first_schema": false,
+        "final_valid": false,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 27.94
+      }
+    ]
+  },
+  "Llama3.2-1B-Instruct.hef": {
+    "model": "Llama3.2-1B-Instruct.hef",
+    "first_pass_schema_rate": 0.5,
+    "final_schema_rate": 1.0,
+    "mean_attempts": 1.5,
+    "mean_time_s": 10.42,
+    "rows": [
+      {
+        "test": "weather_tool",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 2,
+        "time_s": 12.59
+      },
+      {
+        "test": "extract_invoice",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 4.3
+      },
+      {
+        "test": "sql_plan",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 2,
+        "time_s": 19.49
+      },
+      {
+        "test": "fr_sentiment",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 2,
+        "time_s": 9.3
+      },
+      {
+        "test": "device_cmd",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 12.92
+      },
+      {
+        "test": "bug_triage",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 3.91
+      }
+    ]
+  },
+  "Qwen2-1.5B-Instruct-Function-Calling-v1.hef": {
+    "model": "Qwen2-1.5B-Instruct-Function-Calling-v1.hef",
+    "first_pass_schema_rate": 0.167,
+    "final_schema_rate": 0.167,
+    "mean_attempts": 2.67,
+    "mean_time_s": 25.43,
+    "rows": [
+      {
+        "test": "weather_tool",
+        "first_valid": true,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 28.38
+      },
+      {
+        "test": "extract_invoice",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 5.57
+      },
+      {
+        "test": "sql_plan",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 33.4
+      },
+      {
+        "test": "fr_sentiment",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 23.62
+      },
+      {
+        "test": "device_cmd",
+        "first_valid": true,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 27.94
+      },
+      {
+        "test": "bug_triage",
+        "first_valid": true,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 33.68
+      }
+    ]
+  },
+  "Gemma4-E2B-Instruct.hef": {
+    "model": "Gemma4-E2B-Instruct.hef",
+    "first_pass_schema_rate": 0.667,
+    "final_schema_rate": 0.833,
+    "mean_attempts": 1.5,
+    "mean_time_s": 21.34,
+    "rows": [
+      {
+        "test": "weather_tool",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 4.09
+      },
+      {
+        "test": "extract_invoice",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 6.81
+      },
+      {
+        "test": "sql_plan",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 12.5
+      },
+      {
+        "test": "fr_sentiment",
+        "first_valid": false,
+        "first_schema": false,
+        "final_valid": false,
+        "final_schema": false,
+        "attempts": 3,
+        "time_s": 67.26
+      },
+      {
+        "test": "device_cmd",
+        "first_valid": true,
+        "first_schema": true,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 1,
+        "time_s": 13.65
+      },
+      {
+        "test": "bug_triage",
+        "first_valid": true,
+        "first_schema": false,
+        "final_valid": true,
+        "final_schema": true,
+        "attempts": 2,
+        "time_s": 23.71
+      }
+    ]
+  }
+}
