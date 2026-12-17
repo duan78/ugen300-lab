@@ -43,3 +43,6 @@ bench/.video_agent/
 
 # verrou inter-processus du module (ne pas publier)
 bench/.LOCK
+custom_models/whisper_fr_finetune/*.log
+custom_models/whisper_turbo/*.log
+bench/results/*.log

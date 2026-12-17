@@ -38,6 +38,25 @@ Fichiers de résultats complets :
 
 ---
 
+## 3. Diagnostic QuaRot 17/12 — cause racine : le sink ±280 du bloc 20 noie le bulk en INT8 per-tensor
+
+- La métrique cosinus raw aplatie est **trompeuse** : dominée par ~5 canaux du sink
+  (cos canal 594 = 1,000), elle affiche 0,99 alors que le bulk (~1) est détruit.
+  Métrique correcte = cos après standardisation par token (`debug_chunk_std.py`) :
+  b16–b19 = 0,99 ✅, **b20 = 0,21**, b21–b31 = 0,06–0,18 ❌ (même avec entrée FP32 parfaite).
+- Conséquence : post-ln_post cos 0,05 → WER 100 % en 100 % HEF QuaRot 1-bloc.
+  LN ne change pas le cos (vérifié numériquement) : il ne fait que révéler le bulk.
+- **FP16 (a16_w16/a16_w8) est un mur sur Hailo-10H** (« mercury ») : crash LN decomp en
+  16 bits, `precision_change` sur Add/ew non supporté ; per-channel activations
+  inexistant (per-tensor obligatoire). Chunks FP16 2 blocs exportés anyway
+  (`export_fp16_chunks.py` → `whisper_turbo_enc_chunks_fp16/`, `compile_encf_chunk.py`).
+- **Leçons de coût** : 1 chunk = 1 HEF ≈ 23 ms d'overhead → 16 HEF 1-bloc = 375 ms/win,
+  **aussi lent que le CPU FP32** (376 ms/win). Aucun gain à découper en 1 bloc.
+  L'encodeur 100 % HEF viable = **hybride** : b00_15 NPU INT8 (253 ms/win, cos 0,999)
+  + b16_31 CPU FP32 → 3,0–4,2× RT, WER EN 2,3–3,5 %, FR 14,3 %.
+- Décodeur : 4 HEF 1-bloc chaînés = **158 ms/tok** (overhead ×4). Cible : HEF
+  monolithique `wturbo_dec10s.hef` (1 inférence/tok, `compile_dec10s_hef.py`).
+
 ## 2. Dissection `qwen2_1.5b_instruct_compilation.alls` / `Saitama` & Prototype Compilateur LLM Custom
 
 - **Dissection complète** : `custom_models/llm_compiler/DISSECTION_REPORT.md` (scripts officiels Hailo téléchargés dans `custom_models/llm_compiler/reference/`, analysés par `dissect_qwen2_alls.py` et `extract_qwen2_blueprint.py`).

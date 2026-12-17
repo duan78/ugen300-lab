@@ -144,7 +144,15 @@ est indisponible — hors périmètre prioritaire.
 **Propositions (sur le module)** :
 
 - **QuaRot/SpinQuant sur les blocs 16–31** du turbo chunké (sink ±278 au bloc 20) :
-  WER FR 54 % → < 20 % visé en 100 % HEF.
+  **verdict 17/12 = bloqué en l'état** (voir §9). Cause racine : cosinus raw aplati
+  dominé par les ~5 canaux du sink (cos 0,99 trompeur) ; en per-tensor INT8 le bulk
+  (~1) est noyé (cos standardisé par token 0,2 dès b20) → post-ln cos 0,05, WER 100 %.
+  FP16 (a16_w16/a16_w8) impossible sur cible « mercury » (precision_change sur Add non
+  supporté, LN decomp crash en 16 bits, per-channel activations inexistant).
+- **Whisper-Small fine-tuné français** : LoRA r=16 sur FLEURS FR (3 193 clips, ~9 h,
+  `custom_models/whisper_fr_finetune/finetune_whisper_small_fr.py`) — **en cours 17/12**
+  (smoke : WER 24,8 % après 16 échantillons). Puis chunks HEF encodeur/décodeur.
+  Cible : WER FR < 19 % (Medium) à > 1× RT.
 - **VAD 100 % module** : `yamnet.hef` (zoo_bench) classe 521 événements audio incl. parole
   → VAD on-NPU ; sinon VAD par énergie pure (numpy, quasi gratuit même sur host minimal).
   Le VAD reste le seul levier proportionnel identifié côté module.
@@ -221,8 +229,17 @@ se fait **hors du poste minimal** (cloud) ; le poste minimal ne fait qu'inférer
 
 **Propositions** :
 
-- **QuaRot/Hadamard (ou SpinQuant) sur b16–31** ; résiduel 16 bits (A16W8) sur les blocs
-  à outliers.
+- **QuaRot/Hadamard (ou SpinQuant) sur b16–31** : testé à fond 17/12 → **mur
+  matériel** : INT8 per-tensor + sink ±280 (dynamique 280:1) détruit le bulk
+  (cos_std 0,06–0,21 sur b20–b31, WER 100 %) ; a16_w16/a16_w8 non supporté sur les
+  couches résiduelles de la cible Hailo-10H (« mercury »). Métrique de fidélité à
+  utiliser : cos **après standardisation par token** (`debug_chunk_std.py`), pas le
+  cos raw aplati. Chunks FP16 2 blocs prêts (`export_fp16_chunks.py`) si DFC débloque.
+- **Économie des chunks** : 1 HEF ≈ 23 ms d'overhead → 16 chunks 1 bloc = 375 ms/win,
+  aussi lent que le CPU FP32 (376 ms/win). Préférer **2–4 blocs par HEF** (8 HEF =
+  ~190 ms/win) dès que la qualité le permet.
+- **Décodeur monolithique** `wturbo_dec10s.hef` (4 blocs en 1 HEF, 1 inférence/tok vs
+  158 ms/tok en 4 HEF chaînés) : compile en cours (`compile_dec10s_hef.py`).
 - **Moins de contextes par HEF** (leçon Kokoro : 6 contextes = 6× latence) : viser des
   chunks en 1–2 contextes pour rester sous la table ~64.
 - **Décodeur 2 couches** pour le temps réel.

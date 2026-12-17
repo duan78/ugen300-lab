@@ -230,6 +230,28 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
     du seul b16_19 (cos chaîne 0,05, WER 100 %). Re-centrage entre chunks testé : sans effet.
     → b16–19 découpés en 4 chunks raw 1 bloc (compile `compile_raw_1blk.sh`).
 
+- **diagnostic 17/12 (métrique cos_std, cause racine trouvée)** : le cos raw aplati est
+  **dominé par les ~5 canaux du sink ±280** du bloc 20 (cos canal 594 = 1.000) et ne voit
+  PAS le bulk. Vraie métrique = cos après standardisation par token (ce que voit la
+  prochaine LN) : b16–b19 = **0,99** ✅, b20 = **0,21** ❌, b21–b31 = 0,06–0,18 ❌ même
+  avec entrée FP32 parfaite. Cause : le flux résiduel a une dynamique ~280:1 ; en INT8
+  per-tensor (résolution 2,2 raw, 0,45 après QuaRot) le bulk (~1) est noyé → post-ln
+  cos 0,05, WER 100 %. LN ne change pas le cos (vérifié numériquement) : la métrique
+  post-ln n'est que le reflet du bulk. `debug_chunk_std.py` mesure cos_raw/cos_std/cos_bulk
+  par chunk ; `debug_b20_deep.py` détaille b20.
+- **FP16 (a16_w16/a16_w8) sur Hailo-10H = mur « mercury »** : `quantization_param({*},
+  precision_mode=a16_w16)` → crash LN decomp (tenseur 3D) puis `precision_change` sur
+  Add/ew non supporté par la cible. Le per-channel activations n'existe pas (per-tensor
+  obligatoire, per-channel poids seulement). Donc **pas de 100 % HEF fidèle pour b20–b31**
+  en l'état : les chunks 1 bloc QuaRot INT8 ont cos_std 0,2 (qualité) ET coûtent 23 ms/HEF
+  (16 HEF = 375 ms/win = aussi lent que le CPU FP32 376 ms/win) → **aucun gain**. Le
+  chemin 100 % HEF viable reste l'hybride : b00_15 NPU INT8 (253 ms/win, cos 0,999) +
+  b16_31 CPU FP32 (376 ms/win) + décodeur. Chunks FP16 exportés (`export_fp16_chunks.py`,
+  8×2 blocs) et script `compile_encf_chunk.py` au cas où DFC 5.6+ débloquerait a16.
+- **Décodeur monolithique** : `whisper_turbo_dec_10s_seq64.onnx` (4 blocs, 1 inférence/tok)
+  a un q.har mais pas de .hef ; tentative `compile_dec10s_hef.py` (voir log
+  `compile_dec10s.log`). Les 4 HEF 1-bloc chaînés coûtent 158 ms/tok (overhead ×4).
+
 ## Reste à faire
 
 - Compiler les chunks QuaRot b16–b31 en chunks de 2 blocs (watchdog OK attendu), évaluer
