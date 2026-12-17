@@ -8,6 +8,6 @@ set -u
 cd /ugen300/custom_models/whisper_turbo
 for t in b16_17 b18_19 b20_21 b22_23 b24_25 b26_27 b28_29 b30_31; do
   echo "=== $t ==="
-  python3 compile_encq_chunk.py "$t" --plain
+  python3 compile_encq_chunk.py "$t"
 done
 echo "ALL QUAROT CHUNKS DONE"
