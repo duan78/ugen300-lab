@@ -57,23 +57,28 @@ r.bc.exit_now(0)
 """
 
 
-def run_stages(hefs, x, tmp: Path, tag: str):
-    """Run a chain of HEFs on batch x in ONE subprocess; on context-table overflow,
-    split in two halves and chain the halves."""
-    i, o, s = tmp / f"{tag}_in.npy", tmp / f"{tag}_out.npy", tmp / f"{tag}_stats.json"
-    np.save(i, x.astype(np.float32))
-    p = subprocess.run([sys.executable, str(HERE / "run_hef_pair_worker.py"), "--hefs", ",".join(str(h) for h in hefs),
-                        "--in-npy", str(i), "--out-npy", str(o), "--stats-json", str(s), "--center-between"],
-                       capture_output=True, text=True, timeout=7200, cwd=str(ROOT))
-    if p.returncode == 0 and o.exists():
+def run_stages(hefs, x, tmp: Path, tag: str, max_per_worker: int = 8):
+    """Run a chain of HEFs on batch x in subprocesses of at most max_per_worker HEFs.
+
+    NEVER submit more than ~8 HEFs to one worker: 16 HEFs = ~48-64 contexts, which
+    overflows the USB context table, wedges the module ("Lost communication with the
+    server") and leaves later workers reading garbage (cos 0.05 with no error)."""
+    cur = x.astype(np.float32)
+    all_per_win = []
+    for gi in range(0, len(hefs), max_per_worker):
+        grp = hefs[gi:gi + max_per_worker]
+        i, o, s = tmp / f"{tag}_{gi}_in.npy", tmp / f"{tag}_{gi}_out.npy", tmp / f"{tag}_{gi}_stats.json"
+        np.save(i, cur)
+        p = subprocess.run([sys.executable, str(HERE / "run_hef_pair_worker.py"), "--hefs", ",".join(str(h) for h in grp),
+                            "--in-npy", str(i), "--out-npy", str(o), "--stats-json", str(s)],
+                           capture_output=True, text=True, timeout=7200, cwd=str(ROOT))
+        if p.returncode != 0 or not o.exists():
+            raise RuntimeError(f"{tag} group {gi} failed: {(p.stdout + p.stderr)[-400:]}")
         print(p.stdout.strip().splitlines()[-1], flush=True)
-        return np.load(o), json.loads(s.read_text())
-    if len(hefs) > 2:
-        print(f"[{tag}] full chain failed ({(p.stdout + p.stderr)[-200:]}), splitting in halves", flush=True)
-        mid = len(hefs) // 2
-        y1, st1 = run_stages(hefs[:mid], x, tmp, tag + "a")
-        return run_stages(hefs[mid:], y1, tmp, tag + "b")
-    raise RuntimeError(f"{tag} worker failed: {(p.stdout + p.stderr)[-600:]}")
+        st = json.loads(s.read_text())
+        all_per_win += st["per_win_s"]
+        cur = np.load(o)
+    return cur, {"per_win_s": all_per_win}
 
 
 def main():
@@ -102,6 +107,13 @@ def main():
             langs.append(lang)
             owners.append(len(clips) - 1)
     X0 = np.stack(X0)
+    if "--use-calib" in sys.argv:
+        # diagnostic : remplacer X0 (stem des wav) par la calibration b16_23 (deja post-stage-A)
+        calib = np.load(DL / "whisper_turbo_enc_chunks" / "b16_23" / "calib_b16_23.npy").astype(np.float32)
+        X0 = calib.reshape(calib.shape[0], 500, 1280)[:2]
+        clips = clips[:1]
+        owners = [0] * len(X0)
+        langs = langs[:len(X0)]
     print(f"[eval2] {len(clips)} clips, {len(X0)} windows", flush=True)
 
     t = time.perf_counter()
@@ -115,14 +127,41 @@ def main():
     print(f"[eval2] FP32 reference encoder in {time.perf_counter() - t:.1f}s", flush=True)
 
     tmp = Path(tempfile.mkdtemp(prefix="wtq2_"))
-    X16, st_a = run_stages(HEF_A, X0, tmp, "a")
+    if "--use-calib" in sys.argv:
+        X16 = X0  # calib = deja post-stage-A (blocs 0-15)
+        st_a = {"per_win_s": [0.0] * len(X0)}
+        print("[eval2] entree = calib_b16_23 (post-stage-A)", flush=True)
+    elif "--fp32-stage-a" in sys.argv:
+        X16 = []
+        for i in range(len(X0)):
+            h = torch.from_numpy(X0[i:i + 1])
+            for b in pt.encoder.blocks[:16]:
+                h = b(h)
+            X16.append(h.numpy()[0])
+        X16 = np.stack(X16)
+        st_a = {"per_win_s": [0.0] * len(X0)}
+        print("[eval2] stage A en FP32 torch (16 blocs)", flush=True)
+    else:
+        X16, st_a = run_stages(HEF_A, X0, tmp, "a")
     X16r = ((X16 - X16.mean(-1, keepdims=True)) @ Q).astype(np.float32)
     Yr, st_qr = run_stages(HEF_B_QR, X16r, tmp, "bqr")
     Y = Yr @ Q.T
 
+    # cos pre-ln_post (fidélité brute des chunks) + post-ln (ce que voit le décodeur)
+    ref_pre = []
+    for i in range(len(X0)):
+        h = torch.from_numpy(X0[i:i + 1])
+        for b in pt.encoder.blocks:
+            h = b(h)
+        ref_pre.append(h.numpy()[0])
+    ref_pre = np.stack(ref_pre)
+    Yc = Y - Y.mean(-1, keepdims=True)
+    refc = ref_pre - ref_pre.mean(-1, keepdims=True)
+    cos_pre = [float(np.dot(Yc[i].ravel(), refc[i].ravel()) / (np.linalg.norm(Yc[i]) * np.linalg.norm(refc[i]) + 1e-12)) for i in range(len(Y))]
     enc = pt.encoder.ln_post(torch.from_numpy(Y.astype(np.float32))).numpy()
     cos = [float(np.dot(enc[i].ravel(), ref_enc[i].ravel()) / (np.linalg.norm(enc[i]) * np.linalg.norm(ref_enc[i]) + 1e-12)) for i in range(len(enc))]
     enc_ms = 1000 * (np.mean(st_a["per_win_s"]) + np.mean(st_qr["per_win_s"]))
+    print(f"[eval2] cos PRE-ln mean={np.mean(cos_pre):.4f} min={np.min(cos_pre):.4f} | POST-ln mean={np.mean(cos):.4f}", flush=True)
     print(f"[eval2] quarot-2blk: encoder cos mean={np.mean(cos):.4f} min={np.min(cos):.4f} | {enc_ms:.1f} ms/win (10 s)", flush=True)
 
     worker = DEC_WORKER.replace("%HERE%", str(HERE)).replace("%EMB%", str(DL / "whisper_turbo_dec_10s/decoder_embeddings.npz")).replace("%PT%", str(DL / "whisper_openai_pt"))
