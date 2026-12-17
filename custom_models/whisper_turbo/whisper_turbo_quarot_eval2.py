@@ -35,9 +35,9 @@ from whisper_turbo_hybrid import decode_cpu, load_wav, split_audio_smart, word_e
 RAW = DL / "whisper_turbo_enc_chunks"
 QR = DL / "whisper_turbo_enc_chunks_quarot"
 HEF_A = [RAW / "b00_07/build/wturbo_enc_b00_07.hef", RAW / "b08_15/build/wturbo_enc_b08_15.hef"]
-# blocks 16-19 have no outliers -> raw chunk; the ±280 sink starts at block 20 -> QuaRot 1-block chunks
-HEF_RAW_16_19 = RAW / "b16_19/build/wturbo_enc_b16_19.hef"
-CHUNKS = [f"b{b}_{b}" for b in range(20, 32)]
+# 100 % QuaRot, 1 block per HEF: raw 1-block chunks compile badly (cos 0.12 on b16_16),
+# QuaRot 1-block chunks are faithful (cos 0.996 on b20_20). Rotation starts at block 16.
+CHUNKS = [f"b{b}_{b}" for b in range(16, 32)]
 HEF_B_QR = [QR / f"{t}/build/wturbo_encq_{t}.hef" for t in CHUNKS]
 DEC = [DL / f"whisper_turbo_dec_1blk_v2/b{i}/build/wturbo_dec_b{i}.hef" for i in range(4)]
 
@@ -80,7 +80,7 @@ def main():
     torch.set_grad_enabled(False)
     pt = whisper.load_model("large-v3-turbo", download_root=str(DL / "whisper_openai_pt")).float().eval()
     Q = np.load(DL / "whisper_turbo_quarot_b20" / "ref_b20.npz")["Q"].astype(np.float32)
-    missing = [str(h) for h in [HEF_RAW_16_19] + HEF_B_QR if not h.exists()]
+    missing = [str(h) for h in HEF_B_QR if not h.exists()]
     if missing:
         raise SystemExit(f"missing HEFs (compile_quarot_1blk.sh en cours ?): {missing}")
 
@@ -116,14 +116,13 @@ def main():
 
     tmp = Path(tempfile.mkdtemp(prefix="wtq2_"))
     X16, st_a = run_stages(HEF_A, X0, tmp, "a")
-    X20, st_r = run_stages([HEF_RAW_16_19], X16, tmp, "raw16_19")
-    X20r = ((X20 - X20.mean(-1, keepdims=True)) @ Q).astype(np.float32)
-    Yr, st_qr = run_stages(HEF_B_QR, X20r, tmp, "bqr")
+    X16r = ((X16 - X16.mean(-1, keepdims=True)) @ Q).astype(np.float32)
+    Yr, st_qr = run_stages(HEF_B_QR, X16r, tmp, "bqr")
     Y = Yr @ Q.T
 
     enc = pt.encoder.ln_post(torch.from_numpy(Y.astype(np.float32))).numpy()
     cos = [float(np.dot(enc[i].ravel(), ref_enc[i].ravel()) / (np.linalg.norm(enc[i]) * np.linalg.norm(ref_enc[i]) + 1e-12)) for i in range(len(enc))]
-    enc_ms = 1000 * (np.mean(st_a["per_win_s"]) + np.mean(st_r["per_win_s"]) + np.mean(st_qr["per_win_s"]))
+    enc_ms = 1000 * (np.mean(st_a["per_win_s"]) + np.mean(st_qr["per_win_s"]))
     print(f"[eval2] quarot-2blk: encoder cos mean={np.mean(cos):.4f} min={np.min(cos):.4f} | {enc_ms:.1f} ms/win (10 s)", flush=True)
 
     worker = DEC_WORKER.replace("%HERE%", str(HERE)).replace("%EMB%", str(DL / "whisper_turbo_dec_10s/decoder_embeddings.npz")).replace("%PT%", str(DL / "whisper_openai_pt"))
