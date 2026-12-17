@@ -81,11 +81,15 @@ contexte GenAI plafonné à 2 048 tokens dans les .hef officiels ; plafond ~3 B 
   interne validé (`custom_models/llm_compiler/`, `proto_tiny_4k.hef` cos 0,924,
   SmolLM2-135M cos 0,93, presets 4k). Voir aussi `l-nmch/hailo-10h-llm-compiler` (MIT).
 - **Whisper large-v3-turbo sur le module** : encodeur 32 L en chunks de 10 s
-  (`head_groups=4`), décodeur 4 blocs : hybride NPU+CPU = 3,1–4,2× RT (WER EN 2,3–3,5 %,
-  FR 14,3 %). **QuaRot en cours** (bloc 20 = sink ±280) : b16_19 raw + b20–b31 en 1 bloc
-  QuaRot/chunk (pic 280→57 à l'export), compile `scripts/dfc/compile_quarot_1blk.sh`,
-  éval `custom_models/whisper_turbo/whisper_turbo_quarot_eval2.py` → objectif WER FR < 20 %
-  en 100 % HEF (vs 54 % en raw). Détails : `custom_models/whisper_turbo/README.md`.
+  (`head_groups=4`), décodeur 4 blocs : **hybride NPU+CPU = 3,1–4,2× RT (WER EN 2,3–3,5 %,
+  FR 14,3 %)** — c'est la config recommandée. Le 100 % HEF QuaRot est **bloqué** (17/12) :
+  le sink ±280 du bloc 20 + l'INT8 per-tensor (seul mode possible sur Hailo-10H, pas de
+  per-channel activations, a16 non supporté sur les résiduelles) détruit le bulk du flux
+  (cos standardisé 0,2 → post-ln 0,05 → WER 100 %). Voir `custom_models/whisper_turbo/README.md`
+  §3 et `JOURNAL.md`.
+- **Whisper-Small fine-tuné FR** : LoRA r=16 sur FLEURS FR (3 193 clips) en cours
+  (`custom_models/whisper_fr_finetune/`) → objectif WER FR < 19 % à > 1× RT, puis
+  compilation en chunks HEF encodeur/décodeur.
 
 ## Si le module ne répond plus
 
@@ -110,8 +114,10 @@ cd C:\Users\Arnaud\Desktop\ugen300\repos\ugen300-demos
 
 ## Reste à faire (voir `AMELIORATIONS.md` et `AUDIT_APPROFONDI.md`)
 
-- Finir la compile QuaRot (13 chunks, ~1 h/chunk) puis lancer l'eval 100 % HEF.
-- Whisper-Small fine-tuné FR → compile HEF (WER FR < 19 % visé à > 1× RT).
+- Whisper-Small fine-tuné FR (entraînement en cours) → eval WER → chunks HEF
+  (WER FR < 19 % visé à > 1× RT). Le 100 % HEF turbo QuaRot est abandonné (mur
+  matériel INT8 per-tensor + sink, voir JOURNAL) ; alternative : décodeur monolithique
+  `wturbo_dec10s.hef` (compile `compile_dec10s_hef.py`).
 - Post forum Hailo : `.hef` Whisper large-v3-turbo /ministral-3 3B + logits/constrained output.
 - GPU cloud pour DFC niveau 2/3 (précision custom ≥ 95 %).
 - Demos ASUS sous Python 3.12 ; wattmètre (img/s/W) ; veille auto MODELS.rst / releases / ASUS.

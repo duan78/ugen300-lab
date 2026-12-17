@@ -248,9 +248,12 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
   chemin 100 % HEF viable reste l'hybride : b00_15 NPU INT8 (253 ms/win, cos 0,999) +
   b16_31 CPU FP32 (376 ms/win) + décodeur. Chunks FP16 exportés (`export_fp16_chunks.py`,
   8×2 blocs) et script `compile_encf_chunk.py` au cas où DFC 5.6+ débloquerait a16.
-- **Décodeur monolithique** : `whisper_turbo_dec_10s_seq64.onnx` (4 blocs, 1 inférence/tok)
-  a un q.har mais pas de .hef ; tentative `compile_dec10s_hef.py` (voir log
-  `compile_dec10s.log`). Les 4 HEF 1-bloc chaînés coûtent 158 ms/tok (overhead ×4).
+- **Décodeur monolithique** : `whisper_turbo_dec_10s_seq64.onnx` (4 blocs, seq64) **ne
+  compile pas** sur Hailo-10H (3 tentatives : 1 contexte insuffisant, puis
+  `BackendAllocatorException: Agent infeasible` sur conv_feature_splitter10_1 même à
+  resources 0.95 + context switch). Conclusion : garder le décodeur **4 HEF 1-bloc
+  chaînés (158 ms/tok)** ou le **décodeur CPU FP32 (49 ms/tok)**, ce dernier étant le
+  plus rapide des deux — l'hybride NPU+CPU reste la config optimale (3,1–4,2× RT).
 
 ## Reste à faire
 
