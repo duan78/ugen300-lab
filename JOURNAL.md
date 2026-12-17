@@ -181,9 +181,51 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
 - **Balayage du zoo** : 84 HEF vision/audio/NLP supplémentaires mesurés (33/33 catégories),
   rapports `MASTER_UGEN300_REPORT.md` et `FRONTIER_REPORT.md`.
 
+## 6. Soirée du 16 décembre : async, Parakeet, infra (résultats vérifiés)
+
+- **Async pipeline = levier USB validé** : `bench/results/async_pipeline.json` — 2,4–4,5× vs
+  synchrone (squeezenet 515→1687 fps en async16, fast_depth 235→1048 fps), plateau à
+  profondeur 4–16. Recette runtime notée : `wait_for_async_ready` avant chaque `run_async`,
+  callback `completion_info=` (sinon abort silencieux). `multistream_scaling.json` :
+  queue q1→q16 = 532→1330 fps.
+- **Multi-processus : impossible sur USB** (`multiprocess_group_id.json`) — 2e processus =
+  `HAILO_LIBUSB_FAILURE(98)` même avec `group_id` ; `multi_process_service` rejeté sur
+  Hailo-10H. Règle retenue : 1 processus (lock `bench/.LOCK`) ou broker.
+- **HEF joint vs séparé** (`multinet_joined_vs_separate.json`) : en async8, 2 HEF séparés
+  (539,8 paires/s) battent le HEF joint (490,5) → ne pas joindre pour l'async.
+- **Parakeet TDT 0.6B v3 en 6 HEF communautaires** (`ademasi/fluid-speech-pro-hailo10h`,
+  734 Mo) : **9–11× temps réel, WER 0–2,6 % anglais** (`stt_fluid_parakeet_tdt.json`) —
+  meilleur STT anglais sur le module, loin devant Whisper-Small et le turbo hybride.
+- **VAD** (`vad_stt.json`) : VAD par énergie quasi gratuit (0,012 s, WER 27,1 %, 3,37× RT)
+  meilleur que sans VAD (31,1 %) ; YAMNet on-NPU possible mais coûteux (1,16 s, 349 appels).
+- **Thermique** (`thermal_soak.json`) : 15 min yolov8n, 46→50 °C, ~220 fps stable —
+  pas de throttling observé (seuil ~75 °C).
+- **RAG hybride** (`rag_hybrid_ndcg.json`, 317 chunks / 20 questions) : **BM25 seul meilleur
+  NDCG@5 = 0,474** ; e5-NPU 0,375, MiniLM 0,204 ; le reranker top-20 dégrade (0,313) et coûte
+  804 ms → sur ce corpus FR technique, BM25 gagne ; dense NPU et reranker à retravailler.
+- **JSON sans logits** (`genai_json_retry.json`) : Qwen3-1.7B 83 % au 1er essai, 1,33
+  tentative en moyenne — le retry est peu coûteux.
+- **DRAM** (`dram_8gb_matrix.json`) : Qwen3-4B + Whisper-Small + minilm + yolox_tiny =
+  6,08 Go OK ; **un seul LLM/VLM par VDevice** (2e GenAI → erreur 6).
+- **Zoo** : 226 .hef téléchargés, 331 JSON de résultats, `RECOMMENDATIONS.md` (fronts de
+  Pareto, 134 modèles) via `bench/recommend.py` ; `bench/predict.py` : 15,4 Go/s effectifs
+  (MAPE 18,7 %).
+- **Infra livrée** : `bench/preflight.py`, `bench/smoke.py`, `scripts/watchdog.py` (restart
+  auto `pnputil`), `requirements.txt` à 2 profils (INFERENCE hôte minimal / TOOLING),
+  mémoire `ugen300-runtime-pitfalls-2026-12-16.md`.
+- **QuaRot chunks Whisper** : la compilation d'un chunk de 8 blocs QuaRot échoue
+  (allocateur backend > 59 min, watchdog 1 h 05). Contournement en cours : chunks de
+  2 blocs + `context_switch_param(mode=disabled)` (`export_quarot_chunks.py --chunk-size 2`).
+
 ## Reste à faire
 
-- Retrouver une précision suffisante (≥ 95 % d'accord) sur le modèle compilé, puis compiler un
-  modèle utile (détection, OCR).
-- Demander Whisper large-v3-turbo et Ministral-3 3B à Hailo sur leur forum.
+- Compiler les chunks QuaRot b16–b31 en chunks de 2 blocs (watchdog OK attendu), évaluer
+  WER FR en 100 % HEF (objectif < 20 % vs 54 % actuel).
+- Tester Parakeet TDT en français (WER + ×RT sur les clips `fr_*`).
+- Retrouver une précision suffisante (≥ 95 % d'accord) sur le modèle compilé (GPU cloud,
+  niveaux DFC 2/3), puis compiler un modèle utile (détection, OCR).
+- Demander Whisper large-v3-turbo,ministral-3 3B et l'exposition des logits à Hailo sur
+  leur forum.
+- RAG : BM25 seul gagne (NDCG@5 0,474) — améliorer le dense NPU (meilleur embedder ou
+  calibration) et alléger le reranker (804 ms actuellement).
 - Démos ASUS non essayées sous Python 3.12.

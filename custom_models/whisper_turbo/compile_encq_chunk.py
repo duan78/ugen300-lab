@@ -15,7 +15,10 @@ from hailo_sdk_client import ClientRunner
 BASE = "/ugen300/custom_models/_downloads/whisper_turbo_enc_chunks_quarot"
 
 
-def compile_chunk(tag: str):
+def compile_chunk(tag: str, plain: bool = False):
+    """plain=True: disable context-switch scheduling (small chunks fit in 1-2 contexts;
+    mode=enabled on an 8-block QuaRot graph makes the backend allocator run >1h and hit
+    the watchdog)."""
     root = f"{BASE}/{tag}"
     build = f"{root}/build"
     os.makedirs(build, exist_ok=True)
@@ -50,13 +53,15 @@ model_optimization_config(negative_exponent, layers={*}, rank=0)
     in_name, out_name = f"{ns}/input_layer1", f"{ns}/output_layer1"
     succs_str = ", ".join(hn["layers"][in_name]["output"])
     pred_str = hn["layers"][out_name]["input"][0]
+    ctx_switch = ("context_switch_param(mode=disabled)" if plain
+                  else "context_switch_param(mode=enabled, toposort_mode=pushdown, slotter_chances=20)")
     r.load_model_script(f"""
 allocator_param(enable_fixer=max_adjcents, enable_auto_spatial_reshapes=False, disable_row_per_cut=True, enable_automatic_wgq=fast, enable_automatic_features_chunks=True, automatic_reshapes=disabled, enable_partial_row_buffers=disabled, splitter_timeout=180)
 spatial_reshape_flow_params(buffer_size_factor=4.0)
 compilation_param({{*}}, enable_nested_defuse=True)
 performance_param(compiler_optimization_level=0, optimize_for_batch=1)
 resources_param(max_compute_16bit_utilization=0.8, max_compute_utilization=0.65, max_control_utilization=0.85, max_memory_utilization=0.55)
-context_switch_param(mode=enabled, toposort_mode=pushdown, slotter_chances=20)
+{ctx_switch}
 {ns}/in_sh = shortcut({in_name}, [{succs_str}])
 {ns}/in_rgb = format_conversion({in_name}, {ns}/in_sh, tf_rgb_to_hailo_rgb, input_windows=[1, 1, 1], output_windows=[1, 1, 1])
 {ns}/placeholder_in = format_conversion({in_name}, {ns}/in_rgb, spatial_reshape, 25, 20, collapse=True, input_windows=[1, 1, 1], output_windows=[1, 1, 1])
@@ -71,5 +76,6 @@ context_switch_param(mode=enabled, toposort_mode=pushdown, slotter_chances=20)
 
 
 if __name__ == "__main__":
-    for t in sys.argv[1:]:
-        compile_chunk(t)
+    plain = "--plain" in sys.argv
+    for t in (a for a in sys.argv[1:] if not a.startswith("--")):
+        compile_chunk(t, plain=plain)

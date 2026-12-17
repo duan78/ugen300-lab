@@ -16,6 +16,13 @@ mesures sont notées « À VÉRIFIER ».
 Légende : **[T]** à tester · **[C]** à corriger/approfondir · **[A]** à appliquer ·
 **[V]** à vérifier (contradiction) · **[H]** hors périmètre (nécessite un hôte puissant).
 
+> **MAJ 17/12** (résultats mesurés, voir `bench/results/`) : async pipeline validé
+> (**2,4–4,5×** vs synchrone) · multi-processus **impossible sur USB** (lock retenu) ·
+> **Parakeet TDT 6-HEF = 9–11× RT, WER 0–2,6 % EN** (meilleur STT module) · VAD par
+> énergie retenu (yamnet NPU trop cher) · thermique stable à 50 °C · RAG : **BM25 seul
+> meilleur** (rerank NPU à retravailler) · QuaRot : chunks de 2 blocs (pic 280→57),
+> compilation en cours avec `context_switch` désactivé.
+
 Sources complètes en fin de document.
 
 ---
@@ -261,30 +268,30 @@ plafond DRAM ; [A] cron de veille : diff `MODELS.rst` + `hailo.ai/releases` + pa
 
 ## Tableau récapitulatif des challenges (module-first)
 
-| # | Challenge | Type | Réf. | Sur module ? | Gain attendu |
+| # | Challenge | Statut 17/12 | Réf. | Sur module ? | Résultat / gain |
 |---|---|---|---|---|---|
-| 1 | Async `run_async` + bindings multiples, 64 in-flight, profils USB 5/10 Gbps | [T] | §5 [S33,S34] | ✅ oui | cache les 12–25 ms USB |
-| 2 | QuaRot/SpinQuant sur chunks Whisper b16–31 | [T] | §2 [S6,S7] | ✅ oui | WER FR 54 % → < 20 % |
-| 3 | VAD on-NPU (yamnet.hef) ou énergie pure | [T] | §12 [S37] | ✅ oui | seul levier proportionnel STT |
+| 1 | Async `run_async` + bindings multiples (profils USB) | ✅ **validé** | §5 [S33,S34] | ✅ oui | **2,4–4,5×** vs sync (squeezenet 515→1687 fps) |
+| 2 | QuaRot/SpinQuant sur chunks Whisper b16–31 | 🔄 **en cours** | §2 [S6,S7] | ✅ oui | export OK (pic 280→57) ; compile 8 chunks de 2 blocs lancée (`--plain`) ; objectif WER FR < 20 % |
+| 3 | VAD (yamnet NPU vs énergie) | ✅ **résolu** | §12 [S37] | ✅ oui | **énergie gagne** (0,012 s, WER 27,1 % vs 31,1 % sans) ; yamnet NPU trop cher (1,16 s) |
 | 4 | Whisper-Small fine-tuné FR → compile HEF | [T] | §12 [S42] | ✅ oui | WER FR < 19 % à > 1× RT |
-| 5 | group_id multi-processus retesté sur 5.5.0 Windows | [V/T] | §4 [S9,S10] | ✅ oui | assouplit « 1 processus » |
-| 6 | HEF multi-network-groups (petits modèles) | [T] | §4 [S39,S40] | ✅ oui | moins de context-switch |
+| 5 | group_id multi-processus sur 5.5.0 Windows | ✅ **testé négatif** | §4 [S9,S10] | ✅ oui | impossible sur USB (LIBUSB 98) → lock `bench/.LOCK` retenu |
+| 6 | HEF multi-network-groups vs séparés | ✅ **testé** | §4 [S39,S40] | ✅ oui | en async8, **2 HEF séparés gagnent** (539,8 > 490,5 paires/s) → ne pas joindre |
 | 7 | YaRN 8k/16k sur Qwen2.5-1.5B + needle 4k/6k | [T] | §3 [S8,S38] | ✅ oui | contexte > 2 048 |
 | 8 | LLM custom 360M–1B + speculative decoding on-device | [T] | §16 [S28] | ✅ oui | tok/s × 1,5–2 ? |
 | 9 | Pipeline l-nmch vs notre proto sur 1.5B | [V/T] | §1 [S1] | ✅ oui | LLM custom fiable |
-| 10 | Finir le balayage zoo (249 .hef) + recommandateur | [T] | §11 repo | ✅ oui | couverture complète |
-| 11 | RAG BM25+RRF+rerank top-50 timeout, NDCG | [C] | §14 [S25] | ✅ oui (BM25 hôte léger) | pertinence mesurable |
+| 10 | Balayage zoo + recommandateur | ✅ **fait** | repo | ✅ oui | 226 .hef, 331 JSON, `RECOMMENDATIONS.md` (Pareto, 134 modèles) |
+| 11 | RAG BM25+RRF+rerank, NDCG | ✅ **mesuré** | §14 [S25] | ✅ oui | **BM25 seul meilleur (NDCG@5 0,474)** ; rerank top-20 dégrade (0,313, 804 ms) → à alléger |
 | 12 | GPU cloud niveaux DFC 2/3 (compile déportée) | [T] | §8 [S15] | ⚙️ compile hors poste | précision custom ≥ 95 % |
 | 13 | YOLO26 custom via export Ultralytics natif | [T] | §13 [S24] | ✅ oui | détection custom |
-| 14 | Thermique (--measure-temp) + conso wattmètre | [T] | §6, §17 [S41,S44] | ✅ oui | anti-throttling 75 °C, img/s/W |
-| 15 | Mistral-7B HEF (14 Go) → confirmer plafond DRAM | [T] | §15 [S5] | ✅ oui | documente ~6,8 Go utiles |
-| 16 | Kokoro decoder NPU 1–2 ctx, pipeline voix 100 % module | [T] | §12 [S43] | ✅ oui | TTS on-device |
-| 17 | Preflight : powercfg + hubs USB + test idle 60 min (D3) | [C/T] | §6 [S13,S14] | ✅ oui | stabilité |
-| 18 | Profil host minimal (Pi 4, USB 5 Gbps, 4 Go RAM) dans les benchs | [C] | §7 [S29,S30,S31] | ✅ oui | cible agnostique |
-| 19 | LoRA r=32 FFN-only + score FR on-device (piège 39 %) | [T] | §11 [S19] | ✅ oui | spécialisation FR |
-| 20 | Post forum Hailo (turbo, ministral, logits, D3 USB) + veille cron | [A] | §1,§10,§15 | — | upstream |
+| 14 | Thermique + conso wattmètre | ✅ **partiel** | §6, §17 [S41,S44] | ✅ oui | soak 15 min : stable ~220 fps, 46→50 °C (pas de throttling) ; wattmètre restant |
+| 15 | Mistral-7B HEF (14 Go) → plafond DRAM | [T] | §15 [S5] | ✅ oui | combo 6,08 Go OK mesuré ; ~6,8 Go utiles |
+| 16 | Parakeet TDT (6 HEF comm.) STT module | ✅ **validé EN** | §12 | ✅ oui | **9–11× RT, WER 0–2,6 % EN** ; FR à tester |
+| 17 | Kokoro decoder NPU, pipeline voix 100 % module | [T] | §12 [S43] | ✅ oui | encoder mesuré (26 ms, 38 fps) ; decoder à compiler |
+| 18 | Preflight + lock + watchdog + profil host minimal | ✅ **livré** | §6, §7 [S13,S29-31] | ✅ oui | `preflight.py`, `bench/.LOCK`, `scripts/watchdog.py`, `requirements.txt` 2 profils |
+| 19 | LoRA r=32 FFN-only + score FR on-device | [T] | §11 [S19] | ✅ oui | piège 39 % à mesurer |
+| 20 | Post forum Hailo (turbo, ministral, logits) + veille cron | [A] | §1,§10,§15 | — | upstream |
 | H1 | faster-whisper ROCm iGPU Strix Halo (11,5–30× RT) | [H] | §12 [S45] | ❌ host GPU | **fallback si module HS** |
-| H2 | faster-whisper CPU 16 threads (4,3–4,7× RT, WER 13–15 %) | [H] | §12 | ❌ host CPU | **fallback si module HS** |
+| H2 | faster-whisper CPU 16 threads (4,3–4,7× RT) | [H] | §12 | ❌ host CPU | **fallback si module HS** |
 
 ---
 

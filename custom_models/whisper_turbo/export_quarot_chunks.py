@@ -133,9 +133,16 @@ def rotate_in(x: np.ndarray, Q: np.ndarray) -> np.ndarray:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tags", default="b16_23,b24_31")
+    ap.add_argument("--tags", default="")
+    ap.add_argument("--lo", type=int, default=16)
+    ap.add_argument("--hi", type=int, default=31)
+    ap.add_argument("--chunk-size", type=int, default=2,
+                    help="blocks per chunk; 8 explodes the backend allocator (>1h watchdog), 1-2 compile fine")
     ap.add_argument("--pt-dir", default=str(DL / "whisper_openai_pt"))
     a = ap.parse_args()
+    tags = [t for t in a.tags.split(",") if t] or [
+        f"b{lo}_{min(lo + a.chunk_size - 1, a.hi)}" for lo in range(a.lo, a.hi + 1, a.chunk_size)
+    ]
 
     torch.set_grad_enabled(False)
     model = whisper.load_model("large-v3-turbo", download_root=a.pt_dir).float().eval()
@@ -145,8 +152,8 @@ def main():
     Qt = torch.from_numpy(Q)
 
     out_root = DL / "whisper_turbo_enc_chunks_quarot"
-    report = {"Q_orthogonality_err": orth_err, "chunks": {}}
-    for tag in a.tags.split(","):
+    report = {"Q_orthogonality_err": orth_err, "chunk_size": a.chunk_size, "chunks": {}}
+    for tag in tags:
         lo, hi = (int(v) for v in tag[1:].split("_"))
         blocks = list(model.encoder.blocks[lo:hi + 1])
         chunk = QuaRotChunk(blocks, Qt).float().eval()
