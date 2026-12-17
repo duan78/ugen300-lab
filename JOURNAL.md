@@ -224,6 +224,11 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
     éval `whisper_turbo_quarot_eval2.py` (raw b16_19 → rotation Q → 12 encq → un-rotation).
   - **coût** : même un chunk de 2 blocs raw prend ~40 min de mapping (9 contextes) →
     prévoir une nuit de compile pour les 13 chunks, le watchdog DFC est à 1 h/chunk.
+  - **diagnostic 17/12 (A/B sur le module)** : chunk QuaRot **1 bloc** b20_20 = cos 0,996 ✅ ;
+    chunk **raw 2 blocs** b16_19 = cos 0,12 ❌ (fautif). Règle : **1 bloc par chunk HEF**,
+    raw pour b16–19 (pas d'outliers) + QuaRot pour b20–31. Chaîne 12 encq fausse à cause
+    du seul b16_19 (cos chaîne 0,05, WER 100 %). Re-centrage entre chunks testé : sans effet.
+    → b16–19 découpés en 4 chunks raw 1 bloc (compile `compile_raw_1blk.sh`).
 
 ## Reste à faire
 
