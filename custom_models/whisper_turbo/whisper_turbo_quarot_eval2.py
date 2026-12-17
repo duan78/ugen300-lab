@@ -146,6 +146,7 @@ def main():
     X16r = ((X16 - X16.mean(-1, keepdims=True)) @ Q).astype(np.float32)
     Yr, st_qr = run_stages(HEF_B_QR, X16r, tmp, "bqr")
     Y = Yr @ Q.T
+    Y = Y - Y.mean(-1, keepdims=True)  # le fold QuaRot suppose un flux centre avant ln_post
 
     # cos pre-ln_post (fidélité brute des chunks) + post-ln (ce que voit le décodeur)
     ref_pre = []
