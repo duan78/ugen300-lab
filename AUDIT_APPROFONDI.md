@@ -285,7 +285,7 @@ plafond DRAM ; [A] cron de veille : diff `MODELS.rst` + `hailo.ai/releases` + pa
 | 13 | YOLO26 custom via export Ultralytics natif | [T] | §13 [S24] | ✅ oui | détection custom |
 | 14 | Thermique + conso wattmètre | ✅ **partiel** | §6, §17 [S41,S44] | ✅ oui | soak 15 min : stable ~220 fps, 46→50 °C (pas de throttling) ; wattmètre restant |
 | 15 | Mistral-7B HEF (14 Go) → plafond DRAM | [T] | §15 [S5] | ✅ oui | combo 6,08 Go OK mesuré ; ~6,8 Go utiles |
-| 16 | Parakeet TDT (6 HEF comm.) STT module | ✅ **validé EN** | §12 | ✅ oui | **9–11× RT, WER 0–2,6 % EN** ; FR à tester |
+| 16 | Parakeet TDT (6 HEF comm.) STT module | ✅ **validé EN+FR** | §12 | ✅ oui | **EN : 9–11× RT, WER 0–2,6 %** ; **FR : 9,6–10,4× RT mais WER 27,6–30,2 %** → Whisper-Medium (19 % à 1× RT) reste meilleur en FR |
 | 17 | Kokoro decoder NPU, pipeline voix 100 % module | [T] | §12 [S43] | ✅ oui | encoder mesuré (26 ms, 38 fps) ; decoder à compiler |
 | 18 | Preflight + lock + watchdog + profil host minimal | ✅ **livré** | §6, §7 [S13,S29-31] | ✅ oui | `preflight.py`, `bench/.LOCK`, `scripts/watchdog.py`, `requirements.txt` 2 profils |
 | 19 | LoRA r=32 FFN-only + score FR on-device | [T] | §11 [S19] | ✅ oui | piège 39 % à mesurer |
