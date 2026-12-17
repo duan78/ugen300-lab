@@ -20,9 +20,17 @@ size; context capped at 2048 tokens in all GenAI HEFs):
 - STT: Whisper-Medium 1× realtime, 19 % WER French; Parakeet TDT 0.6B (community 6-HEF set)
   9–11× realtime, WER 0–2.6 % English but 28–30 % French.
 - Custom whisper-large-v3-turbo by 10 s chunks: encoder 505 ms/10 s window on NPU, hybrid
-  3.1–4.2× realtime (EN WER 2.3–3.5 %, FR 14.3 %). In 100 % HEF the INT8 quality collapses
-  (FR WER 54 %) because of a massive-activation sink at block 20 (±278); QuaRot folds it to
-  ±57 (cos 0.99) and is being compiled per-block now.
+  3.1–4.2× realtime (EN WER 2.3–3.5 %, FR 14.3 %). In 100 % HEF the quality collapses
+  (WER 100 %) — root cause found: a massive-activation sink at block 20 (±278 on ~5 of
+  1280 channels) vs a ~1-amplitude bulk. Per-tensor INT8 (the only activation mode on 10H)
+  then has resolution ~2.2 and drowns the bulk: raw cosine says 0.99 (dominated by the
+  sink channels) but per-token standardized cosine is 0.2 and post-LayerNorm cosine 0.05.
+  QuaRot folds the peak to ±57 but the bulk is still lost (resolution 0.45). a16_w16/a16_w8
+  hit allocator walls on the target ("precision_change" unsupported on residual adds,
+  LayerNorm decomposition crashes in 16-bit on 3D tensors). Question: is per-channel
+  activation quantization or a 16-bit residual path available on Hailo-10H for such
+  transformers? A Whisper large-v3-turbo HEF compiled with your internal (Saitama-style)
+  flow would sidestep all of this.
 
 Requests:
 

@@ -187,7 +187,7 @@ def main():
     d.mkdir(parents=True, exist_ok=True)
     torch.onnx.export(chunk, torch.from_numpy(X[:1]), str(d / f"wtsm_enc_{tag}.onnx"), opset_version=9,
                       input_names=["input"], output_names=["output"], do_constant_folding=True, dynamo=False)
-    np.save(d / f"calib_{tag}.npy", X)
+    np.save(d / f"calib_{tag}.npy", X[:, None, :, :])
     report[tag] = {"kind": "raw", "diff": diff, "out_peak": float(np.abs(ref.numpy()).max())}
     print(f"[{tag}] raw chunk diff {diff:.2e} peak {report[tag]['out_peak']:.1f}", flush=True)
 
@@ -209,7 +209,7 @@ def main():
         d.mkdir(parents=True, exist_ok=True)
         torch.onnx.export(chunk, torch.from_numpy(xr[:1]), str(d / f"wtsm_encq_{tag}.onnx"), opset_version=9,
                           input_names=["input"], output_names=["output"], do_constant_folding=True, dynamo=False)
-        np.save(d / f"calib_{tag}.npy", ((x_lo - x_lo.mean(-1, keepdims=True)) @ Q).astype(np.float32))
+        np.save(d / f"calib_{tag}.npy", ((x_lo - x_lo.mean(-1, keepdims=True)) @ Q).astype(np.float32)[:, None, :, :])
         report[tag] = {"kind": "quarot", "fp32_fold_cos": cos, "out_peak": float(np.abs(ref).max())}
         print(f"[{tag}] quarot FP32 fold cos {cos:.4f} peak {report[tag]['out_peak']:.1f}", flush=True)
         h = allblocks.blocks[lo](h)
