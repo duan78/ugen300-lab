@@ -56,12 +56,12 @@ model_optimization_config(negative_exponent, layers={*}, rank=0)
     ctx_switch = ("context_switch_param(mode=disabled)" if plain
                   else "context_switch_param(mode=enabled, toposort_mode=pushdown, slotter_chances=20)")
     r.load_model_script(f"""
-allocator_param(enable_fixer=disabled, enable_auto_spatial_reshapes=False, disable_row_per_cut=True, enable_automatic_wgq=fast, enable_automatic_features_chunks=True, automatic_reshapes=disabled, enable_partial_row_buffers=disabled, splitter_timeout=60)
+allocator_param(enable_fixer=max_adjcents, enable_auto_spatial_reshapes=False, disable_row_per_cut=True, enable_automatic_wgq=fast, enable_automatic_features_chunks=True, automatic_reshapes=disabled, enable_partial_row_buffers=disabled, splitter_timeout=180)
 spatial_reshape_flow_params(buffer_size_factor=4.0)
 compilation_param({{*}}, enable_nested_defuse=True)
 performance_param(compiler_optimization_level=0, optimize_for_batch=1)
-resources_param(max_compute_16bit_utilization=0.9, max_compute_utilization=0.85, max_control_utilization=0.9, max_memory_utilization=0.85)
-{ctx_switch.replace("slotter_chances=20", "slotter_chances=2")}
+resources_param(max_compute_16bit_utilization=0.8, max_compute_utilization=0.65, max_control_utilization=0.85, max_memory_utilization=0.55)
+{ctx_switch}
 {ns}/in_sh = shortcut({in_name}, [{succs_str}])
 {ns}/in_rgb = format_conversion({in_name}, {ns}/in_sh, tf_rgb_to_hailo_rgb, input_windows=[1, 1, 1], output_windows=[1, 1, 1])
 {ns}/placeholder_in = format_conversion({in_name}, {ns}/in_rgb, spatial_reshape, 25, 20, collapse=True, input_windows=[1, 1, 1], output_windows=[1, 1, 1])
