@@ -13,87 +13,87 @@
     "b30_30",
     "b31_31"
   ],
-  "encoder_cos_mean": 0.0498,
-  "encoder_cos_min": 0.019,
-  "enc_ms_per_10s_window": 614.3,
+  "encoder_cos_mean": 0.0499,
+  "encoder_cos_min": 0.0253,
+  "enc_ms_per_10s_window": 619.6,
   "clips": [
     {
       "audio": "en_30s",
       "lang": "en",
       "dur_s": 41.9,
       "windows": 5,
-      "enc_cos_mean": 0.0551,
-      "wer_cpu_dec": 1.0,
-      "wer_npu_dec": 0.9652,
-      "enc_npu_s": 3.07,
-      "dec_npu_s": 6.95,
-      "x_realtime_100pct_hef": 4.18,
-      "hyp_npu": "Inca -<|transcribe|><|notimestamps|>in<|transcribe|><|notimestamps|> and, You know, \"I'm you know- in the -Yi, you know- <|transcribe|><|transcribe|><|transcribe|><|transcribe|>"
+      "enc_cos_mean": 0.0549,
+      "wer_cpu_dec": 1.0609,
+      "wer_npu_dec": 0.9913,
+      "enc_npu_s": 3.1,
+      "dec_npu_s": 7.88,
+      "x_realtime_100pct_hef": 3.82,
+      "hyp_npu": "Ya. <|transcribe|><|notimestamps|> In<|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|notimestamps|> -....."
     },
     {
       "audio": "en_5s",
       "lang": "en",
       "dur_s": 5.76,
       "windows": 1,
-      "enc_cos_mean": 0.0554,
+      "enc_cos_mean": 0.0531,
       "wer_cpu_dec": 1.0,
       "wer_npu_dec": 1.0,
-      "enc_npu_s": 0.61,
+      "enc_npu_s": 0.62,
       "dec_npu_s": 0.78,
-      "x_realtime_100pct_hef": 4.13,
-      "hyp_npu": "Yeah Yeah's -"
+      "x_realtime_100pct_hef": 4.11,
+      "hyp_npu": "You.s."
     },
     {
       "audio": "en_60s",
       "lang": "en",
       "dur_s": 62.12,
       "windows": 8,
-      "enc_cos_mean": 0.0497,
+      "enc_cos_mean": 0.053,
       "wer_cpu_dec": 1.0,
-      "wer_npu_dec": 0.9767,
-      "enc_npu_s": 4.91,
-      "dec_npu_s": 8.59,
-      "x_realtime_100pct_hef": 4.6,
-      "hyp_npu": "-<|transcribe|><|notimestamps|> to, Yeah the the youinging and – –sang. <|transcribe|><|transcribe|><|notimestamps|> ... ... ... ... - You're- Yeah,i<|transcribe|><|notimestamps|> in's. <|transcribe|>"
+      "wer_npu_dec": 0.9942,
+      "enc_npu_s": 4.96,
+      "dec_npu_s": 8.28,
+      "x_realtime_100pct_hef": 4.69,
+      "hyp_npu": "I'm that's, \"Find. You know. <|transcribe|><|transcribe|><|notimestamps|> -<|transcribe|><|notimestamps|>- ... ... ... ... ... ... I Ia.o. -y<|transcribe|> <|transcribe|><|transcribe|><|transcribe|><|"
     },
     {
       "audio": "fr_30s",
       "lang": "fr",
       "dur_s": 47.92,
       "windows": 7,
-      "enc_cos_mean": 0.045,
+      "enc_cos_mean": 0.0429,
       "wer_cpu_dec": 1.0,
       "wer_npu_dec": 1.0,
-      "enc_npu_s": 4.3,
-      "dec_npu_s": 8.42,
-      "x_realtime_100pct_hef": 3.77,
-      "hyp_npu": "<|transcribe|><|notimestamps|><|transcribe|><|notimestamps|> - - -<|transcribe|> -... — . . <|transcribe|> Ah,, you you the. <|transcribe|><|notimestamps|><|transcribe|><|notimestamps|><|notimestamps|"
+      "enc_npu_s": 4.34,
+      "dec_npu_s": 10.0,
+      "x_realtime_100pct_hef": 3.34,
+      "hyp_npu": "...h<|transcribe|><|notimestamps|> <|transcribe|><|transcribe|><|transcribe|><|notimestamps|> Yy. . <|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><|notimestamps|><|transcribe|>"
     },
     {
       "audio": "fr_5s",
       "lang": "fr",
       "dur_s": 6.58,
       "windows": 1,
-      "enc_cos_mean": 0.0467,
+      "enc_cos_mean": 0.0469,
       "wer_cpu_dec": 1.0,
       "wer_npu_dec": 1.0,
-      "enc_npu_s": 0.61,
-      "dec_npu_s": 0.63,
-      "x_realtime_100pct_hef": 5.31,
-      "hyp_npu": "N N'"
+      "enc_npu_s": 0.62,
+      "dec_npu_s": 3.75,
+      "x_realtime_100pct_hef": 1.51,
+      "hyp_npu": "<|transcribe|><|notimestamps|> -<|transcribe|><|notimestamps|> -...<|transcribe|><|notimestamps|>-<|transcribe|><|notimestamps|>-<|transcribe|><|transcribe|><|transcribe|><|transcribe|><|transcribe|><"
     },
     {
       "audio": "fr_60s",
       "lang": "fr",
       "dur_s": 68.54,
       "windows": 9,
-      "enc_cos_mean": 0.0503,
+      "enc_cos_mean": 0.0497,
       "wer_cpu_dec": 1.0,
-      "wer_npu_dec": 1.0,
-      "enc_npu_s": 5.53,
-      "dec_npu_s": 12.65,
-      "x_realtime_100pct_hef": 3.77,
-      "hyp_npu": "I Vs. <|notimestamps|>amm,- C'Ai \"A\"诞\" -- \"-<|transcribe|> \"S\" . . . . . . . \". \"--\" -\" \". \" . . . . it's-Yed. I it's. -<|transcribe|> and- Yeah, ."
+      "wer_npu_dec": 0.9951,
+      "enc_npu_s": 5.58,
+      "dec_npu_s": 12.19,
+      "x_realtime_100pct_hef": 3.86,
+      "hyp_npu": "Ja<|transcribe|> - \"Made en\" - - ony C - on-endida, I- ceau - I'm, you know, is-AW- ,, ... ... ... ... ... ... ouz'enotarulhe<|transcribe|><|notimestamps|> you-et you ... ... ... ..."
     }
   ]
 }
