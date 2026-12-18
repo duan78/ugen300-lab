@@ -64,6 +64,8 @@ Règles runtime vérifiées (HailoRT 5.5.0, USB) :
 | **STT FR rapide (hybride)** | **Whisper-Small : b00_05 NPU + b6–11 CPU** | **WER FR 11–21 % à 3,4–4,9× RT** (encodeur 59 ms/10 s) — `stt_whisper_small_fr_npu.json` |
 | VAD avant STT | **énergie pure (numpy)** | quasi gratuit (0,012 s), WER 27,1 % vs 31,1 % sans VAD (`vad_stt.json`) ; YAMNet on-NPU dispo mais cher (1,16 s) |
 | RAG 100 % NPU | MiniLM/e5 + reranker + Qwen3-4B, 1 VDevice | mesuré ; sur corpus FR technique **BM25 seul meilleur NDCG@5 0,474**, rerank top-20 dégrade (0,313, 804 ms) — `rag_hybrid_ndcg.json` |
+| **Voix de bout en bout** | `apps/voice_qa.py` : VAD énergie → Whisper-Small hybride → LLM | fr_30s : STT 23–25 s (~2× RT), réponse Qwen3-4B correcte en FR (1,9 tok/s) — `voice_qa.json` |
+| **Coexistence LLM+vision** | LLM genai + yolov8s en parallèle | LLM 9,9 tok/s (plein pot), vision 0,6 img/s → **alterner, ne pas paralléliser** (`coexist_genai_stt_vision.json`) |
 | Thermique | soak 15 min yolov8n | stable ~220 img/s, 46→50 °C (pas de throttling ; seuil ~75 °C) |
 | Conso | module bus-powered | 2,5 W typ (16 TOPS/W INT4, 8 INT8) — wattmètre à faire |
 

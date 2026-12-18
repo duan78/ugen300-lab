@@ -267,6 +267,18 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
 - **Calib DFC 4D obligatoire** : `(N,1,500,C)` — un calib aplati provoque
   `BadInputsShape`/`IndexError` en cascade. Worker `run_hef_pair_worker.py` a un `--dim`.
 
+- **18/12 : coexistence GenAI + vision mesurée** (`bench/bench_coexist_genai.py`,
+  `coexist_genai_stt_vision.json`) : LLM Llama3.2-1B + yolov8s en parallèle →
+  **LLM 9,9 tok/s (inchangé), vision 0,6 img/s (vs 51 seul)** : le LLM genai sature
+  le NPU et affame la vision. Règle opérationnelle : **ne pas faire tourner vision et
+  LLM simultanément** si on veut du débit vision ; alterner les phases. La coexistence
+  LLM+STT(genai)+vision avait déjà été validée (6,08 Go, `multimodel_genai_coexistence.json`).
+- **18/12 : pipeline voix `apps/voice_qa.py`** (VAD énergie 3 ms → Whisper-Small hybride
+  b00_05 NPU + b6–11 CPU → LLM genai) : fr_30s (48 s) → transcript en 23–25 s (~2× RT,
+  goulot = décode CPU 10 s, enc NPU 2,1 s) puis réponse LLM. Llama3.2-1B : 7,6 tok/s
+  mais refuse en FR ; **Qwen3-4B répond correctement en FR** (1,9 tok/s, 50 s/96 tok).
+  Total 95 s avec Qwen3-4B, 36 s avec Llama-1B.
+
 ## Reste à faire
 
 - Compiler les chunks QuaRot b16–b31 en chunks de 2 blocs (watchdog OK attendu), évaluer
