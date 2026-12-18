@@ -80,19 +80,22 @@ Results land in `bench/results/` (one JSON per model + aggregated reports).
 
 ## Quick start (Ubuntu 24.04 / Linux, module plugged in)
 
-Full guide: [docs/UBUNTU.md](docs/UBUNTU.md). TL;DR :
+Full validated procedure: [docs/UBUNTU.md](docs/UBUNTU.md). TL;DR :
 
 ```bash
-sudo apt install -y hailo-all                          # driver hailo10h + hailortcli
+# paquets Linux officiels ASUS (HailoRT 5.3.0) : hailort + hailort-usb-driver .deb
+pkexec apt install -y ./hailort-usb-driver_5.3.0_amd64.deb ./hailort_5.3.0_amd64.deb
+pkexec hailo_usb_loader fw-update        # puis rebrancher le dongle si demandé
 sudo cp scripts/linux/99-hailo-ugen300.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
-sudo scripts/linux/usb_autosuspend_off.sh             # fix autosuspend USB (évite le freeze)
-scripts/linux/preflight.sh                             # health check ~5 s
-python3 -m unittest discover -s tests -v              # tests (stdlib, sans dépendance)
+scripts/linux/preflight.sh                # santé : USB, hailortcli scan, firmware, python
+python3 -m unittest discover -s tests -v # tests (stdlib)
+.venv/bin/python bench/run_all.py --quick # benches (voir docs/UBUNTU.md pour le venv)
 ```
 
-Linux helpers in `scripts/linux/`: `preflight.sh` (check device + `/dev/hailo*` + `hailortcli`),
-`watchdog.sh` (rebind auto du driver si le module se fige — équivalent Linux de `watchdog.py`),
-`usb_autosuspend_off.sh`, règle udev `99-hailo-ugen300.rules`.
+Linux helpers in `scripts/linux/`: `preflight.sh` (USB + `hailortcli scan` + firmware + bindings),
+`recover_ugen300.sh` (reset USB logiciel `usbreset` si le module se fige — équivalent Linux du
+restart `pnputil` de `watchdog.py`), `watchdog.sh`, `usb_autosuspend_off.sh`, règle udev
+`99-hailo-ugen300.rules`.
 
 ## Measured on the module — full results table
 
