@@ -19,7 +19,7 @@
 
 | Modèle | Source | Statut |
 |---|---|---|
-| Parakeet TDT 0.6B (6 HEF) | `ademasi/fluid-speech-pro-hailo10h` | ✅ testé, 9–11× RT EN (`stt_fluid_parakeet_tdt.json`) |
+| Parakeet TDT 0.6B (6 HEF) | `ademasi/fluid-speech-pro-hailo10h` | ✅ testé : **EN 9–11× RT, WER 0–2,6 %** (meilleur STT module) ; **FR 10× RT mais WER 28–30 %** sur longs clips (fr_5s 0 %) — fenêtrage 30 s optimal (testé ÷2 : pire et plus lent) → FR non utilisable, garder Whisper (`stt_fluid_parakeet_tdt.json`, `_c2.json`) |
 | Kokoro-82M encoder | `cstr/Kokoro-82M-encoder-hailo10h` | ✅ testé (`community_hefs.json`) |
 | MiniLM-L6 ruvector | `cstr/all-MiniLM-L6-v2-hailo10h` | ✅ testé, cos 0,26 (cassé) |
 | act_so101 vision | `legalaspro/act_so101_auto_v1_hailo10h` | ✅ testé |
