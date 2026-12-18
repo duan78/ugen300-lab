@@ -25,7 +25,7 @@ def read(path):
 
 
 class TestLinuxScripts(unittest.TestCase):
-    SCRIPTS = ["preflight.sh", "watchdog.sh", "usb_autosuspend_off.sh"]
+    SCRIPTS = ["preflight.sh", "watchdog.sh", "usb_autosuspend_off.sh", "recover_ugen300.sh"]
 
     def test_scripts_exist_and_executable(self):
         for name in self.SCRIPTS:
@@ -47,8 +47,13 @@ class TestLinuxScripts(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
 
-    def test_preflight_checks_hailo_dev(self):
-        self.assertIn("/dev/hailo", read(os.path.join(LINUX, "preflight.sh")))
+    def test_preflight_checks_hailortcli(self):
+        self.assertIn("hailortcli", read(os.path.join(LINUX, "preflight.sh")))
+
+    def test_recover_uses_usbreset(self):
+        content = read(os.path.join(LINUX, "recover_ugen300.sh"))
+        self.assertIn("usbreset", content)
+        self.assertIn("0b05", content)
 
     def test_watchdog_rebinds_0b05(self):
         content = read(os.path.join(LINUX, "watchdog.sh"))
