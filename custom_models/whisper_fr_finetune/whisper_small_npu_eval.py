@@ -36,6 +36,7 @@ HEF_QR = [QR / f"b{b}_{b}/build/wtsm_encq_b{b}_{b}.hef" for b in range(6, 12)]
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model-dir", default=str(DL / "whisper_small_fr_lora"))
+    ap.add_argument("--cpu-tail", action="store_true", help="blocks 6-11 en FP32 CPU au lieu des HEF QuaRot")
     a = ap.parse_args()
     from transformers import WhisperForConditionalGeneration, WhisperProcessor
     torch.set_grad_enabled(False)
@@ -84,15 +85,23 @@ def main():
         if i == 11:
             ref_pre = h.numpy()
     for i in range(len(X0)):
-        ref_enc.append(enc.ln_post(torch.from_numpy(ref_pre[i:i + 1])).numpy()[0])
+        ref_enc.append(enc.layer_norm(torch.from_numpy(ref_pre[i:i + 1])).numpy()[0])
     ref_enc = np.stack(ref_enc)
     print(f"[sm-npu] FP32 ref in {time.perf_counter()-t:.1f}s", flush=True)
 
     tmp = Path(tempfile.mkdtemp(prefix="wtsm_"))
-    X6, st_r = run_stages(HEF_RAW, X0, tmp, "r", max_per_worker=4)
-    X6r = ((X6 - X6.mean(-1, keepdims=True)) @ Q).astype(np.float32)
-    Yr, st_q = run_stages(HEF_QR, X6r, tmp, "q", max_per_worker=6)
-    Y = (Yr @ Q.T).astype(np.float32)
+    X6, st_r = run_stages(HEF_RAW, X0, tmp, "r", max_per_worker=4, dim=768)
+    if a.cpu_tail:
+        h = torch.from_numpy(X6)
+        for i in range(6, 12):
+            h = allblocks.blocks[i](h)
+        Y = h.numpy().astype(np.float32)
+        st_q = {"per_win_s": [0.0] * len(X0)}
+        print("[sm-npu] tail b6-11 en FP32 CPU", flush=True)
+    else:
+        X6r = ((X6 - X6.mean(-1, keepdims=True)) @ Q).astype(np.float32)
+        Yr, st_q = run_stages(HEF_QR, X6r, tmp, "q", max_per_worker=6, dim=768)
+        Y = (Yr @ Q.T).astype(np.float32)
     Yc = Y - Y.mean(-1, keepdims=True)
     refc = ref_pre - ref_pre.mean(-1, keepdims=True)
     cos_pre = [float(np.dot(Yc[i].ravel(), refc[i].ravel()) / (np.linalg.norm(Yc[i]) * np.linalg.norm(refc[i]) + 1e-12)) for i in range(len(Y))]
@@ -100,7 +109,7 @@ def main():
     Ys = Yc / (Yc.std(-1, keepdims=True) + 1e-6)
     refs = refc / (refc.std(-1, keepdims=True) + 1e-6)
     cos_std = [float(np.dot(Ys[i].ravel(), refs[i].ravel()) / (np.linalg.norm(Ys[i]) * np.linalg.norm(refs[i]) + 1e-12)) for i in range(len(Y))]
-    enc_out = enc.ln_post(torch.from_numpy(Y)).numpy()
+    enc_out = enc.layer_norm(torch.from_numpy(Y)).numpy()
     cos_post = [float(np.dot(enc_out[i].ravel(), ref_enc[i].ravel()) / (np.linalg.norm(enc_out[i]) * np.linalg.norm(ref_enc[i]) + 1e-12)) for i in range(len(enc_out))]
     enc_ms = 1000 * (np.mean(st_r["per_win_s"]) + np.mean(st_q["per_win_s"]))
     print(f"[sm-npu] cos pre-ln {np.mean(cos_pre):.3f} | cos_std {np.mean(cos_std):.3f} (min {np.min(cos_std):.3f}) | post-ln {np.mean(cos_post):.3f} | {enc_ms:.0f} ms/win", flush=True)
@@ -110,9 +119,10 @@ def main():
         idx = [i for i, o in enumerate(owners) if o == ci]
         t = time.perf_counter()
         hyp = []
+        from transformers.modeling_outputs import BaseModelOutput
         for i in idx:
             inp = torch.from_numpy(enc_out[i:i + 1])
-            gen = hf.generate(encoder_outputs=(inp,), language=c["lang"], task="transcribe", max_new_tokens=224)
+            gen = hf.generate(encoder_outputs=BaseModelOutput(last_hidden_state=inp), language=c["lang"], task="transcribe", max_new_tokens=224)
             hyp.append(processor.batch_decode(gen, skip_special_tokens=True)[0])
         hyp = " ".join(hyp)
         dec_s = time.perf_counter() - t

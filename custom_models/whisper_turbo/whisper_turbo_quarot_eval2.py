@@ -57,7 +57,7 @@ r.bc.exit_now(0)
 """
 
 
-def run_stages(hefs, x, tmp: Path, tag: str, max_per_worker: int = 8):
+def run_stages(hefs, x, tmp: Path, tag: str, max_per_worker: int = 8, dim: int = 1280):
     """Run a chain of HEFs on batch x in subprocesses of at most max_per_worker HEFs.
 
     NEVER submit more than ~8 HEFs to one worker: 16 HEFs = ~48-64 contexts, which
@@ -70,7 +70,7 @@ def run_stages(hefs, x, tmp: Path, tag: str, max_per_worker: int = 8):
         i, o, s = tmp / f"{tag}_{gi}_in.npy", tmp / f"{tag}_{gi}_out.npy", tmp / f"{tag}_{gi}_stats.json"
         np.save(i, cur)
         p = subprocess.run([sys.executable, str(HERE / "run_hef_pair_worker.py"), "--hefs", ",".join(str(h) for h in grp),
-                            "--in-npy", str(i), "--out-npy", str(o), "--stats-json", str(s)],
+                            "--in-npy", str(i), "--out-npy", str(o), "--stats-json", str(s), "--dim", str(dim)],
                            capture_output=True, text=True, timeout=7200, cwd=str(ROOT))
         if p.returncode != 0 or not o.exists():
             raise RuntimeError(f"{tag} group {gi} failed: {(p.stdout + p.stderr)[-400:]}")

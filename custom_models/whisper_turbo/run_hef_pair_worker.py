@@ -16,6 +16,7 @@ def main():
     ap.add_argument("--in-npy", required=True)
     ap.add_argument("--out-npy", required=True)
     ap.add_argument("--stats-json", default="")
+    ap.add_argument("--dim", type=int, default=1280)
     ap.add_argument("--center-between", action="store_true",
                     help="re-center the residual stream between chained HEFs (QuaRot chains: RMS is not mean-invariant)")
     a = ap.parse_args()
@@ -24,7 +25,7 @@ def main():
     from hailo_platform import FormatType
 
     hef_paths = [p.strip() for p in a.hefs.split(",") if p.strip()]
-    x = np.load(a.in_npy).astype(np.float32)  # [N, 500, 1280]
+    x = np.load(a.in_npy).astype(np.float32)  # [N, 500, dim]
     n = x.shape[0]
 
     t0 = time.perf_counter()
@@ -44,7 +45,7 @@ def main():
         stages.append((in_sh, cfg, b, ob))
     load_s = time.perf_counter() - t0
 
-    outs = np.empty((n, 500, 1280), dtype=np.float32)
+    outs = np.empty((n, 500, a.dim), dtype=np.float32)
     per_win_s = []
     t1 = time.perf_counter()
     for i in range(n):
@@ -56,7 +57,7 @@ def main():
             b.input().set_buffer(np.ascontiguousarray(cur.reshape(in_sh), dtype=np.float32))
             cfg.run([b], 30000)
             cur = ob
-        outs[i] = cur.reshape(500, 1280)
+        outs[i] = cur.reshape(500, a.dim)
         per_win_s.append(time.perf_counter() - ts)
     run_s = time.perf_counter() - t1
 

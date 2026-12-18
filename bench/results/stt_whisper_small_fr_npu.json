@@ -1,0 +1,52 @@
+{
+  "model": "openai/whisper-small",
+  "enc_ms_per_10s": 59.2,
+  "cos_pre": 0.9114,
+  "cos_std": 0.9718,
+  "cos_post": 0.9786,
+  "mean_wer": 0.0985,
+  "clips": [
+    {
+      "audio": "en_30s",
+      "lang": "en",
+      "wer": 0.0348,
+      "x_rt": 4.93,
+      "hyp": " Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has"
+    },
+    {
+      "audio": "en_5s",
+      "lang": "en",
+      "wer": 0.0,
+      "x_rt": 4.86,
+      "hyp": " The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "audio": "en_60s",
+      "lang": "en",
+      "wer": 0.0291,
+      "x_rt": 4.76,
+      "hyp": " Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomo"
+    },
+    {
+      "audio": "fr_30s",
+      "lang": "fr",
+      "wer": 0.2093,
+      "x_rt": 3.87,
+      "hyp": " Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines,  L'éq"
+    },
+    {
+      "audio": "fr_5s",
+      "lang": "fr",
+      "wer": 0.1111,
+      "x_rt": 3.38,
+      "hyp": " Le renares brun rapide saute par-dessus le chien paraisseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "audio": "fr_60s",
+      "lang": "fr",
+      "wer": 0.2069,
+      "x_rt": 3.54,
+      "hyp": " Mesdames et Messieurs, bienvenue à la conférence de ce soir sur « Elle Histoire du chemin de fer ».  En 1804, la premiè"
+    }
+  ]
+}
