@@ -279,6 +279,16 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
   mais refuse en FR ; **Qwen3-4B répond correctement en FR** (1,9 tok/s, 50 s/96 tok).
   Total 95 s avec Qwen3-4B, 36 s avec Llama-1B.
 
+- **18/12 (soir) : veille + réglages** —
+  - Zoo GenAI officiel v5.5.0 (`MODELS.rst`) : **rien de nouveau** vs nos 16 HEF + 3B extra ;
+    le front est chez les modèles custom compilés (notre voie).
+  - Sweep décodage Whisper-Small FR (host CPU, fr_60s) : défaut **20,2 %** WER,
+    `repetition_penalty=1.2` **28,1 %** (pire) → garder le décodage par défaut.
+  - Piège démo ASUS : **ne jamais créer 2 VDevice dans un même process** (bench_common +
+    hailo_vdevice) → LIBUSB_FAILURE/wedge ; lancer chaque démo dans son propre process.
+    `VDeviceParams.default().scheduling_algorithm` vaut déjà 1 (ROUND_ROBIN) — ne pas
+    réassigner l'attribut (le setter attend l'enum, pas un int).
+
 ## Reste à faire
 
 - Compiler les chunks QuaRot b16–b31 en chunks de 2 blocs (watchdog OK attendu), évaluer
