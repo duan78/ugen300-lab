@@ -140,23 +140,66 @@ def llm_answer(question: str, transcript: str, llm_hef: str, max_tokens: int = 9
     return text, {"load_s": load_s, "gen_s": gen_s, "tok_s": round(n_tok / gen_s, 1) if gen_s else 0, "n_tok": n_tok}
 
 
+def stt_host_only(wav_path: Path):
+    """STT sans NPU : faster-whisper small int8 CPU."""
+    from faster_whisper import WhisperModel
+    m = WhisperModel(str(ROOT / "custom_models/_downloads/fw_small_ct2"), device="cpu", compute_type="int8")
+    audio = load_wav(wav_path)
+    lang = wav_path.with_suffix(".lang").read_text().strip() if wav_path.with_suffix(".lang").exists() else "fr"
+    t0 = time.perf_counter()
+    segs, _ = m.transcribe(audio, language=lang, vad_filter=False)
+    text = " ".join(s.text for s in segs)  # consomme le générateur
+    dt = time.perf_counter() - t0
+    return text, {"mode": "host_only_fw_small", "s": round(dt, 2), "x_rt": round(len(audio) / 16000 / dt, 2)}
+
+
+def llm_answer_host(question: str, transcript: str, max_tokens: int = 96):
+    """LLM sans NPU : SmolLM2-135M transformers CPU."""
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+    torch.set_grad_enabled(False)
+    name = "HuggingFaceTB/SmolLM2-135M-Instruct"
+    t0 = time.perf_counter()
+    tok = AutoTokenizer.from_pretrained(name)
+    model = AutoModelForCausalLM.from_pretrained(name, torch_dtype=torch.float32).eval()
+    load_s = time.perf_counter() - t0
+    prompt = ("<|im_start|>user" + chr(10) + f"Transcript: {transcript}" + chr(10) + chr(10)
+              + f"Question: {question}" + chr(10) + "Answer briefly in the transcript's language.<|im_end|>"
+              + chr(10) + "<|im_start|>assistant" + chr(10))
+    ids = tok(prompt, return_tensors="pt").input_ids
+    t0 = time.perf_counter()
+    out = model.generate(ids, max_new_tokens=max_tokens, do_sample=False)
+    gen_s = time.perf_counter() - t0
+    n = out.shape[1] - ids.shape[1]
+    text = tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True)
+    return text, {"mode": "host_only_smollm2_135m", "load_s": round(load_s, 2),
+                  "gen_s": round(gen_s, 2), "tok_s": round(n / gen_s, 1), "n_tok": int(n)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("wav")
     ap.add_argument("question", nargs="?", default="Résume en 3 points.")
     ap.add_argument("--llm", default="Llama3.2-1B-Instruct.hef")
     ap.add_argument("--stt-model", default="openai/whisper-small")
+    ap.add_argument("--host-only", action="store_true", help="sans NPU : faster-whisper small CPU + SmolLM2-135M CPU")
     a = ap.parse_args()
 
     wav = Path(a.wav)
-    tmp = Path(tempfile.mkdtemp(prefix="voiceqa_"))
     t0 = time.perf_counter()
-    transcript, st = stt_hybrid(wav, a.stt_model, tmp)
+    if a.host_only:
+        transcript, st = stt_host_only(wav)
+    else:
+        tmp = Path(tempfile.mkdtemp(prefix="voiceqa_"))
+        transcript, st = stt_hybrid(wav, a.stt_model, tmp)
     stt_s = time.perf_counter() - t0
     print(f"[voice_qa] transcript ({stt_s:.1f}s): {transcript[:300]}", flush=True)
     print(f"[voice_qa] stt stages: {json.dumps(st, default=lambda x: round(x,3))}", flush=True)
 
-    answer, lst = llm_answer(a.question, transcript, a.llm)
+    if a.host_only:
+        answer, lst = llm_answer_host(a.question, transcript)
+    else:
+        answer, lst = llm_answer(a.question, transcript, a.llm)
     print(f"[voice_qa] answer ({lst['gen_s']:.1f}s, {lst['tok_s']} tok/s): {answer[:400]}", flush=True)
     print(f"[voice_qa] TOTAL {time.perf_counter()-t0:.1f}s | stt={stt_s:.1f}s llm_load={lst['load_s']:.1f}s llm_gen={lst['gen_s']:.1f}s", flush=True)
 

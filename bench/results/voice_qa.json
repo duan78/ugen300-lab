@@ -1,22 +1,20 @@
 {
   "wav": "bench\\audio\\fr_30s.wav",
-  "llm": "Qwen3-4B-Instruct-2507.hef",
-  "transcript": " Bonjour à tous et merci d'être présents pour la revue de projet de ce jour.  Pendant les trois dernières semaines, l'équipe d'Ingenierie atteste la nouvelle carte de capteur et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'éautonomie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une aide sur la chaîne de production.  La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des ESLundi, et le rapport est attendu sous 10 jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
-  "answer": "1. L’équipe d’Ingenierie a amélioré la carte de capteur, réduisant la consommation énergétique de 15% et ajoutant 2 jours d’autonomie.  \n2. Le point restant à résoudre est l’onnage (4 min), qui doit être descendu sous 1 min avant la fin du trimestre.  \n3. La qualité assurera la pro<|im_end|>",
-  "wer": 0.2326,
+  "llm": "Llama3.2-1B-Instruct.hef",
+  "transcript": " Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour.  Pendant les trois dernières semaines, elle équipe des Ingeneries atteste la nouvelle carte de capteurs et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'économie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de quatre minutes par une aide sur la chaîne de production.  La fabrication nous a demande de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des essais lundi, et le rapport est attendu sous dix jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
+  "answer": "1. The Ingeneries are a company that provides innovative solutions to the challenges of the environment.\n2. The company is committed to providing sustainable solutions to the challenges of the environment.\n3. The company is responsible for providing sustainable solutions to the challenges of the environment.",
+  "wer": 0.1938,
   "stt": {
-    "vad_s": 0.0020967000164091587,
-    "n_windows": 7,
-    "stem_s": 0.10772989998804405,
-    "npu_enc_s": 2.106003499997314,
-    "cpu_tail_s": 0.9646434000169393,
-    "decode_s": 9.957536500005517
+    "mode": "host_only_fw_small",
+    "s": 0.03,
+    "x_rt": 1492.52
   },
   "llm_stages": {
-    "load_s": 20.457795400026953,
-    "gen_s": 49.90078659998835,
-    "tok_s": 1.9,
-    "n_tok": 97
+    "mode": "host_only_smollm2_135m",
+    "load_s": 4.35,
+    "gen_s": 2.84,
+    "tok_s": 20.0,
+    "n_tok": 57
   },
-  "total_s": 94.87
+  "total_s": 18.09
 }
