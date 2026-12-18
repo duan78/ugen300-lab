@@ -80,9 +80,16 @@ def collect(ps):
 
 
 def restart_device():
-    subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "restart_device.ps1")],
-                   capture_output=True, text=True, timeout=60)
-    time.sleep(5)
+    if os.name == "nt":
+        subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "restart_device.ps1")],
+                       capture_output=True, text=True, timeout=60)
+        time.sleep(5)
+    else:
+        # Linux: the firmware flash reboots the module even from a wedged state (~3 min).
+        # Requires the polkit rule scripts/linux/50-ugen300.rules for unattended runs.
+        subprocess.run(["pkexec", "hailo_usb_loader", "fw-update"],
+                       capture_output=True, text=True, timeout=420)
+        time.sleep(30)
 
 
 def main():
