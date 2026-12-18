@@ -1,0 +1,18 @@
+{
+  "tag": "full",
+  "threads": 16,
+  "llm": {
+    "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+    "tok_s": 15.35,
+    "n_tok": 28,
+    "gen_s": 1.82,
+    "text": "1. Paris\n2. Lyon\n3. Marseille\n4. Bordeaux\n5. Saint-Tropez"
+  },
+  "embed": {
+    "model": "all-MiniLM-L6-v2",
+    "docs_per_s": 652.3
+  },
+  "vad": {
+    "vad_ms_per_60s_clip": 3.15
+  }
+}

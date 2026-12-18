@@ -73,6 +73,15 @@ Lois mesurées : **tok/s ≈ 15,4 Go/s ÷ taille du .hef** (LPDDR4X 17 Go/s peak
 `bench/predict.py`) ; **USB ajoute 12–25 ms/appel synchrone** (cachable en async/batch) ;
 contexte GenAI plafonné à 2 048 tokens dans les .hef officiels ; plafond ~3 B params INT4/8 Go.
 
+## Mode sans NPU (host CPU seul — machine faible)
+
+Tout ce qui tourne **sans le module** est mesuré dans `HOST_ONLY.md`
+(`bench/bench_host_only.py`, `bench/results/host_only_{full,weak4}.json`) :
+- **STT** : faster-whisper small int8 CPU → 2,3–4,7× RT, WER FR 18–19 % (medium : ~1–2× RT, FR 20 %)
+- **LLM** : SmolLM2-135M en transformers CPU → 15–24 tok/s
+- **RAG** : BM25 + MiniLM-L6 CPU (279–652 docs/s) ; VAD énergie 2–3 ms
+- **Vision/VLM/LLM Hailo** : impossibles sans NPU (.hef = NPU uniquement)
+
 ## Compilation de modèles custom (hors zoo Hailo)
 
 - **Vision** : chaîne DFC vérifiée (Docker `ugen300_dfc`) : `export_onnx.py` →
