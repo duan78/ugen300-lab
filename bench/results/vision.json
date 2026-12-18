@@ -1,7 +1,7 @@
 [
   {
-    "model": "yolov5s_seg_hpp",
+    "model": "yolo11s_kitti",
     "status": "error",
-    "error": "Invalid argument. See hailort.log for more information"
+    "error": "HEF file is not compatible with device. See hailort.log for more information"
   }
 ]

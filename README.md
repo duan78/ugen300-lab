@@ -11,7 +11,7 @@ périphérique d'I/O (config minimale : 4 Go RAM, port USB 3.0 5 Gbps, ex. Raspb
 | Pilote + runtime HailoRT 5.5.0 (Windows x64) | installé dans `C:\Program Files\HailoRT` |
 | Firmware du module | 5.5.0 (provision ASUS obligatoire sur module neuf) |
 | Python | `.venv` (3.12) ; `requirements.txt` figé à la racine, **2 profils** : INFERENCE (hôte minimal : hailort+numpy+opencv) et TOOLING (+torch/transformers/onnx/whisper) |
-| Modèles | **226 `.hef` zoo** (`models/zoo_bench`), 24 vision (`models/vision`), 16 GenAI (`models/genai`), 1 extra, 4 communautaires (`models/community`) |
+| Modèles | **226 `.hef` zoo** (`models/zoo_bench`), 24 vision (`models/vision`), 16 GenAI (`models/genai`), 1 extra, 4 communautaires (`models/community`) | — inventaire complet : `MODEL_INVENTORY.md` |
 | Résultats | **331 JSON** + `REPORT.md`, `MASTER_UGEN300_REPORT.md`, `FRONTIER_REPORT.md`, `RECOMMENDATIONS.md` (fronts de Pareto auto, 134 modèles) dans `bench/results/` |
 | Démos ASUS | clonées dans `repos/ugen300-demos` (non testées sous Python 3.12) |
 | Docker | conteneur persistant `ugen300_dfc` (DFC 5.5.0) pour compiler les modèles vision custom |

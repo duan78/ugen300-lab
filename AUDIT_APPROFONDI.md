@@ -387,7 +387,12 @@ que les fronts de Pareto, pas toute la couverture.
    complet 7B + KV ne tient pas en 8 Go.
 6. **STT langues autres que FR/EN** (ES/DE/IT…) : faisable (Whisper multilingue), mais
    aucun clip de test dans le repo — à créer.
-7. **Modèles communautaires HF** : le pool hailo10h ne contient que les 4 déjà testés
-   (act_so101, MiniLM-L6, Kokoro-encoder, fluid-speech-pro Parakeet).
+7. **Modèles communautaires HF** : balayage complet 18/12 (tags `hailo-10h`, search
+   `hailo`/`ugen300`, 287 repos) → seul le tag officiel existe (4 modèles, déjà testés).
+   Candidats trouvés hors tag et testés : `chibifire/hailo-ugen300-artifacts`
+   (efficientnet_lite0 **OK 10H, 4,03 ms** ; big_*/lad_*.hef = stubs 0,1 Mo) ;
+   `yazan-j` yolo11s-KITTI, `Hanyu462` YOLOE, `MohamedAbdallah` weed-zoo, `mpeex`
+   whisper-it-multi = **tous hailo-8/8L, incompatibles 10H** ; `danbev` GGUF = pas des .hef.
+   Aucun LLM 7B/8B .hef publié. Inventaire complet : `MODEL_INVENTORY.md`.
 
 *Sources web consultées le 16/12/2026 — à recouper avant toute décision (données non contractuelles).*
