@@ -33,9 +33,9 @@ résultats dans `bench/results/host_only_full.json` (32 threads) et
 
 ## Pipeline voix host-only
 
-`apps/voice_qa.py` a une variante host-only : remplacer le STT hybride NPU par
-faster-whisper small CPU et le LLM genai par SmolLM2-135M transformers. Ordre de grandeur
-fr_30s (48 s) : STT ~13 s + LLM ~5 s ≈ **~2–3× RT de bout en bout**.
+`apps/voice_qa.py --host-only` : STT faster-whisper small CPU + LLM SmolLM2-135M
+transformers CPU, **zéro NPU**. Mesuré fr_30s (48 s) : STT ~9 s (~5× RT), LLM 20 tok/s,
+**total 18,1 s ≈ 2,7× RT de bout en bout** (`apps/voice_qa_hostonly.log`).
 
 ## Quand rebrancher le NPU
 

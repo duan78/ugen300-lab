@@ -344,4 +344,4 @@ MASTER + FRONTIER.
 | P2 | Thermique (hailortcli --measure-temp) + conso wattmètre | §2 | throttling ~75 °C, img/s/W publiés |
 | P3 | Kokoro decoder NPU, pipeline voix 100 % module | §12 | TTS on-device |
 | P3 | Démos ASUS sous 3.12, LoRA FR (avec mesure du piège 39 %) | §13, §10 | compléments |
-| [H] | faster-whisper CPU/iGPU host puissant | §5 | **fallback hors périmètre** si module HS |
+| [H] | **Host-only sans NPU (machine faible)** : voir `HOST_ONLY.md` — fw-small 2,3–4,7× RT (FR 18–19 %), SmolLM2-135M 15–24 tok/s, `voice_qa.py --host-only` 2,7× RT E2E | §5 | fallback mesurée si module HS |
