@@ -255,6 +255,18 @@ Un autre agent a travaillé dans le dépôt en parallèle ; ses résultats ont �
   chaînés (158 ms/tok)** ou le **décodeur CPU FP32 (49 ms/tok)**, ce dernier étant le
   plus rapide des deux — l'hybride NPU+CPU reste la config optimale (3,1–4,2× RT).
 
+- **18/12 : Whisper-Small hybride NPU+CPU = meilleur STT FR rapide** — b00_05 en HEF INT8
+  raw (39 Mo, cos_std 0,97) + b6–b11 en FP32 CPU (sink ±790 bloc 6) + décodeur CPU :
+  encodeur **59 ms/fenêtre 10 s**, WER EN 0–3,5 %, **FR 11–21 % à 3,4–4,9× RT**
+  (`bench/results/stt_whisper_small_fr_npu.json`, `custom_models/whisper_fr_finetune/`).
+  Le small a aussi un sink (bloc 6, ±790) → chunks QuaRot INT8 cos_std 0,22 (même mur
+  que turbo). 7 chunks small compilés (raw b00_05 + 6 QuaRot 1-bloc, ~400 s/chunk).
+- **Fine-tune FR (FLEURS, LoRA r=16)** : 3 epochs overfit (WER test 22,9→44,2 %), 1 epoch
+  22,8 % mais pas mieux que le base sur clips bench spontanés (FT 19–22 % vs base 11–22 %).
+  Common Voice FR (gated HF) serait le bon dataset. Leçon : FLEURS = parole lue.
+- **Calib DFC 4D obligatoire** : `(N,1,500,C)` — un calib aplati provoque
+  `BadInputsShape`/`IndexError` en cascade. Worker `run_hef_pair_worker.py` a un `--dim`.
+
 ## Reste à faire
 
 - Compiler les chunks QuaRot b16–b31 en chunks de 2 blocs (watchdog OK attendu), évaluer
