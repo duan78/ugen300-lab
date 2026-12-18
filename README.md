@@ -60,7 +60,8 @@ Règles runtime vérifiées (HailoRT 5.5.0, USB) :
 | LLM qualité FR | Qwen3-4B | FR 88 % ; 2,1 tok/s (lent) ; JSON strict 6/6, 83 % au 1er essai + retry peu coûteux |
 | VLM | Qwen3-VL-2B | TTFT 1,5 s, 5 tok/s ; Qwen3-VL-4B 100 % sur OCR/graphique/comptage (avec `optimize_memory_on_device=True`) |
 | **STT anglais** | **Parakeet TDT 0.6B (6 HEF communauté)** | **9–11× temps réel, WER 0–2,6 %** — meilleur STT module (`stt_fluid_parakeet_tdt.json`) |
-| STT français | Whisper-Medium | 19 % WER à 1× RT (seul correct en FR) ; **Parakeet FR : 10× RT mais WER 28–30 %** |
+| STT français | Whisper-Medium | 19 % WER à 1× RT (seul correct en FR en 100 % module) ; **Parakeet FR : 10× RT mais WER 28–30 %** |
+| **STT FR rapide (hybride)** | **Whisper-Small : b00_05 NPU + b6–11 CPU** | **WER FR 11–21 % à 3,4–4,9× RT** (encodeur 59 ms/10 s) — `stt_whisper_small_fr_npu.json` |
 | VAD avant STT | **énergie pure (numpy)** | quasi gratuit (0,012 s), WER 27,1 % vs 31,1 % sans VAD (`vad_stt.json`) ; YAMNet on-NPU dispo mais cher (1,16 s) |
 | RAG 100 % NPU | MiniLM/e5 + reranker + Qwen3-4B, 1 VDevice | mesuré ; sur corpus FR technique **BM25 seul meilleur NDCG@5 0,474**, rerank top-20 dégrade (0,313, 804 ms) — `rag_hybrid_ndcg.json` |
 | Thermique | soak 15 min yolov8n | stable ~220 img/s, 46→50 °C (pas de throttling ; seuil ~75 °C) |
@@ -114,10 +115,11 @@ cd C:\Users\Arnaud\Desktop\ugen300\repos\ugen300-demos
 
 ## Reste à faire (voir `AMELIORATIONS.md` et `AUDIT_APPROFONDI.md`)
 
-- Whisper-Small fine-tuné FR (entraînement en cours) → eval WER → chunks HEF
-  (WER FR < 19 % visé à > 1× RT). Le 100 % HEF turbo QuaRot est abandonné (mur
-  matériel INT8 per-tensor + sink, voir JOURNAL) ; alternative : décodeur monolithique
-  `wturbo_dec10s.hef` (compile `compile_dec10s_hef.py`).
+- **Whisper-Small hybride NPU+CPU** (b00_05 NPU INT8 + b6–11 CPU FP32) : WER FR 11–21 %
+  à 3,4–4,9× RT — meilleure config FR rapide mesurée. Fine-tune FLEURS tenté (1–3 epochs
+  LoRA) : pas de gain sur clips spontanés (voir `custom_models/whisper_fr_finetune/README.md`) ;
+  Common Voice FR (gated) serait le bon dataset. Le 100 % HEF turbo QuaRot est abandonné
+  (mur matériel INT8 per-tensor + sink, voir JOURNAL).
 - Post forum Hailo : `.hef` Whisper large-v3-turbo /ministral-3 3B + logits/constrained output.
 - GPU cloud pour DFC niveau 2/3 (précision custom ≥ 95 %).
 - Demos ASUS sous Python 3.12 ; wattmètre (img/s/W) ; veille auto MODELS.rst / releases / ASUS.
