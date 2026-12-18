@@ -53,9 +53,21 @@ def run(script, hef, extra=()):
     return p.returncode
 
 
+def _load_result(f):
+    """Return the first result dict of a result file, or None for aggregates/invalid files."""
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    if isinstance(data, list) and data and isinstance(data[0], dict):
+        return data[0]
+    return None
+
+
 def build_report():
-    rows = [json.loads(f.read_text(encoding="utf-8"))[0] for f in sorted(bc.RESULTS.glob("*.json"))
-            if f.name != "host.json"]
+    rows = [r for r in (_load_result(f) for f in sorted(bc.RESULTS.glob("*.json"))
+                        if f.name != "host.json")
+            if r is not None]
     info = bc.host_info()
     md = ["# Benchmark ASUS UGen300 USB (Hailo-10H)", ""]
     md += [f"- Machine : {info.get('machine')} - {info.get('cpu')} - {info.get('ram_gb')} Go RAM",
@@ -65,7 +77,9 @@ def build_report():
     def by_prefix(prefix):
         out = []
         for f in sorted(bc.RESULTS.glob(f"{prefix}_*.json")):
-            out.append((f.stem[len(prefix) + 1:], json.loads(f.read_text(encoding="utf-8"))[0]))
+            r = _load_result(f)
+            if r is not None:
+                out.append((f.stem[len(prefix) + 1:], r))
         return out
 
     def table(title, prefix, header, line):
