@@ -360,4 +360,34 @@ plafond DRAM ; [A] cron de veille : diff `MODELS.rst` + `hailo.ai/releases` + pa
   parquet lus directement via pyarrow + soundfile, torchcodec inopérant sur ce venv CPU),
   `custom_models/whisper_fr_finetune/`. Smoke : WER 24,8 % (FLEURS test) après 16 éch.
 
+## 19. Couverture réelle & familles non testées (18/12/2026)
+
+**Vision zoo** : quasi totale — 33/33 catégories, **228/231 HEF téléchargés benchmarkés**
+(`models/zoo_bench`, `bench/results/vision_*.json`) ; les 18 du catalogue non téléchargés
+sont des doublons de modèles déjà testés sous `models/vision/` (yolov8m, scrfd_10g, minilm_v2a…).
+Les 23 "gaps" pressentis (fast_sam_s, bert_base_uncased, CLIP text encoders, paddle v5/v6
+variants, depth_anything_v2_vits, bytetrack, stark, mivolo, attributs, deeplab/segformer,
+espcn/real_esrgan, deit/swin…) étaient **déjà benchmarkés** — `RECOMMENDATIONS.md` ne montre
+que les fronts de Pareto, pas toute la couverture.
+
+**GenAI zoo officiel v5.5.0** (`MODELS.rst`) : rien de neuf vs nos 16 HEF + Llama3.2-3B.
+
+**Trous réels pertinents** :
+1. **LLM 7B/8B INT4 sur 10H** (Qwen2.5-7B, Llama-3-8B ≈ 5,2 Go — tient dans les 8 Go) :
+   pas au zoo officiel (plafond 4B). Voies : compilateur communautaire
+   `l-nmch/hailo-10h-llm-compiler` (cloné dans `repos/`, expérimental, gap de fidélité
+   sur les gros modèles, épinglé DFC 5.3.0) ou notre proto-compilateur (`custom_models/
+   llm_compiler/`, presets 4k 1.5B/3B à étendre). **Plus gros gain de qualité potentiel.**
+2. **TTS complet** : seul l'encodeur Kokoro-82M est testé (`models/community`) ; pas de
+   décodeur HEF public → TTS de bout en bout impossible 100 % NPU aujourd'hui.
+3. **Diarization / speaker verification** : aucun HEF Hailo → host-only uniquement.
+4. **Whisper multilingue custom HEF** : `mpeex/whisper-it-multi-hailo` trouvé sur HF mais
+   ses .hef sont **hailo-8** → inutilisables sur 10H. Aucun whisper-large/turbo officiel.
+5. **VLM 7B** : `Qwen2-VL-7B-vision-*.hef` existe en 10h (encodeur vision) mais le modèle
+   complet 7B + KV ne tient pas en 8 Go.
+6. **STT langues autres que FR/EN** (ES/DE/IT…) : faisable (Whisper multilingue), mais
+   aucun clip de test dans le repo — à créer.
+7. **Modèles communautaires HF** : le pool hailo10h ne contient que les 4 déjà testés
+   (act_so101, MiniLM-L6, Kokoro-encoder, fluid-speech-pro Parakeet).
+
 *Sources web consultées le 16/12/2026 — à recouper avant toute décision (données non contractuelles).*
