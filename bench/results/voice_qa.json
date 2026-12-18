@@ -1,0 +1,22 @@
+{
+  "wav": "bench\\audio\\fr_30s.wav",
+  "llm": "Qwen3-4B-Instruct-2507.hef",
+  "transcript": " Bonjour à tous et merci d'être présents pour la revue de projet de ce jour.  Pendant les trois dernières semaines, l'équipe d'Ingenierie atteste la nouvelle carte de capteur et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'éautonomie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une aide sur la chaîne de production.  La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des ESLundi, et le rapport est attendu sous 10 jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
+  "answer": "1. L’équipe d’Ingenierie a amélioré la carte de capteur, réduisant la consommation énergétique de 15% et ajoutant 2 jours d’autonomie.  \n2. Le point restant à résoudre est l’onnage (4 min), qui doit être descendu sous 1 min avant la fin du trimestre.  \n3. La qualité assurera la pro<|im_end|>",
+  "wer": 0.2326,
+  "stt": {
+    "vad_s": 0.0020967000164091587,
+    "n_windows": 7,
+    "stem_s": 0.10772989998804405,
+    "npu_enc_s": 2.106003499997314,
+    "cpu_tail_s": 0.9646434000169393,
+    "decode_s": 9.957536500005517
+  },
+  "llm_stages": {
+    "load_s": 20.457795400026953,
+    "gen_s": 49.90078659998835,
+    "tok_s": 1.9,
+    "n_tok": 97
+  },
+  "total_s": 94.87
+}
