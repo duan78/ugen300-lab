@@ -78,6 +78,22 @@ Results land in `bench/results/` (one JSON per model + aggregated reports).
 **No NPU / weak host?** Everything measurable without the module is in [HOST_ONLY.md](HOST_ONLY.md)
 (faster-whisper CPU 2.3–4.7× RT · SmolLM2-135M 15–24 tok/s · BM25+MiniLM RAG).
 
+## Quick start (Ubuntu 24.04 / Linux, module plugged in)
+
+Full guide: [docs/UBUNTU.md](docs/UBUNTU.md). TL;DR :
+
+```bash
+sudo apt install -y hailo-all                          # driver hailo10h + hailortcli
+sudo cp scripts/linux/99-hailo-ugen300.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
+sudo scripts/linux/usb_autosuspend_off.sh             # fix autosuspend USB (évite le freeze)
+scripts/linux/preflight.sh                             # health check ~5 s
+python3 -m unittest discover -s tests -v              # tests (stdlib, sans dépendance)
+```
+
+Linux helpers in `scripts/linux/`: `preflight.sh` (check device + `/dev/hailo*` + `hailortcli`),
+`watchdog.sh` (rebind auto du driver si le module se fige — équivalent Linux de `watchdog.py`),
+`usb_autosuspend_off.sh`, règle udev `99-hailo-ugen300.rules`.
+
 ## Measured on the module — full results table
 
 | Use case | Model / method | Measured perf |
