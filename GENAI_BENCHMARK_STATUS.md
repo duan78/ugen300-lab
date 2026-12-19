@@ -93,7 +93,8 @@ Aucun LLM 7B/8B .hef public à ce jour ; plafond pratique ≈ 3 B params INT4 / 
 | **HEF joint vs 2 HEF séparés** | `multinet_joined_vs_separate.json` | [5.5] | async8 : 2 HEF séparés **gagnent** (543,9 vs 488,7 paires/s) — compiler des HEF multi-networks n'apporte rien en throughput. |
 | **Multi-processus / group_id** | `multiprocess_group_id.json` | [5.5] | 1 process OK (594 fps) ; 2ᵉ process défaut → `HAILO_OUT_OF_PHYSICAL_DEVICES(74)` ; `group_id` partagé → `HAILO_INVALID_OPERATION`. **Multi-processus toujours impossible sous 5.5.0** — la règle « 1 process / module » tient. |
 | **E/S USB + KV-cache multi-tours** | `io_and_kv_efficiency.json` | [W] | FLOAT32 vs UINT8 : +2,7 ms (224²) → **+97,9 ms** (1024×2048) par appel — toujours envoyer de l'UINT8. KV chaud : TTFT 3,27 s (tour 1) → **0,37 s** (tours 2+). |
-| **Soak thermique 15 min** | `thermal_soak.json` | [5.3, vision] | yolov8n : 171 img/s stable, pas de throttling. **Aucun soak GenAI (LLM) n'existe** — voir axe 4. |
+| **Soak thermique vision 15 min** | `thermal_soak.json` | [5.3, vision] | yolov8n : 171 img/s stable, pas de throttling. |
+| **Soak thermique GenAI 30 min** (`bench_thermal_genai.py`) | `thermal_genai.json` | **[5.5] 19/12** | Qwen3-4B en décode continu (15 sessions × 256 tok = **3 840 tokens**, 0 erreur) : tok/s **2,10 → 2,10 (drift +0,2 %)**, min 1,88 / max 2,12 — **aucun throttling GenAI**. Température chip 27,8 → **32,7 °C plateau** (max 33,0 ; seuil module ~75 °C) : le décode LLM est une charge thermique légère, très en dessous du soak vision. Le scénario « chute irréversible 125→41 fps » du forum ne se manifeste **pas** sur la voie GenAI/USB 5.5.0. |
 | Integration Tool 5.5.0 | `integration_tool_reports/`, `docs/VISION-5.5.0-RERUN.md` | [5.5] | DDR **PASS**, inférence-différence **PASS** ; thermal stress **incomplet** (coupé par le cap 60 min, pas de verdict). |
 
 **Ce qui manque côté mémoire** : matrice 8 Go valide sous 5.5.0, plafond re-mesuré sur Linux,
@@ -180,10 +181,10 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
    contextes USB saturée, pas la DRAM**. Reste optionnel : comptage fin des contextes par HEF
    (17 modèles ≈ 60+ contextes, cohérent avec le documented ~64) pour prédire le stacking maximal
    par type de HEF (les multi-contextes comme les HPP/détections multi-résolutions comptent plus).
-4. **Soak thermique GenAI** (nouveau `bench/bench_thermal_genai.py`, sur le modèle de
-   `bench_thermal_soak.py`) : LLM Qwen3-4B decode continu 30–60 min, échantillonnage
-   `control.get_chip_temperature` + tok/s toutes les 10 s, détection de throttling. Complète le
-   thermal stress Integration Tool resté sans verdict.
+4. ~~**Soak thermique GenAI**~~ **✅ fait 19/12** (`bench/bench_thermal_genai.py`, 30 min Qwen3-4B) :
+   drift tok/s +0,2 %, plateau 32,7 °C, 0 erreur — **pas de throttling GenAI** (`thermal_genai.json`).
+   Reste optionnel : étendre à 60 min et/or à un modèle 1.5B (décode 7 tok/s, charge thermique plus
+   élevée) ; complète le thermal stress Integration Tool resté sans verdict.
 5. **Croissance KV long terme** : 50+ tours multi-tours Qwen2.5-1.5B (reprise de `io_and_kv_efficiency`
    [W]) : TTFT/`ctx_tokens_used` par tour, jusqu'au cap 2048, puis reset de session.
 6. **Pression RAM hôte** : chargement du HEF 5,6 Go avec cache page hôte saturé (host 12 Go) —
@@ -204,8 +205,8 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 
 ### Axe 4 — Conditions réelles de performance (P2, à planifier)
 
-1. **Service LLM soutenu 1 h** (Qwen3-4B) : tok/s et température en timeline → verdict throttling GenAI
-   (le soak vision existant ne couvre pas GenAI).
+1. **Service LLM soutenu 1 h** : partiellement couvert par le soak 30 min du 19/12 (`thermal_genai.json`,
+   drift +0,2 %, aucun throttling) ; extension 1 h optionnelle.
 2. **TTFT froid vs chaud** : après 30 min d'inactivité vs back-to-back (cache page + KV).
 3. **Conditions USB** : hub vs port direct ; vérifier `usb_autosuspend_off.sh` actif sous charge GenAI
    (les hangs historiques venaient du power management).
@@ -218,7 +219,7 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 | Priorité | Éléments | Pourquoi |
 |---|---|---|
 | **P0** | ~~B1, B3~~ ✅ faits 19/12, reste **B2** | Matrice 8 Go re-mesurée (plafond ≈ 6,53 Go, combo 6,1 Go validé) et anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) ; reste à borner finement le plafond (B2) |
-| **P1** | A1 (surtout le modèle Function-Calling), B4, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
+| **P1** | A1 (surtout le modèle Function-Calling), ~~B4~~ ✅ fait 19/12, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
 | **P2** | A2, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
 
 **Règles d'exécution** (rappelées) : 1 process par module (`bench/.LOCK`), 1 GenAI par VDevice,
