@@ -1,0 +1,13 @@
+// Allow user mini to run hailo_usb_loader (fw-update) via pkexec without password.
+// Scope: only the hailo_usb_loader binary, only for user mini.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        subject.user == "mini") {
+        var prog = action.lookup("program") || "";
+        var cl = action.lookup("command_line") || "";
+        if (prog.indexOf("hailo_usb_loader") != -1 ||
+            cl.indexOf("hailo_usb_loader") != -1) {
+            return polkit.Result.YES;
+        }
+    }
+});

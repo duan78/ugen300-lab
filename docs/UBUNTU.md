@@ -86,7 +86,56 @@ sudo scripts/linux/recover_ugen300.sh    # reset USB logiciel (usbreset)
 # si le dongle a disparu du bus : rebranchement physique + pkexec hailo_usb_loader fw-update
 ```
 
-## 6. Tests
+## 5. Piège connu : le module se « wedge » (HAILO_OUT_OF_PHYSICAL_DEVICES)
+
+Symptôme : les benches échouent avec l'erreur 74 (`HAILO_OUT_OF_PHYSICAL_DEVICES`).
+Constat validé (déc. 2025) : **le wedge n'est pas lié à la version de compilation des HEF**
+(des HEF vision/zoo compilés en 5.5.0 tournent parfaitement sous HailoRT 5.3.0), ni à la
+taille des modèles (Whisper-Tiny, 75 Mo, passe très bien). Le module conserve un état
+interne wedgé **après chaque process** qui a chargé un modèle GenAI, et ni un reset USB
+logiciel ni `usbreset` ne le nettoient.
+
+**La récupération qui marche à tous les coups : le flash firmware, qui reboote le module
+même depuis un état wedgé** (même mécanisme que sous Windows) :
+
+```bash
+pkexec hailo_usb_loader fw-update    # ~3 min, reboot du module, aucun rebranchement requis
+```
+
+D'où la règle d'or pour bencher du GenAI sous Linux : **un modèle par process, suivi
+d'un `fw-update`** — c'est exactement ce que fait
+`scripts/linux/genai_bench_loop.sh`. Avec cette méthode, tous les modèles GenAI testés
+passent sous HailoRT 5.3.0 (Whisper Tiny/Base/Small/Medium, Llama3.2-1B, Qwen2.5-Coder…).
+
+### Authentification polkit sans mot de passe (pour les boucles autonomes)
+
+`pkexec` demande le mot de passe à chaque `fw-update`. Pour laisser une boucle de bench
+tourner en totale autonomie, installer la règle fournie (portée limitée au binaire
+`hailo_usb_loader`, utilisateur `mini` uniquement) :
+
+```bash
+pkexec cp scripts/linux/50-ugen300.rules /etc/polkit-1/rules.d/50-ugen300.rules
+# polkitd recharge les règles automatiquement ; à retirer si on veut rétablir le mot de passe
+```
+
+## 6. Rejouer tous les benchmarks (parité Windows)
+
+```bash
+bash scripts/linux/genai_bench_loop.sh   # les 14 modèles GenAI, un par un + reset
+bash scripts/linux/extra_bench.sh        # tout le reste : scaling Whisper, sonde FR,
+                                         # parakeet, RAG, voice, host-only, 8 Go, soak…
+```
+
+`extra_bench.sh` attend la fin de `genai_bench_loop.sh` (marqueur `LOOP_DONE` dans
+`/tmp/genai_loop.log`), installe les dépendances pip manquantes (torch CPU, transformers,
+faster-whisper, sentence-transformers) et enchaîne tous les scripts de `bench/` et `apps/`
+avec reset firmware entre les étapes NPU. Résultats dans `bench/results/`.
+
+Echo à la parité Windows : quelques JSON (`custom_*`, `community_hefs`,
+`io_and_kv_efficiency`, `voice_agent_on_npu`) provenaient de scripts ad-hoc non commités ;
+ils ne sont pas rejoués tels quels.
+
+## 7. Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
