@@ -1,0 +1,50 @@
+[
+  {
+    "model": "all_minilm_l6_v2",
+    "status": "ok",
+    "size_mb": 12.3,
+    "input_shape": [
+      1,
+      128,
+      128
+    ],
+    "extra_inputs": [
+      [
+        "all_minilm_l6_v2/input_layer2",
+        [
+          1,
+          128,
+          128
+        ],
+        "<class 'numpy.uint8'>"
+      ],
+      [
+        "all_minilm_l6_v2/input_layer1",
+        [
+          1,
+          128,
+          384
+        ],
+        "<class 'numpy.uint8'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      128,
+      384
+    ],
+    "load_s": 0.3861372620158363,
+    "configure_s": 0.08429335700930096,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 6.2070199312681025,
+      "median": 6.136221491033211,
+      "p95": 6.756913993740454,
+      "min": 6.0614859976340085,
+      "max": 6.781058997148648
+    },
+    "fps_sync": 161.0880393090214,
+    "fps_batch8": 232.35076658315296
+  }
+]

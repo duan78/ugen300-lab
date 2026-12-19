@@ -1,0 +1,41 @@
+[
+  {
+    "model": "siglip2_b_16_text_encoder",
+    "status": "ok",
+    "size_mb": 170.4,
+    "input_shape": [
+      1,
+      64,
+      768
+    ],
+    "extra_inputs": [
+      [
+        "siglip2_b_16_text_encoder/input_layer1",
+        [
+          1,
+          64,
+          768
+        ],
+        "<class 'numpy.uint16'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      1,
+      768
+    ],
+    "load_s": 1.1698865660000592,
+    "configure_s": 0.3134022789890878,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 29.16730579988022,
+      "median": 29.05144650139846,
+      "p95": 29.809355008183047,
+      "min": 28.860758000519127,
+      "max": 29.983244981849566
+    },
+    "fps_sync": 34.28393140393589,
+    "fps_batch8": 35.43266719471075
+  }
+]

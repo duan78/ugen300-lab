@@ -1,0 +1,41 @@
+[
+  {
+    "model": "tinyclip_vit_40m_32_text_19m_laion400m_text_encoder",
+    "status": "ok",
+    "size_mb": 41.2,
+    "input_shape": [
+      1,
+      77,
+      512
+    ],
+    "extra_inputs": [
+      [
+        "tinyclip_vit_40m_32_text_19m_laion400m_text_encoder/input_layer1",
+        [
+          1,
+          77,
+          512
+        ],
+        "<class 'numpy.uint16'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      77,
+      512
+    ],
+    "load_s": 0.3659731709922198,
+    "configure_s": 0.12779809199855663,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 12.212360534370722,
+      "median": 12.104837500373833,
+      "p95": 12.773933995049447,
+      "min": 11.995295993983746,
+      "max": 12.916453008074313
+    },
+    "fps_sync": 81.87742959125084,
+    "fps_batch8": 95.58134034903858
+  }
+]

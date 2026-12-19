@@ -1,0 +1,29 @@
+[
+  {
+    "model": "chibifire_efficientnet_lite0",
+    "status": "ok",
+    "size_mb": 4.7,
+    "input_shape": [
+      224,
+      224,
+      3
+    ],
+    "extra_inputs": [],
+    "output_shape": [
+      1000
+    ],
+    "load_s": 0.29906006500823423,
+    "configure_s": 0.051604781998321414,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 4.074483049528983,
+      "median": 4.060752486111596,
+      "p95": 4.16562901227735,
+      "min": 3.985400981036946,
+      "max": 4.187811020528898
+    },
+    "fps_sync": 245.3850083562141,
+    "fps_batch8": 908.6760160844946
+  }
+]

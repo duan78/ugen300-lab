@@ -1,0 +1,39 @@
+[
+  {
+    "model": "yolo_world_v2s",
+    "status": "ok",
+    "size_mb": 27.0,
+    "input_shape": [
+      640,
+      640,
+      3
+    ],
+    "extra_inputs": [
+      [
+        "yolo_world_v2s/input_layer2",
+        [
+          1,
+          80,
+          512
+        ],
+        "<class 'numpy.uint16'>"
+      ]
+    ],
+    "output_shape": [
+      120080
+    ],
+    "load_s": 0.5615711699938402,
+    "configure_s": 0.32664241301245056,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 34.295215448461626,
+      "median": 34.254142999998294,
+      "p95": 34.837496001273394,
+      "min": 33.82862699800171,
+      "max": 35.08528199745342
+    },
+    "fps_sync": 29.15770072435619,
+    "fps_batch8": 40.21149759592602
+  }
+]

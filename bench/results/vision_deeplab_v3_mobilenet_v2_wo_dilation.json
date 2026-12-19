@@ -1,0 +1,30 @@
+[
+  {
+    "model": "deeplab_v3_mobilenet_v2_wo_dilation",
+    "status": "ok",
+    "size_mb": 2.7,
+    "input_shape": [
+      513,
+      513,
+      3
+    ],
+    "extra_inputs": [],
+    "output_shape": [
+      513,
+      513
+    ],
+    "load_s": 0.32113576398114674,
+    "configure_s": 0.24503700900822878,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 16.487793502650067,
+      "median": 16.48653601296246,
+      "p95": 16.82296401122585,
+      "min": 16.09387301141396,
+      "max": 17.34207000117749
+    },
+    "fps_sync": 60.64765993823977,
+    "fps_batch8": 192.10867972682638
+  }
+]

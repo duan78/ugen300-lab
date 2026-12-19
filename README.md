@@ -1,7 +1,7 @@
 <h1 align="center">ugen300-lab</h1>
 <p align="center">
   <b>The most complete measured-on-device benchmark & toolkit for the ASUS UGen300 USB AI accelerator (Hailo-10H NPU)</b><br/>
-  <sub>231+ HEF models benchmarked on the module · 331 result files · Pareto fronts · hybrid NPU+CPU recipes · custom HEF compilation</sub>
+  <sub>231+ HEF models benchmarked on the module · 336 result files · Pareto fronts · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/40_TOPS-INT4-8A2BE2" alt="40 TOPS INT4"/>
   <img src="https://img.shields.io/badge/HailoRT-5.5.0-8A2BE2" alt="HailoRT 5.5.0"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
-  <img src="https://img.shields.io/badge/bench-331_JSON_results-orange" alt="331 results"/>
+  <img src="https://img.shields.io/badge/bench-336_JSON_results-orange" alt="336 results"/>
 </p>
 
 <p align="center"><sub>
@@ -80,22 +80,38 @@ Results land in `bench/results/` (one JSON per model + aggregated reports).
 
 ## Quick start (Ubuntu 24.04 / Linux, module plugged in)
 
-Full validated procedure: [docs/UBUNTU.md](docs/UBUNTU.md). TL;DR :
+**HailoRT 5.5.0 officiel requis** — le dernier package Linux public ASUS (5.3.0) ne charge pas les gros HEF GenAI (`HAILO_HEF_FILE_CORRUPTED(91)` / `HAILO_TIMEOUT(4)`). Procédures validées : [docs/HAILORT-5.5.0-UPGRADE.md](docs/HAILORT-5.5.0-UPGRADE.md) (stack 5.5.0) · [docs/UBUNTU.md](docs/UBUNTU.md) (base). TL;DR :
 
 ```bash
-# paquets Linux officiels ASUS (HailoRT 5.3.0) : hailort + hailort-usb-driver .deb
-pkexec apt install -y ./hailort-usb-driver_5.3.0_amd64.deb ./hailort_5.3.0_amd64.deb
-pkexec hailo_usb_loader fw-update        # puis rebrancher le dongle si demandé
+# debs officiels Hailo 5.5.0 : runtime + driver USB (firmware 5.5.0 inclus)
+sudo dpkg -i hailort_5.5.0_amd64.deb hailort-usb-driver_5.5.0_amd64.deb
+pkexec hailo_usb_loader fw-update        # flasher le firmware 5.5.0, rebrancher si demandé
 sudo cp scripts/linux/99-hailo-ugen300.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
 scripts/linux/preflight.sh                # santé : USB, hailortcli scan, firmware, python
 python3 -m unittest discover -s tests -v # tests (stdlib)
-.venv/bin/python bench/run_all.py --quick # benches (voir docs/UBUNTU.md pour le venv)
+.venv/bin/python bench/run_all.py --quick # benches (wheel pyhailort 5.5.0, voir docs/HAILORT-5.5.0-UPGRADE.md)
 ```
 
 Linux helpers in `scripts/linux/`: `preflight.sh` (USB + `hailortcli scan` + firmware + bindings),
 `recover_ugen300.sh` (reset USB logiciel `usbreset` si le module se fige — équivalent Linux du
 restart `pnputil` de `watchdog.py`), `watchdog.sh`, `usb_autosuspend_off.sh`, règle udev
 `99-hailo-ugen300.rules`.
+
+## Ubuntu campaign — parity with Windows (19/12/2026)
+
+The full benchmark campaign was replayed on an Ubuntu 24.04 machine (NucBox M7 Ultra, 12 GB RAM) under **HailoRT 5.5.0 + pyhailort 5.5.0**, same HEFs, same methodology as the Windows runs:
+
+| Metric | Result |
+|---|---|
+| Vision/zoo models measured on both OS | **249** — 223/249 within 5 %, **247/249 within 10 %**, mean \|diff\| **2.2 %** (fps_sync) |
+| LLM decode throughput (10 models) | within **1 %** of Windows (e.g. Qwen3-4B: 2.12 vs 2.13 tok/s) |
+| LLM French scores | often **exact** (Qwen3-4B: 0.8824 on both OS) |
+| Integration Tool 5.5.0 (hardware tests) | **DDR test PASS** · **inference difference PASS** (thermal stress cut by run cap, PCIe N/A on USB) |
+| 5.3.0 → 5.5.0 bonus | the post-GenAI module « wedge » (fw-update needed between models) **disappears** |
+
+Full parity table (249 models): [docs/VISION-5.5.0-RERUN.md](docs/VISION-5.5.0-RERUN.md) · 5.5.0 upgrade procedure: [docs/HAILORT-5.5.0-UPGRADE.md](docs/HAILORT-5.5.0-UPGRADE.md).
+
+**Known Linux limitations:** 3 HPP post-process HEFs (`yolov5n/s/m_seg_hpp`) are rejected at configure (`HAILO_INVALID_ARGUMENT`, HRPC level) — `yolov5n_seg_hpp` runs on Windows (35.8 fps); `efficientformer_l1.hef` is defective everywhere (crashes the module, USB disconnect, reproducible on both OS).
 
 ## Measured on the module — full results table
 
@@ -158,9 +174,10 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 | Item | Status |
 |---|---|
 | HailoRT 5.5.0 driver + runtime (Windows x64) | installed in `C:\Program Files\HailoRT` |
+| HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed, pyhailort 5.5.0 wheel in `.venv` |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper) |
-| Results | 331 JSON + aggregated reports in `bench/results/` |
+| Results | 336 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap
