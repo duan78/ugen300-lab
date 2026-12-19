@@ -2,87 +2,102 @@
   {
     "model": "Whisper-Medium",
     "status": "ok",
+    "load_s": 9.44855510898924,
     "encoder_layers": 24,
     "decoder_layers": 24,
     "d_model": 1024,
-    "encoder_s_per_window": 1.0424372759856626,
-    "decoder_s_per_token": 0.1329311031461569,
-    "encoder_s_per_window_silence": 1.1809574468085104,
-    "speech": [
-      {
-        "clip": "en_d27",
-        "tokens": 29,
-        "process_s": 4.9,
-        "used": true
-      },
-      {
-        "clip": "en_m11",
-        "tokens": 11,
-        "process_s": 2.55,
-        "used": true
-      },
-      {
-        "clip": "en_s4",
-        "tokens": 5,
-        "process_s": 1.67,
-        "used": true
-      },
-      {
-        "clip": "en_x17",
-        "tokens": 18,
-        "process_s": 3.58,
-        "used": false
-      },
-      {
-        "clip": "en_x20",
-        "tokens": 24,
-        "process_s": 4.17,
-        "used": true
-      },
-      {
-        "clip": "en_x30",
-        "tokens": 31,
-        "process_s": 5.19,
-        "used": true
-      },
-      {
-        "clip": "en_x6",
-        "tokens": 7,
-        "process_s": 1.96,
-        "used": true
-      },
-      {
-        "clip": "en_x9",
-        "tokens": 10,
-        "process_s": 2.41,
-        "used": true
-      }
-    ],
+    "encoder_s_per_window": 1.0582354131973577,
+    "decoder_s_per_token": 0.13316673104015106,
+    "encoder_s_per_window_silence": 1.322473898586207,
+    "encoder_fit_rms_s": 0.4982945595605933,
     "silence": [
       {
         "duration_s": 5,
         "windows": 1,
-        "process_s": 1.11
+        "process_s": 1.1065592860104516,
+        "text": "."
       },
       {
         "duration_s": 10,
         "windows": 1,
-        "process_s": 2.16
+        "process_s": 2.1545050900022034,
+        "text": ". you"
       },
       {
         "duration_s": 20,
         "windows": 2,
-        "process_s": 3.23
+        "process_s": 3.236274023001897,
+        "text": ". . you"
       },
       {
         "duration_s": 40,
         "windows": 4,
-        "process_s": 5.4
+        "process_s": 5.402116976998514,
+        "text": ". . . . you"
       },
       {
         "duration_s": 60,
         "windows": 6,
-        "process_s": 7.56
+        "process_s": 7.5602342979982495,
+        "text": ". . . . . . you"
+      }
+    ],
+    "speech": [
+      {
+        "clip": "en_d27",
+        "duration_s": 6.113875,
+        "process_s": 4.895859750991804,
+        "tokens": 29,
+        "text": "Engineers tested the new sensor board for three weeks and found that power use dropped 15% while every unit on the line "
+      },
+      {
+        "clip": "en_m11",
+        "duration_s": 4.11,
+        "process_s": 2.554069546997198,
+        "tokens": 11,
+        "text": "The committee will review the quarterly budget next Monday morning."
+      },
+      {
+        "clip": "en_s4",
+        "duration_s": 1.72,
+        "process_s": 1.6693206140043912,
+        "tokens": 5,
+        "text": "The lamp is on."
+      },
+      {
+        "clip": "en_x17",
+        "duration_s": 5.44,
+        "process_s": 3.5842444580048323,
+        "tokens": 18,
+        "text": "Our team met the customer on Tuesday and agreed on a new delivery schedule for the autumn."
+      },
+      {
+        "clip": "en_x20",
+        "duration_s": 5.79,
+        "process_s": 4.169247397992876,
+        "tokens": 24,
+        "text": "Despite the heavy rain, the outdoor concert went ahead and the crowd stayed until the last song of the evening."
+      },
+      {
+        "clip": "en_x30",
+        "duration_s": 7.5326875,
+        "process_s": 5.197691086010309,
+        "tokens": 31,
+        "text": "The engineers reviewed every test report twice, compared the results with last year data, and concluded that the new des"
+      },
+      {
+        "clip": "en_x6",
+        "duration_s": 2.62,
+        "process_s": 1.965060012997128,
+        "tokens": 7,
+        "text": "Please close the door behind you."
+      },
+      {
+        "clip": "en_x9",
+        "duration_s": 3.435,
+        "process_s": 2.4078991290007252,
+        "tokens": 10,
+        "text": "The train to Lyon leaves from platform 6."
       }
     ]
   }

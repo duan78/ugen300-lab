@@ -2,87 +2,102 @@
   {
     "model": "Whisper-Base",
     "status": "ok",
+    "load_s": 1.7218139929900644,
     "encoder_layers": 6,
     "decoder_layers": 6,
     "d_model": 512,
-    "encoder_s_per_window": 0.21071236559139786,
-    "decoder_s_per_token": 0.022163978494623662,
-    "encoder_s_per_window_silence": 0.26893617021276595,
-    "speech": [
-      {
-        "clip": "en_d27",
-        "tokens": 30,
-        "process_s": 0.87,
-        "used": true
-      },
-      {
-        "clip": "en_m11",
-        "tokens": 11,
-        "process_s": 0.46,
-        "used": true
-      },
-      {
-        "clip": "en_s4",
-        "tokens": 5,
-        "process_s": 0.31,
-        "used": true
-      },
-      {
-        "clip": "en_x17",
-        "tokens": 18,
-        "process_s": 0.63,
-        "used": true
-      },
-      {
-        "clip": "en_x20",
-        "tokens": 24,
-        "process_s": 0.73,
-        "used": true
-      },
-      {
-        "clip": "en_x30",
-        "tokens": 31,
-        "process_s": 0.9,
-        "used": true
-      },
-      {
-        "clip": "en_x6",
-        "tokens": 7,
-        "process_s": 0.36,
-        "used": true
-      },
-      {
-        "clip": "en_x9",
-        "tokens": 10,
-        "process_s": 0.44,
-        "used": true
-      }
-    ],
+    "encoder_s_per_window": 0.21252734680168836,
+    "decoder_s_per_token": 0.02203476545289431,
+    "encoder_s_per_window_silence": 0.30601449634434236,
+    "encoder_fit_rms_s": 0.13450150244402237,
     "silence": [
       {
         "duration_s": 5,
         "windows": 1,
-        "process_s": 0.29
+        "process_s": 0.28533761999278795,
+        "text": "Thank you."
       },
       {
         "duration_s": 10,
         "windows": 1,
-        "process_s": 0.47
+        "process_s": 0.46712006199231837,
+        "text": "Thank you. ..."
       },
       {
         "duration_s": 20,
         "windows": 2,
-        "process_s": 0.72
+        "process_s": 0.7228458369936561,
+        "text": "Thank you for watching. Thank you."
       },
       {
         "duration_s": 40,
         "windows": 4,
-        "process_s": 1.38
+        "process_s": 1.3808948660007445,
+        "text": "Thank you for watching. The Thank you. Thank you. The next part is the same."
       },
       {
         "duration_s": 60,
         "windows": 6,
-        "process_s": 1.67
+        "process_s": 1.6711853279994102,
+        "text": "Thank you. Thank you. Thank you. Thank you. the Thank you."
+      }
+    ],
+    "speech": [
+      {
+        "clip": "en_d27",
+        "duration_s": 6.113875,
+        "process_s": 0.8669469699962065,
+        "tokens": 30,
+        "text": "Engineers tested the new sensor board for three weeks and found that power used dropped 15% while every unit on the line"
+      },
+      {
+        "clip": "en_m11",
+        "duration_s": 4.11,
+        "process_s": 0.46264683100162074,
+        "tokens": 11,
+        "text": "The committee will review the quarterly budget next Monday morning."
+      },
+      {
+        "clip": "en_s4",
+        "duration_s": 1.72,
+        "process_s": 0.31034246399940457,
+        "tokens": 5,
+        "text": "the lamp is on."
+      },
+      {
+        "clip": "en_x17",
+        "duration_s": 5.44,
+        "process_s": 0.6331839030026458,
+        "tokens": 18,
+        "text": "Our team met the customer on Tuesday and agreed on a new delivery schedule for the autumn."
+      },
+      {
+        "clip": "en_x20",
+        "duration_s": 5.79,
+        "process_s": 0.7260022560076322,
+        "tokens": 24,
+        "text": "Despite the heavy rain, the outdoor concert went ahead in the crowd stayed until the last song of the evening."
+      },
+      {
+        "clip": "en_x30",
+        "duration_s": 7.5326875,
+        "process_s": 0.8990549989975989,
+        "tokens": 31,
+        "text": "The engineers reviewed every test report twice compared the results with last year data and concluded that the new desig"
+      },
+      {
+        "clip": "en_x6",
+        "duration_s": 2.62,
+        "process_s": 0.3623460230010096,
+        "tokens": 7,
+        "text": "Please close the door behind you."
+      },
+      {
+        "clip": "en_x9",
+        "duration_s": 3.435,
+        "process_s": 0.4364234300010139,
+        "tokens": 10,
+        "text": "The train to Lion Leves from Platform 6."
       }
     ]
   }

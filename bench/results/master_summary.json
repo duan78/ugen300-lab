@@ -3,10 +3,12 @@
   "zoo_categories_covered": 33,
   "zoo_missing_categories": [],
   "zoo_total_urls": 249,
-  "zoo_hef_benchmarked": 131,
+  "zoo_hef_benchmarked": 247,
   "custom_vision_hef_benchmarked": 3,
-  "total_vision_json_files": 134,
-  "unmapped_vision_files": [],
+  "total_vision_json_files": 250,
+  "unmapped_vision_files": [
+    "chibifire_efficientnet_lite0"
+  ],
   "genai_llms_benchmarked": 10,
   "genai_vlms_benchmarked": 3,
   "genai_stts_benchmarked": 4,

@@ -1,0 +1,7 @@
+# ASUS UGen300 (Hailo-10H USB NPU) — accès utilisateur sans root
+# Loader mode  : 0b05:1d6f  (UGen300 USB Loader)
+# Runtime mode : 0b05:17ab  (Hailo-10H USB)
+SUBSYSTEM=="usb", ATTR{idVendor}=="0b05", ATTR{idProduct}=="1d6f", MODE="0666", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0b05", ATTR{idProduct}=="17ab", MODE="0666", TAG+="uaccess"
+SUBSYSTEM=="hailo", MODE="0666", TAG+="uaccess"
+KERNEL=="hailo*", MODE="0666", TAG+="uaccess"

@@ -3,7 +3,7 @@
     "model": "Qwen3-VL-2B-Instruct",
     "status": "ok",
     "size_mb": 3193.6,
-    "load_s": 19.55445039999904,
+    "load_s": 14.319175323005766,
     "frame_shape": [
       288,
       512,
@@ -15,36 +15,18 @@
         "case": "caption",
         "text_tokens": 6.0,
         "output_tokens": 129.0,
-        "ttft_s": 1.4680449999990135,
-        "total_s": 27.192941300001014,
-        "decode_tok_s": 4.975724866229824,
-        "tok_s_end_to_end": 4.74387829540164,
+        "ttft_s": 1.4713847210077802,
+        "total_s": 27.162953200007905,
+        "decode_tok_s": 4.982179274287016,
+        "tok_s_end_to_end": 4.749115423869392,
         "runs": [
           {
             "text_tokens": 6,
             "output_tokens": 129,
-            "ttft_s": 1.4695801999987452,
-            "total_s": 27.186523500000476,
-            "decode_tok_s": 4.977263374842506,
-            "tok_s_end_to_end": 4.744998013445807,
-            "answer": "This is a stylized, digitally manipulated image featuring two men in a confrontational pose, set against a blurred, abstract background. The image is characterized by a strong sense of digital distortion and a cool, blue-toned color palette.\n\nThe central focus is on two men, both appearing to be in a state of intense emotion or anger. The man on the left is the most prominent figure. He is depicted with a pale, almost translucent skin tone, and his face is contorted in a scream or shout. His mouth is wide open, and his eyes are narrowed in a look of fury. He is wearing a dark suit and a"
-          },
-          {
-            "text_tokens": 6,
-            "output_tokens": 129,
-            "ttft_s": 1.4683928000013111,
-            "total_s": 27.198069100002613,
-            "decode_tok_s": 4.974800246515092,
-            "tok_s_end_to_end": 4.742983758357596,
-            "answer": "This is a stylized, digitally manipulated image featuring two men in a confrontational pose, set against a blurred, abstract background. The image is characterized by a strong sense of digital distortion and a cool, blue-toned color palette.\n\nThe central focus is on two men, both appearing to be in a state of intense emotion or anger. The man on the left is the most prominent figure. He is depicted with a pale, almost translucent skin tone, and his face is contorted in a scream or shout. His mouth is wide open, and his eyes are narrowed in a look of fury. He is wearing a dark suit and a"
-          },
-          {
-            "text_tokens": 6,
-            "output_tokens": 129,
-            "ttft_s": 1.4661619999969844,
-            "total_s": 27.194231299999956,
-            "decode_tok_s": 4.975110977331875,
-            "tok_s_end_to_end": 4.743653114401517,
+            "ttft_s": 1.4713847210077802,
+            "total_s": 27.162953200007905,
+            "decode_tok_s": 4.982179274287016,
+            "tok_s_end_to_end": 4.749115423869392,
             "answer": "This is a stylized, digitally manipulated image featuring two men in a confrontational pose, set against a blurred, abstract background. The image is characterized by a strong sense of digital distortion and a cool, blue-toned color palette.\n\nThe central focus is on two men, both appearing to be in a state of intense emotion or anger. The man on the left is the most prominent figure. He is depicted with a pale, almost translucent skin tone, and his face is contorted in a scream or shout. His mouth is wide open, and his eyes are narrowed in a look of fury. He is wearing a dark suit and a"
           }
         ]
@@ -53,36 +35,18 @@
         "case": "count",
         "text_tokens": 13.0,
         "output_tokens": 9.0,
-        "ttft_s": 1.4649041999994854,
-        "total_s": 3.0887581666647748,
-        "decode_tok_s": 4.926553139243119,
-        "tok_s_end_to_end": 2.913792632096739,
+        "ttft_s": 1.4630195909994654,
+        "total_s": 3.082994548996794,
+        "decode_tok_s": 4.938347942050838,
+        "tok_s_end_to_end": 2.919239673300298,
         "runs": [
           {
             "text_tokens": 13,
             "output_tokens": 9,
-            "ttft_s": 1.4654168999986723,
-            "total_s": 3.0882988999983354,
-            "decode_tok_s": 4.92950196009424,
-            "tok_s_end_to_end": 2.914225692339835,
-            "answer": "There are two people in the image."
-          },
-          {
-            "text_tokens": 13,
-            "output_tokens": 9,
-            "ttft_s": 1.4648551999998745,
-            "total_s": 3.090034499997273,
-            "decode_tok_s": 4.922533778280837,
-            "tok_s_end_to_end": 2.9125888400300846,
-            "answer": "There are two people in the image."
-          },
-          {
-            "text_tokens": 13,
-            "output_tokens": 9,
-            "ttft_s": 1.4644404999999097,
-            "total_s": 3.087941099998716,
-            "decode_tok_s": 4.927623679354281,
-            "tok_s_end_to_end": 2.9145633639202972,
+            "ttft_s": 1.4630195909994654,
+            "total_s": 3.082994548996794,
+            "decode_tok_s": 4.938347942050838,
+            "tok_s_end_to_end": 2.919239673300298,
             "answer": "There are two people in the image."
           }
         ]

@@ -2,12 +2,12 @@
   {
     "model": "Llama3.2-3B-Instruct-v5.1.1",
     "status": "ok",
-    "load_s": 17.776178100000834,
-    "score": 0.5294117647058824,
+    "load_s": 22.721187251998344,
+    "score": 0.5882352941176471,
     "by_category": {
-      "culture": 0.6,
+      "culture": 0.7,
       "langue": 0.4,
-      "logique": 0.5,
+      "logique": 0.625,
       "lecture": 0.6666666666666666
     },
     "details": [
@@ -18,16 +18,16 @@
         "raw": "B. Canberra.<|eot_id|>",
         "expected": "B",
         "ok": true,
-        "s": 2.53
+        "s": 2.54
       },
       {
         "category": "culture",
         "question": "Qui a écrit le roman « L'Étranger » ?",
         "answer": "A",
-        "raw": "A) Albert Camus. \n\nCette<|eot_id|>",
+        "raw": "A) Albert Camus. \n\n   <|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 3.64
+        "s": 3.65
       },
       {
         "category": "culture",
@@ -36,16 +36,16 @@
         "raw": "C. 1989.<|eot_id|>",
         "expected": "C",
         "ok": true,
-        "s": 3.26
+        "s": 3.27
       },
       {
         "category": "culture",
         "question": "Quel est le plus long fleuve de France ?",
         "answer": "B",
-        "raw": "B. Le Rhône.<|eot_id|><|eot_id|>",
+        "raw": "B. Le Rhône. Le<|eot_id|>",
         "expected": "A",
         "ok": false,
-        "s": 3.64
+        "s": 3.65
       },
       {
         "category": "culture",
@@ -54,16 +54,16 @@
         "raw": "A. 8<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 2.51
+        "s": 2.52
       },
       {
         "category": "culture",
         "question": "Qui a peint « La Nuit étoilée » ?",
         "answer": "D",
-        "raw": "D. Vincent van Gogh. \n\n<|eot_id|>",
+        "raw": "D. Vincent van Gogh.<|eot_id|><|eot_id|>",
         "expected": "D",
         "ok": true,
-        "s": 3.63
+        "s": 3.65
       },
       {
         "category": "culture",
@@ -72,22 +72,22 @@
         "raw": "A) La France.<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 2.88
+        "s": 2.89
       },
       {
         "category": "culture",
         "question": "Quelle est la monnaie du Japon ?",
-        "answer": "A",
-        "raw": "A. Le won<|eot_id|>",
+        "answer": "C",
+        "raw": "C. Le yen.<|eot_id|>",
         "expected": "C",
-        "ok": false,
-        "s": 2.51
+        "ok": true,
+        "s": 2.9
       },
       {
         "category": "culture",
         "question": "Qui a développé la théorie de la relativité ?",
         "answer": "B",
-        "raw": ".B) Albert Einstein.<|start_header_id|>assistant|(\n<|eot_id|",
+        "raw": "R: B. Albert Einstein. \n\n<|eot_id|>",
         "expected": "B",
         "ok": true,
         "s": 3.64
@@ -99,7 +99,7 @@
         "raw": "A. L'océan Atl<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 4.65
+        "s": 4.68
       },
       {
         "category": "langue",
@@ -114,7 +114,7 @@
         "category": "langue",
         "question": "Complétez : « Il faut qu'il ___ vite. »",
         "answer": "C",
-        "raw": "C) viendrait<|eot_id|>",
+        "raw": "C. viendrait<|eot_id|>",
         "expected": "B",
         "ok": false,
         "s": 2.9
@@ -126,34 +126,34 @@
         "raw": "A. lent.<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 2.53
+        "s": 2.51
       },
       {
         "category": "langue",
         "question": "Complétez : « Les livres que j'___ lus. »",
         "answer": "A",
-        "raw": "A. Les livres que j'<|eot_id|>",
+        "raw": "A.<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 3.64
+        "s": 1.76
       },
       {
         "category": "langue",
         "question": "Quel mot prend un accent circonflexe ?",
         "answer": "A",
-        "raw": "A. chaine<|eot_id|>",
+        "raw": "A. Chaine<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 2.51
+        "s": 2.52
       },
       {
         "category": "langue",
         "question": "Quelle phrase est au passé composé ?",
         "answer": "B",
-        "raw": "B. J'ai mangé. est<|eot_id|>",
+        "raw": "B. J'ai mangé.<|eot_id|><|eot_id|>",
         "expected": "B",
         "ok": true,
-        "s": 3.65
+        "s": 3.64
       },
       {
         "category": "langue",
@@ -168,7 +168,7 @@
         "category": "langue",
         "question": "Quel mot est un antonyme de « ancien » ?",
         "answer": "B",
-        "raw": "B. récent.<|eot_id|>",
+        "raw": "B. Récent.<|eot_id|>",
         "expected": "B",
         "ok": true,
         "s": 2.9
@@ -180,7 +180,7 @@
         "raw": "B. en<|eot_id|>",
         "expected": "A",
         "ok": false,
-        "s": 2.14
+        "s": 2.15
       },
       {
         "category": "langue",
@@ -195,19 +195,19 @@
         "category": "logique",
         "question": "Un train part à 14 h 35 et roule 2 h 50. À quelle heure arrive-t-il ?",
         "answer": "B",
-        "raw": "B. 17 h 25.<|eot_id|>",
+        "raw": "B. \n\n(14h35)<|eot_id|>",
         "expected": "B",
         "ok": true,
-        "s": 4.64
+        "s": 4.65
       },
       {
         "category": "logique",
         "question": "Quel nombre continue la suite 2, 4, 8, 16, ... ?",
         "answer": "C",
-        "raw": "C) 32. \n\nExplication<|eot_id|>",
+        "raw": "C\n\nLa suite 2, <|eot_id|>",
         "expected": "C",
         "ok": true,
-        "s": 3.65
+        "s": 3.64
       },
       {
         "category": "logique",
@@ -231,10 +231,10 @@
         "category": "logique",
         "question": "Pierre est plus grand que Paul. Paul est plus grand que Jacques. Qui est le plus petit ?",
         "answer": "B",
-        "raw": "B. Paul.<|eot_id|>",
+        "raw": "B. Paul est plus grand que Jacques<|eot_id|>",
         "expected": "C",
         "ok": false,
-        "s": 2.51
+        "s": 3.64
       },
       {
         "category": "logique",
@@ -249,28 +249,28 @@
         "category": "logique",
         "question": "Si aujourd'hui est mardi, quel jour serons-nous après 3 jours ?",
         "answer": "B",
-        "raw": "B. Jeudi.<|start_header_id|>assistantZeroWidthSpace<|eot_id|",
+        "raw": "B. Jeudi. \n\nSi aujourd<|eot_id|>",
         "expected": "A",
         "ok": false,
-        "s": 3.65
+        "s": 3.64
       },
       {
         "category": "logique",
         "question": "Sur 10 pièces, 3 sont usées. Combien sont en bon état ?",
-        "answer": "B",
-        "raw": "B. 5<|eot_id|>",
+        "answer": "C",
+        "raw": "C. 7<|eot_id|>",
         "expected": "C",
-        "ok": false,
+        "ok": true,
         "s": 2.52
       },
       {
         "category": "lecture",
         "question": "« Marie a acheté trois pommes et deux poires. » Combien de fruits a-t-elle achetés ?",
         "answer": "A",
-        "raw": "A. 3<|eot_id|>",
+        "raw": "A) 3.<|eot_id|>",
         "expected": "C",
         "ok": false,
-        "s": 2.52
+        "s": 2.89
       },
       {
         "category": "lecture",
@@ -293,11 +293,11 @@
       {
         "category": "lecture",
         "question": "Quel est le sujet principal de « Les abeilles pollinisent les fleurs et produisent du miel. » ?",
-        "answer": "C",
-        "raw": "C) Les fleuras.<|eot_id|>",
+        "answer": "B",
+        "raw": "B. Les abeilles.<|eot_id|><|eot_id|>",
         "expected": "B",
-        "ok": false,
-        "s": 4.26
+        "ok": true,
+        "s": 4.65
       },
       {
         "category": "lecture",
@@ -306,19 +306,19 @@
         "raw": "A. Bateau est un synonyme<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 3.64
+        "s": 3.65
       },
       {
         "category": "lecture",
         "question": "« Il pleut depuis ce matin. » Quelle phrase résume le mieux la situation ?",
-        "answer": "C",
-        "raw": "C. Il pleut depuis ce mat<|eot_id|>",
+        "answer": "A",
+        "raw": "A. Il pleut depuis ce mat<|eot_id|>",
         "expected": "C",
-        "ok": true,
-        "s": 4.65
+        "ok": false,
+        "s": 4.67
       }
     ],
-    "sample": "Je suis un modèle de langage capable de fournir des réponses à vos questions et de discuter avec vous sur une large gamme de sujets.<|eot_id|>",
-    "sample_s": 12.99
+    "sample": "Je suis un modèle de langage capable de répondre à vos questions et de vous fournir des informations sur une large gamme de sujets. <|eot_id|>",
+    "sample_s": 12.64
   }
 ]

@@ -1,20 +1,22 @@
 {
-  "wav": "bench\\audio\\fr_30s.wav",
+  "wav": "bench/audio/fr_30s.wav",
   "llm": "Llama3.2-1B-Instruct.hef",
-  "transcript": " Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour.  Pendant les trois dernières semaines, elle équipe des Ingeneries atteste la nouvelle carte de capteurs et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'économie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de quatre minutes par une aide sur la chaîne de production.  La fabrication nous a demande de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des essais lundi, et le rapport est attendu sous dix jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
-  "answer": "1. The Ingeneries are a company that provides innovative solutions to the challenges of the environment.\n2. The company is committed to providing sustainable solutions to the challenges of the environment.\n3. The company is responsible for providing sustainable solutions to the challenges of the environment.",
-  "wer": 0.1938,
+  "transcript": " Bonjour à tous et merci d'être présents pour la revue de projet de ce jour.  Pendant les trois dernières semaines, l'équipe d'Ingenierie atteste la nouvelle carte de capteur et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'éautonomie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une aide sur la chaîne de production.  La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des ESLundi, et le rapport est attendu sous 10 jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
+  "answer": "I see you're back from a meeting!\n\nHere are 3 points that summarize our conversation:\n\n1. **New Capabilities**: Our team tested the new cart, and we're seeing encouraging results in energy efficiency.\n2. **Production Update:**\n\t* Two days of \"on-again, on-again\" time to recover\n\t* Four minutes of production lost due to a quality issue\n\t* New capability to \"ensure quality launch\" with a pilot campaign\n<|eot_id|>",
+  "wer": 0.2326,
   "stt": {
-    "mode": "host_only_fw_small",
-    "s": 0.03,
-    "x_rt": 1492.52
+    "vad_s": 0.0006284329865593463,
+    "n_windows": 7,
+    "stem_s": 0.12424326500331517,
+    "npu_enc_s": 9.674645662002149,
+    "cpu_tail_s": 0.8308522699953755,
+    "decode_s": 5.6496159759990405
   },
   "llm_stages": {
-    "mode": "host_only_smollm2_135m",
-    "load_s": 4.35,
-    "gen_s": 2.84,
-    "tok_s": 20.0,
-    "n_tok": 57
+    "load_s": 5.087803441987489,
+    "gen_s": 10.379619995001121,
+    "tok_s": 9.3,
+    "n_tok": 97
   },
-  "total_s": 18.09
+  "total_s": 155.45
 }

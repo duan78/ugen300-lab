@@ -2,7 +2,7 @@
   {
     "model": "Qwen3-1.7B-Instruct",
     "status": "ok",
-    "load_s": 10.374589700000797,
+    "load_s": 10.473834517993964,
     "score": 0.5588235294117647,
     "by_category": {
       "culture": 0.8,
@@ -18,7 +18,7 @@
         "raw": "B) Canberra<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 1.24
+        "s": 1.26
       },
       {
         "category": "culture",
@@ -99,7 +99,7 @@
         "raw": "A) L'océan Atl<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.06
+        "s": 2.07
       },
       {
         "category": "langue",
@@ -198,7 +198,7 @@
         "raw": "C) 17 h 3<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 2.06
+        "s": 2.07
       },
       {
         "category": "logique",
@@ -207,7 +207,7 @@
         "raw": "C) 32<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 1.65
+        "s": 1.66
       },
       {
         "category": "logique",
@@ -225,7 +225,7 @@
         "raw": "D) 45<|im_end|>",
         "expected": "C",
         "ok": false,
-        "s": 1.65
+        "s": 1.66
       },
       {
         "category": "logique",
@@ -243,7 +243,7 @@
         "raw": "A) 2,40 €<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.06
+        "s": 2.07
       },
       {
         "category": "logique",
@@ -252,7 +252,7 @@
         "raw": "D) Mercredi<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 1.65
+        "s": 1.66
       },
       {
         "category": "logique",
@@ -261,7 +261,7 @@
         "raw": "D) 10<|im_end|>",
         "expected": "C",
         "ok": false,
-        "s": 1.65
+        "s": 1.66
       },
       {
         "category": "lecture",
@@ -297,7 +297,7 @@
         "raw": "B) Les abeilles<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 1.86
+        "s": 1.87
       },
       {
         "category": "lecture",
@@ -315,10 +315,10 @@
         "raw": "C) Le temps est pluvieux<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.06
+        "s": 2.07
       }
     ],
     "sample": "Je suis un petit robot intelligent, capable de t'accompagner dans tous les domaines, en français.<|im_end|>",
-    "sample_s": 5.36
+    "sample_s": 5.37
   }
 ]

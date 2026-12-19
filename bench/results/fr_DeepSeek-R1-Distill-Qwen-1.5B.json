@@ -2,7 +2,7 @@
   {
     "model": "DeepSeek-R1-Distill-Qwen-1.5B",
     "status": "ok",
-    "load_s": 10.05907070000103,
+    "load_s": 8.669290292993537,
     "score": 0.0,
     "by_category": {
       "culture": 0.0,
@@ -18,7 +18,7 @@
         "raw": "Okay, so I need help with this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -27,7 +27,7 @@
         "raw": "Okay, so I have to answer this<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -36,7 +36,7 @@
         "raw": "Okay, so I need help with this<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -45,7 +45,7 @@
         "raw": "Okay, so I need help answering this<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -54,7 +54,7 @@
         "raw": "Okay, so I need help with a<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -72,7 +72,7 @@
         "raw": "Okay, so I need help with this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -81,7 +81,7 @@
         "raw": "Okay, so I need help with this<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -90,7 +90,7 @@
         "raw": "Okay, so I need help with this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "culture",
@@ -99,7 +99,7 @@
         "raw": "Okay, so I need help figuring this<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -108,7 +108,7 @@
         "raw": "Okay, I need help with this multiple<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -117,7 +117,7 @@
         "raw": "Okay, so I have to figure this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -126,7 +126,7 @@
         "raw": "Okay, so the user is asking for<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -135,7 +135,7 @@
         "raw": "Okay, so I have to figure this<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -144,7 +144,7 @@
         "raw": "Okay, so I need help with this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -153,7 +153,7 @@
         "raw": "Okay, so I have to find the<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -162,7 +162,7 @@
         "raw": "Okay, so the user is asking for<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -171,7 +171,7 @@
         "raw": "Okay, so the user is asking for<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -180,7 +180,7 @@
         "raw": "Okay, I need help with this fill<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "langue",
@@ -189,7 +189,7 @@
         "raw": "Okay, so I have to answer this<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -198,7 +198,7 @@
         "raw": "Pour résoudre ce problème, je<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 3.08
+        "s": 3.09
       },
       {
         "category": "logique",
@@ -207,7 +207,7 @@
         "raw": "Pour résoudre ce problème, je<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -216,7 +216,7 @@
         "raw": "Okay, so I have this question here<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -225,7 +225,7 @@
         "raw": "Pour trouver le nombre correspondant à <｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -234,7 +234,7 @@
         "raw": "Okay, so I have to find out<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -243,7 +243,7 @@
         "raw": "Pour calculer le coût total des <｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -252,7 +252,7 @@
         "raw": "Okay, so I have to answer this<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "logique",
@@ -261,7 +261,7 @@
         "raw": "Pour résoudre ce problème, je<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "lecture",
@@ -270,7 +270,7 @@
         "raw": "Pour résoudre ce problème, je<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "lecture",
@@ -279,7 +279,7 @@
         "raw": "Okay, so I have to answer this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "lecture",
@@ -288,7 +288,7 @@
         "raw": "Okay, so I have to answer this<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "lecture",
@@ -297,7 +297,7 @@
         "raw": "Okay, so I have to find the<｜end▁of▁sentence｜>",
         "expected": "B",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "lecture",
@@ -306,7 +306,7 @@
         "raw": "Okay, so the user is asking for<｜end▁of▁sentence｜>",
         "expected": "A",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       },
       {
         "category": "lecture",
@@ -315,10 +315,10 @@
         "raw": "Okay, so I have to answer this<｜end▁of▁sentence｜>",
         "expected": "C",
         "ok": false,
-        "s": 2.36
+        "s": 2.37
       }
     ],
     "sample": "Alright, the user wants to say \"Présente-toi en une phrase, en français.\" So they're asking for a French phrase that means \"Keep in touch with me.\"\n\nI need to create a simple and clear translation. Maybe something like \"Keep in touch with me.\" That should work<｜end▁of▁sentence｜>",
-    "sample_s": 9.03
+    "sample_s": 9.08
   }
 ]

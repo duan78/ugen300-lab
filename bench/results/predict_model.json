@@ -1,96 +1,96 @@
 {
   "llm_decode": {
-    "bw_eff_gb_s": 15.39,
+    "bw_eff_gb_s": 15.09,
     "bw_min": 8.99,
-    "bw_max": 23.67,
-    "mape_pct": 18.7,
+    "bw_max": 23.31,
+    "mape_pct": 17.9,
     "points": [
       {
-        "model": "DeepSeek-R1-Distill-Qwen-1.5B",
-        "size_mb": 2255.6,
-        "tok_s": 7.79,
-        "pred": 6.82
-      },
-      {
-        "model": "Gemma4-E2B-Instruct",
-        "size_mb": 3340.6,
-        "tok_s": 5.81,
-        "pred": 4.61
-      },
-      {
-        "model": "Llama3.2-1B-Instruct",
-        "size_mb": 1402.4,
-        "tok_s": 10.26,
-        "pred": 10.97
-      },
-      {
-        "model": "Llama3.2-3B-Instruct-v5.1.1",
-        "size_mb": 3370.4,
-        "tok_s": 2.67,
-        "pred": 4.57
-      },
-      {
-        "model": "Qwen2-1.5B-Instruct-Function-Calling-v1",
-        "size_mb": 3365.6,
-        "tok_s": 7.03,
-        "pred": 4.57
+        "model": "Qwen2.5-Coder-1.5B-Instruct",
+        "size_mb": 1678.0,
+        "tok_s": 8.26,
+        "pred": 8.99
       },
       {
         "model": "Qwen2-1.5B-Instruct",
         "size_mb": 1657.6,
-        "tok_s": 8.46,
-        "pred": 9.28
-      },
-      {
-        "model": "Qwen2.5-1.5B-Instruct",
-        "size_mb": 2366.0,
-        "tok_s": 7.05,
-        "pred": 6.5
-      },
-      {
-        "model": "Qwen2.5-Coder-1.5B-Instruct",
-        "size_mb": 1678.0,
-        "tok_s": 8.49,
-        "pred": 9.17
-      },
-      {
-        "model": "Qwen3-1.7B-Instruct",
-        "size_mb": 2880.7,
-        "tok_s": 4.89,
-        "pred": 5.34
+        "tok_s": 8.28,
+        "pred": 9.11
       },
       {
         "model": "Qwen3-4B-Instruct-2507",
         "size_mb": 5656.4,
         "tok_s": 2.13,
-        "pred": 2.72
+        "pred": 2.67
       },
       {
-        "model": "Qwen2-VL-2B-Instruct",
-        "size_mb": 3132.8,
-        "tok_s": 7.09,
-        "pred": 4.91
+        "model": "DeepSeek-R1-Distill-Qwen-1.5B",
+        "size_mb": 2255.6,
+        "tok_s": 7.79,
+        "pred": 6.69
       },
       {
-        "model": "Qwen3-VL-2B-Instruct",
-        "size_mb": 3193.6,
-        "tok_s": 4.98,
-        "pred": 4.82
+        "model": "Qwen2.5-1.5B-Instruct",
+        "size_mb": 2366.0,
+        "tok_s": 6.81,
+        "pred": 6.38
+      },
+      {
+        "model": "Gemma4-E2B-Instruct",
+        "size_mb": 3340.6,
+        "tok_s": 5.81,
+        "pred": 4.52
+      },
+      {
+        "model": "Qwen2-1.5B-Instruct-Function-Calling-v1",
+        "size_mb": 3365.6,
+        "tok_s": 6.93,
+        "pred": 4.48
+      },
+      {
+        "model": "Qwen3-1.7B-Instruct",
+        "size_mb": 2880.7,
+        "tok_s": 4.86,
+        "pred": 5.24
+      },
+      {
+        "model": "Llama3.2-3B-Instruct-v5.1.1",
+        "size_mb": 3370.4,
+        "tok_s": 2.67,
+        "pred": 4.48
+      },
+      {
+        "model": "Llama3.2-1B-Instruct",
+        "size_mb": 1402.4,
+        "tok_s": 10.04,
+        "pred": 10.76
       },
       {
         "model": "Qwen3-VL-4B-Instruct",
         "size_mb": 6523.9,
         "tok_s": 2.36,
-        "pred": 2.36
+        "pred": 2.31
+      },
+      {
+        "model": "Qwen2-VL-2B-Instruct",
+        "size_mb": 3132.8,
+        "tok_s": 6.48,
+        "pred": 4.82
+      },
+      {
+        "model": "Qwen3-VL-2B-Instruct",
+        "size_mb": 3193.6,
+        "tok_s": 4.73,
+        "pred": 4.73
       }
     ]
   },
   "vision_sync_latency": {
-    "n": 112,
-    "k_ms": 7.92,
-    "p_input_MB": 0.246,
-    "q_GOPS": 0.407,
-    "r2_log": 0.698,
-    "median_rel_err_pct": 42.5
+    "n": 217,
+    "k_ms": 8.208,
+    "p_input_MB": 0.261,
+    "q_GOPS": 0.381,
+    "r2_log": 0.657,
+    "median_rel_err_pct": 39.0
   }
 }

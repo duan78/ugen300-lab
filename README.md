@@ -78,6 +78,25 @@ Results land in `bench/results/` (one JSON per model + aggregated reports).
 **No NPU / weak host?** Everything measurable without the module is in [HOST_ONLY.md](HOST_ONLY.md)
 (faster-whisper CPU 2.3–4.7× RT · SmolLM2-135M 15–24 tok/s · BM25+MiniLM RAG).
 
+## Quick start (Ubuntu 24.04 / Linux, module plugged in)
+
+Full validated procedure: [docs/UBUNTU.md](docs/UBUNTU.md). TL;DR :
+
+```bash
+# paquets Linux officiels ASUS (HailoRT 5.3.0) : hailort + hailort-usb-driver .deb
+pkexec apt install -y ./hailort-usb-driver_5.3.0_amd64.deb ./hailort_5.3.0_amd64.deb
+pkexec hailo_usb_loader fw-update        # puis rebrancher le dongle si demandé
+sudo cp scripts/linux/99-hailo-ugen300.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules
+scripts/linux/preflight.sh                # santé : USB, hailortcli scan, firmware, python
+python3 -m unittest discover -s tests -v # tests (stdlib)
+.venv/bin/python bench/run_all.py --quick # benches (voir docs/UBUNTU.md pour le venv)
+```
+
+Linux helpers in `scripts/linux/`: `preflight.sh` (USB + `hailortcli scan` + firmware + bindings),
+`recover_ugen300.sh` (reset USB logiciel `usbreset` si le module se fige — équivalent Linux du
+restart `pnputil` de `watchdog.py`), `watchdog.sh`, `usb_autosuspend_off.sh`, règle udev
+`99-hailo-ugen300.rules`.
+
 ## Measured on the module — full results table
 
 | Use case | Model / method | Measured perf |

@@ -3,7 +3,7 @@
   "audio": "fr_60s.wav",
   "audio_s": 68.5,
   "penalty": 1.0,
-  "processing_s": 72.29,
+  "processing_s": 71.98,
   "realtime": 0.95,
   "wer": 16.7,
   "chars": 1155
@@ -12,8 +12,8 @@
   "audio": "fr_60s.wav",
   "audio_s": 68.5,
   "penalty": 1.2,
-  "processing_s": 67.14,
-  "realtime": 1.02,
+  "processing_s": 66.86,
+  "realtime": 1.03,
   "wer": 21.2,
   "chars": 1085
  },
@@ -21,63 +21,9 @@
   "audio": "fr_60s.wav",
   "audio_s": 68.5,
   "penalty": 1.4,
-  "processing_s": 77.22,
+  "processing_s": 76.94,
   "realtime": 0.89,
   "wer": 15.3,
   "chars": 1166
- },
- {
-  "audio": "en_60s.wav",
-  "audio_s": 62.1,
-  "penalty": 1.0,
-  "processing_s": 46.57,
-  "realtime": 1.33,
-  "wer": 4.1,
-  "chars": 954
- },
- {
-  "audio": "en_60s.wav",
-  "audio_s": 62.1,
-  "penalty": 1.2,
-  "processing_s": 46.56,
-  "realtime": 1.33,
-  "wer": 1.7,
-  "chars": 979
- },
- {
-  "audio": "en_60s.wav",
-  "audio_s": 62.1,
-  "penalty": 1.4,
-  "processing_s": 49.93,
-  "realtime": 1.24,
-  "wer": 11.0,
-  "chars": 886
- },
- {
-  "audio": "fr_30s.wav",
-  "audio_s": 47.9,
-  "penalty": 1.0,
-  "processing_s": 47.51,
-  "realtime": 1.01,
-  "wer": 15.5,
-  "chars": 757
- },
- {
-  "audio": "fr_30s.wav",
-  "audio_s": 47.9,
-  "penalty": 1.2,
-  "processing_s": 46.49,
-  "realtime": 1.03,
-  "wer": 15.5,
-  "chars": 750
- },
- {
-  "audio": "fr_30s.wav",
-  "audio_s": 47.9,
-  "penalty": 1.4,
-  "processing_s": 47.21,
-  "realtime": 1.02,
-  "wer": 18.6,
-  "chars": 741
  }
 ]
