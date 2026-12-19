@@ -87,7 +87,7 @@ Aucun LLM 7B/8B .hef public à ce jour ; plafond pratique ≈ 3 B params INT4 / 
 |---|---|---|---|
 | **Matrice 8 Go — combos LLM+STT+RAG+vision** | `dram_8gb_matrix.json` | **[5.5] re-mesuré 19/12** | **combo1 OK (6 085 Mo)** : Qwen3-4B (5 656, 22 s) + Whisper-Small (408) + MiniLM (11,7) + yolox_tiny (8,9) coexistent — l'« erreur 91 » de 5.3.0 était bien un bug runtime, pas une limite DRAM. **combo3 OK (4 778 Mo)** : Gemma4-E2B + Whisper-Medium + TinyCLIP. **combo2 KO à 3 194 Mo** : 2ᵉ GenAI (LLM après VLM) → erreur 6 = règle « 1 GenAI par VDevice », pas la DRAM. **combo4 KO à 6 533 Mo** : après Qwen3-VL-4B (6 524), yolox_tiny (8,9) charge et tourne encore, puis MiniLM (11,7) → « Communication closed » = plafond résident atteint ≈ **6,53–6,55 Go**. |
 | **Plafond résident — Qwen3-VL-4B (6,52 Go) seul** | `dram_8gb_ceiling_4b_vlm.json` | [W] | 4B-VLM charge OK ; ensuite Whisper-Small → erreur 62, yolov26s/depth → « Communication closed », Qwen2.5-1.5B → erreur 98. Plafond résident ≈ **6,8 Go HEF cumulés** au-dessus duquel plus rien ne charge. |
-| **17 modèles vision simultanés** | `multimodel_limits.json` | **[5.3]** | **Anomalie** : rapporte `max_concurrent_models_loaded: 1` (timeout dès le 2ᵉ modèle de 13 Mo) — contredit les 17 modèles coexistants connus [W] et le combo 6,08 Go [5.5]. Probable artefact « wedge » 5.3.0. **À refaire sous 5.5.0.** |
+| **17 modèles vision simultanés (hétérogènes)** | `multimodel_limits.json` | **[5.5] re-mesuré 19/12** | **17 modèles chargés et exécutés en round-robin sur 1 VDevice** (273,8 Mo résidents) ; échec au 18ᵉ (yolov8m_pose) avec `HAILO_RESOURCE_EXHAUSTED(81)` — **la limite est la table des contextes USB (~64 contextes), pas la DRAM** (274 Mo sur 8 Go !). Cycle complet 17 modèles : 674 ms (25,2 inf/s au total). L'anomalie « 1 modèle » [5.3] était un artefact runtime — bouclée. |
 | **Coexistence GenAI+STT+vision (4 modèles)** | `multimodel_genai_coexistence.json` | [W] | yolo26s + MiniLM + **Qwen2.5-1.5B (LLM)** + Whisper-Tiny : tout OK sur un VDevice partagé, re-check vision post-GenAI OK (30 ms). |
 | **LLM + vision en parallèle** | `coexist_genai_stt_vision.json` | [5.5] | LLM 9,9 tok/s **plein régime** pendant que la vision tombe à **0,43 img/s** → ne pas paralléliser, **alterner**. |
 | **HEF joint vs 2 HEF séparés** | `multinet_joined_vs_separate.json` | [5.5] | async8 : 2 HEF séparés **gagnent** (543,9 vs 488,7 paires/s) — compiler des HEF multi-networks n'apporte rien en throughput. |
@@ -136,7 +136,7 @@ flux vocal continu (streaming), TTS (aucun décodeur HEF existant).
 | L11 | **LLM + vision parallèles : vision s'effondre** (0,43 img/s) | `coexist_genai_stt_vision` [5.5] | alterner les phases |
 | L12 | **HEF défectueux / incompatibles** | `efficientformer_l1` crash le module (2 OS) ; `yolov5{n,s,m}_seg_hpp` rejetés sur Linux (HRPC) | skip-list |
 | L13 | **Pas de TTS, diarization, ni 7B+** en .hef Hailo-10H | MODEL_INVENTORY §5 | Kokoro encoder seul ; host-only pour le reste |
-| L14 | **Balayage multi-modèles vision encore pollué par 5.3.0** | `multimodel_limits` [5.3] rapporte « 1 modèle concurrent » (timeout dès le 2ᵉ, artefact runtime) vs 17 connus [W] ; la matrice 8 Go a été re-mesurée sous 5.5.0 (§2) | refaire le balayage sous 5.5.0 (axe 2, B3) |
+| L14 | ~~Résultats DRAM/multi-modèles pollués par 5.3.0~~ **Résolue 19/12** | `dram_8gb_matrix` et `multimodel_limits` re-mesurés sous 5.5.0 : combo 6 085 Mo OK, **17 modèles vision simultanés**, limite = table des contextes USB (`RESOURCE_EXHAUSTED(81)` à 274 Mo de DRAM utilisée) | — |
 | L15 | **Métrique E2E voice_qa non normalisée** (init hôte dans le total : 155 s) | `voice_qa.json` [5.5] | bench chaud séparé de l'init (axe 3) |
 | L16 | **RAG dense frais cassé** (embedder v2a cos 0,18 sur ce run) | `npu_rag_benchmark.json` [5.5] | revalider/recompiler MiniLM custom ; BM25 en attendant |
 
@@ -175,8 +175,11 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 2. **Affiner le plafond résident sur Linux 5.5.0** : balayage descendant après Qwen3-VL-4B (HEF de
    16/8/4/2 Mo) pour borner le plafond entre 6 533 et 6 545 Mo, et refaire
    `dram_8gb_ceiling_4b_vlm` [W → 5.5] pour comparer les signatures d'échec.
-3. **Élucider l'anomalie `multimodel_limits`** (rapporte 1 modèle concurrent [5.3] vs 17 connus [W]) :
-   re-balayage N=2..20 petits HEF sous 5.5.0 + comptage des contextes USB (~64).
+3. ~~**Élucider l'anomalie `multimodel_limits`**~~ **✅ fait 19/12** : 17 modèles vision hétérogènes
+   coexistent sous 5.5.0 (274 Mo), échec au 18ᵉ par `HAILO_RESOURCE_EXHAUSTED(81)` = **table des
+   contextes USB saturée, pas la DRAM**. Reste optionnel : comptage fin des contextes par HEF
+   (17 modèles ≈ 60+ contextes, cohérent avec le documented ~64) pour prédire le stacking maximal
+   par type de HEF (les multi-contextes comme les HPP/détections multi-résolutions comptent plus).
 4. **Soak thermique GenAI** (nouveau `bench/bench_thermal_genai.py`, sur le modèle de
    `bench_thermal_soak.py`) : LLM Qwen3-4B decode continu 30–60 min, échantillonnage
    `control.get_chip_temperature` + tok/s toutes les 10 s, détection de throttling. Complète le
@@ -214,7 +217,7 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 
 | Priorité | Éléments | Pourquoi |
 |---|---|---|
-| **P0** | ~~B1~~ ✅ fait 19/12, reste **B3, B2** | La matrice 8 Go est re-mesurée sous 5.5.0 (plafond ≈ 6,53 Go, combo 6,1 Go validé) ; le balayage multi-modèles [5.3] fausse encore la recommandation de concurrence |
+| **P0** | ~~B1, B3~~ ✅ faits 19/12, reste **B2** | Matrice 8 Go re-mesurée (plafond ≈ 6,53 Go, combo 6,1 Go validé) et anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) ; reste à borner finement le plafond (B2) |
 | **P1** | A1 (surtout le modèle Function-Calling), B4, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
 | **P2** | A2, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
 

@@ -1,22 +1,118 @@
 {
-  "max_concurrent_models_loaded": 1,
-  "total_resident_hef_mb": 5.12,
+  "max_concurrent_models_loaded": 17,
+  "total_resident_hef_mb": 273.82,
   "failed_at": {
-    "index": 2,
-    "name": "yolo26s",
-    "size_mb": 13.82,
-    "cum_mb_before": 5.12,
-    "error": "Received a timeout - hailort has failed because a timeout had occurred"
+    "index": 18,
+    "name": "yolov8m_pose",
+    "size_mb": 29.34,
+    "cum_mb_before": 273.82,
+    "error": "libhailort failed with error: 81 (HAILO_RESOURCE_EXHAUSTED)"
   },
-  "full_stack_cycle_ms": 19.81,
-  "full_stack_fps": 50.47,
-  "total_inferences_per_sec": 50.47,
+  "full_stack_cycle_ms": 674.21,
+  "full_stack_fps": 1.48,
+  "total_inferences_per_sec": 25.21,
   "models": [
     {
       "name": "yolo26n",
       "size_mb": 5.12,
-      "load_ms": 445.2,
-      "rr_mean_ms": 19.81
+      "load_ms": 443.8,
+      "rr_mean_ms": 23.52
+    },
+    {
+      "name": "yolo26s",
+      "size_mb": 13.82,
+      "load_ms": 451.8,
+      "rr_mean_ms": 22.93
+    },
+    {
+      "name": "yolov8s_pose",
+      "size_mb": 13.8,
+      "load_ms": 526.4,
+      "rr_mean_ms": 25.07
+    },
+    {
+      "name": "yolo26s_seg",
+      "size_mb": 18.26,
+      "load_ms": 713.8,
+      "rr_mean_ms": 38.76
+    },
+    {
+      "name": "scrfd_10g",
+      "size_mb": 4.62,
+      "load_ms": 332.2,
+      "rr_mean_ms": 20.41
+    },
+    {
+      "name": "arcface_mobilefacenet",
+      "size_mb": 2.67,
+      "load_ms": 66.4,
+      "rr_mean_ms": 4.58
+    },
+    {
+      "name": "hand_landmark_lite",
+      "size_mb": 1.28,
+      "load_ms": 133.7,
+      "rr_mean_ms": 6.51
+    },
+    {
+      "name": "mobilenetv4_small",
+      "size_mb": 3.55,
+      "load_ms": 84.3,
+      "rr_mean_ms": 4.92
+    },
+    {
+      "name": "paddle_ocr_v5_det",
+      "size_mb": 5.16,
+      "load_ms": 325.7,
+      "rr_mean_ms": 58.39
+    },
+    {
+      "name": "paddle_ocr_v5_rec",
+      "size_mb": 5.12,
+      "load_ms": 219.8,
+      "rr_mean_ms": 13.89
+    },
+    {
+      "name": "depth_anything_v2",
+      "size_mb": 24.32,
+      "load_ms": 314.3,
+      "rr_mean_ms": 18.67
+    },
+    {
+      "name": "siglip2_image",
+      "size_mb": 102.74,
+      "load_ms": 911.1,
+      "rr_mean_ms": 19.57
+    },
+    {
+      "name": "all_minilm_l6_v2",
+      "size_mb": 12.34,
+      "load_ms": 197.4,
+      "rr_mean_ms": 8.46
+    },
+    {
+      "name": "real_esrgan_x2",
+      "size_mb": 35.96,
+      "load_ms": 905.0,
+      "rr_mean_ms": 326.53
+    },
+    {
+      "name": "zero_dce",
+      "size_mb": 0.88,
+      "load_ms": 289.0,
+      "rr_mean_ms": 18.3
+    },
+    {
+      "name": "dncnn_color_blind",
+      "size_mb": 1.52,
+      "load_ms": 237.7,
+      "rr_mean_ms": 32.38
+    },
+    {
+      "name": "yolo26m",
+      "size_mb": 22.66,
+      "load_ms": 613.8,
+      "rr_mean_ms": 31.28
     }
   ]
 }
