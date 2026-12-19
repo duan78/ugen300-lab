@@ -1,0 +1,203 @@
+{
+  "model": "Qwen3-4B-Instruct-2507.hef",
+  "minutes": 2.0,
+  "max_generated_tokens": 256,
+  "sample_s": 5.0,
+  "temperature_source": "control.get_chip_temperature OK {'equals': <bound method PyCapsule.equals of <hailo_platform.pyhailort._pyhailort.TemperatureInfo object at 0x7a598bd5d0b0>>, 'sample_count': 1, 'ts0_temperature': 26.590999603271484, 'ts1_temperature': 26.642000198364258}",
+  "sessions_completed": 1,
+  "session_errors": 0,
+  "samples": [
+    {
+      "t_s": 5.4,
+      "tok_s": 1.68,
+      "temp": [
+        27.2,
+        27.3
+      ]
+    },
+    {
+      "t_s": 10.6,
+      "tok_s": 2.1,
+      "temp": [
+        27.4,
+        27.4
+      ]
+    },
+    {
+      "t_s": 15.8,
+      "tok_s": 2.1,
+      "temp": [
+        27.4,
+        27.4
+      ]
+    },
+    {
+      "t_s": 21.0,
+      "tok_s": 2.1,
+      "temp": [
+        27.5,
+        27.5
+      ]
+    },
+    {
+      "t_s": 26.3,
+      "tok_s": 2.1,
+      "temp": [
+        27.5,
+        27.5
+      ]
+    },
+    {
+      "t_s": 31.5,
+      "tok_s": 2.11,
+      "temp": [
+        27.6,
+        27.6
+      ]
+    },
+    {
+      "t_s": 36.7,
+      "tok_s": 2.11,
+      "temp": [
+        27.8,
+        27.8
+      ]
+    },
+    {
+      "t_s": 41.9,
+      "tok_s": 2.11,
+      "temp": [
+        27.7,
+        27.8
+      ]
+    },
+    {
+      "t_s": 47.2,
+      "tok_s": 2.1,
+      "temp": [
+        27.8,
+        27.8
+      ]
+    },
+    {
+      "t_s": 52.4,
+      "tok_s": 2.11,
+      "temp": [
+        27.9,
+        27.8
+      ]
+    },
+    {
+      "t_s": 57.6,
+      "tok_s": 2.11,
+      "temp": [
+        27.9,
+        27.8
+      ]
+    },
+    {
+      "t_s": 62.9,
+      "tok_s": 2.11,
+      "temp": [
+        27.9,
+        28.0
+      ]
+    },
+    {
+      "t_s": 68.1,
+      "tok_s": 2.11,
+      "temp": [
+        28.1,
+        28.1
+      ]
+    },
+    {
+      "t_s": 73.3,
+      "tok_s": 2.1,
+      "temp": [
+        28.1,
+        28.0
+      ]
+    },
+    {
+      "t_s": 78.5,
+      "tok_s": 2.11,
+      "temp": [
+        28.0,
+        28.1
+      ]
+    },
+    {
+      "t_s": 83.8,
+      "tok_s": 2.11,
+      "temp": [
+        28.1,
+        28.1
+      ]
+    },
+    {
+      "t_s": 89.0,
+      "tok_s": 2.11,
+      "temp": [
+        28.2,
+        28.2
+      ]
+    },
+    {
+      "t_s": 94.2,
+      "tok_s": 2.11,
+      "temp": [
+        28.2,
+        28.2
+      ]
+    },
+    {
+      "t_s": 99.4,
+      "tok_s": 2.1,
+      "temp": [
+        28.2,
+        28.4
+      ]
+    },
+    {
+      "t_s": 104.7,
+      "tok_s": 2.1,
+      "temp": [
+        28.3,
+        28.3
+      ]
+    },
+    {
+      "t_s": 109.9,
+      "tok_s": 2.11,
+      "temp": [
+        28.7,
+        28.4
+      ]
+    },
+    {
+      "t_s": 115.1,
+      "tok_s": 2.1,
+      "temp": [
+        28.4,
+        28.4
+      ]
+    },
+    {
+      "t_s": 120.3,
+      "tok_s": 2.11,
+      "temp": [
+        28.4,
+        28.4
+      ]
+    }
+  ],
+  "tok_s_first_third": 2.04,
+  "tok_s_last_third": 2.11,
+  "drift_pct": 3.08,
+  "tok_s_min": 1.68,
+  "tok_s_max": 2.11,
+  "temp_first_third": 27.5,
+  "temp_last_third": 28.3,
+  "temp_max": 28.7
+}
