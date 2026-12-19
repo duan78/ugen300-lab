@@ -1,65 +1,38 @@
-[
-  {
-    "model": "Qwen2-VL-2B-Instruct.hef",
-    "load_s": 10.23,
-    "frame_shape": [
-      336,
-      336,
-      3
-    ],
-    "zidane": {
-      "time_s": 9.14,
-      "answer": "I'm sorry, but as an AI language model, I do not have the ability to see or interpret images. However, I can help you with any questions you have about the photo or any other topic. Is there anything else I can assist you with? Please let me know!"
+{
+  "model": "Qwen2-VL-2B-Instruct.hef",
+  "load_s": 10.4,
+  "input_frame_shape": [
+    336,
+    336,
+    3
+  ],
+  "rows": [
+    {
+      "task": "ocr",
+      "question": "Read all text in this image verbatim, especially the SERIAL number and TOTAL POWER.",
+      "ttft_s": 1.03,
+      "total_s": 4.59,
+      "tokens": 26,
+      "decode_tok_s": 7.31,
+      "answer": "The text in the image is in a different language and does not contain any specific information about the serial number or total power."
     },
-    "receipt_turn1_json": {
-      "time_s": 3.3,
-      "answer": "{\"total\": 100, \"subtotal\": 10!}"
+    {
+      "task": "chart",
+      "question": "Which bar is the tallest and what are the numeric values for YOLO, POSE, and DEPTH?",
+      "ttft_s": 1.02,
+      "total_s": 5.01,
+      "tokens": 29,
+      "decode_tok_s": 7.28,
+      "answer": "The bar is YOLO, the numeric values are 100, 100, and 100 respectively."
     },
-    "receipt_turn2_multiturn_kv": {
-      "time_s": 3.33,
-      "answer": "If you pay with a $50 bill, you should receive $0.00 in change."
+    {
+      "task": "counting",
+      "question": "Count how many red circles and how many blue squares are in this image, and describe their positions (top vs bottom).",
+      "ttft_s": 1.02,
+      "total_s": 5.71,
+      "tokens": 34,
+      "decode_tok_s": 7.25,
+      "answer": "There are 3 red circles and 2 blue squares in the image. The red circles are positioned at the top, and the blue squares are at the bottom."
     }
-  },
-  {
-    "model": "Qwen3-VL-2B-Instruct.hef",
-    "load_s": 11.1,
-    "frame_shape": [
-      288,
-      512,
-      3
-    ],
-    "zidane": {
-      "time_s": 17.56,
-      "answer": "Based on the image provided, there are two men in the photo.\n\n- **The man on the left:** He is wearing a dark suit, a light-colored shirt, and a dark tie. He is pointing with his right hand and appears to be shouting or yelling.\n- **The man on the right:** He is wearing a dark suit and a light-colored shirt. He is looking towards the left"
-    },
-    "receipt_turn1_json": {
-      "time_s": 9.2,
-      "answer": "```json\n{\n  \"subtotal\": \"12.50\",\n  \"tax\": \"1.25\",\n  \"total\": \"13.75\"\n}\n```"
-    },
-    "receipt_turn2_multiturn_kv": {
-      "time_s": 10.2,
-      "answer": "Based on the receipt provided, the total amount is $13.75. If you pay with a $50 bill, you would receive the following change:\n\n$50.00 - $13.75 ="
-    }
-  },
-  {
-    "model": "Qwen3-VL-4B-Instruct.hef",
-    "load_s": 26.92,
-    "frame_shape": [
-      288,
-      512,
-      3
-    ],
-    "zidane": {
-      "time_s": 37.45,
-      "answer": "This photo contains **two men**.\n\nThey are both wearing **dark suits** \u2014 one is in a black suit, and the other is in a dark grey or charcoal suit \u2014 along with **white shirts** and **dark ties**.\n\nTheir ties are **black**.\n\nThe man on the left is pointing emphatically with his right hand, while the man on the right is looking on with a"
-    },
-    "receipt_turn1_json": {
-      "time_s": 18.11,
-      "answer": "{\n  \"subtotal\": 25.50,\n  \"tax\": 2.60,\n  \"total\": 27.50\n}"
-    },
-    "receipt_turn2_multiturn_kv": {
-      "time_s": 21.83,
-      "answer": "You should receive **$22.50** in change.\n\nHere\u2019s the calculation:\n\n- Amount paid: $50.00  \n- Total due: $27.50  \n- Change = $50."
-    }
-  }
-]
+  ]
+}

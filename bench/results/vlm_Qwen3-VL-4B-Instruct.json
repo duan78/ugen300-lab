@@ -3,7 +3,7 @@
     "model": "Qwen3-VL-4B-Instruct",
     "status": "ok",
     "size_mb": 6523.9,
-    "load_s": 28.12802759999977,
+    "load_s": 30.092620066992822,
     "frame_shape": [
       288,
       512,
@@ -15,18 +15,18 @@
         "case": "caption",
         "text_tokens": 6.0,
         "output_tokens": 129.0,
-        "ttft_s": 3.5079202000015357,
-        "total_s": 57.765141899999435,
-        "decode_tok_s": 2.3591329594380053,
-        "tok_s_end_to_end": 2.2331806995872934,
+        "ttft_s": 3.5117461050103884,
+        "total_s": 57.90217368600133,
+        "decode_tok_s": 2.353355281302018,
+        "tok_s_end_to_end": 2.2278956347918175,
         "runs": [
           {
             "text_tokens": 6,
             "output_tokens": 129,
-            "ttft_s": 3.5079202000015357,
-            "total_s": 57.765141899999435,
-            "decode_tok_s": 2.3591329594380053,
-            "tok_s_end_to_end": 2.2331806995872934,
+            "ttft_s": 3.5117461050103884,
+            "total_s": 57.90217368600133,
+            "decode_tok_s": 2.353355281302018,
+            "tok_s_end_to_end": 2.2278956347918175,
             "answer": "This is a digitally manipulated image, likely a meme, featuring two prominent football (soccer) managers in a dramatic, confrontational pose.\n\nThe image is composed of two figures superimposed over a blurred, colorful background that resembles a stadium crowd, with dominant blue and purple hues. The lighting on the figures is also stylized with a cool, blue tint, giving them a surreal, almost cinematic quality.\n\nOn the left, a man with a bald head and a dark suit is depicted in a highly animated, aggressive posture. He is leaning forward, mouth open as if shouting or yelling, and his right arm is extended, pointing accusing"
           }
         ]
@@ -35,18 +35,18 @@
         "case": "count",
         "text_tokens": 13.0,
         "output_tokens": 9.0,
-        "ttft_s": 3.5013244000001578,
-        "total_s": 6.925474799998483,
-        "decode_tok_s": 2.3363459735892187,
-        "tok_s_end_to_end": 1.2995498879011114,
+        "ttft_s": 3.5057332440046594,
+        "total_s": 6.933044100005645,
+        "decode_tok_s": 2.33419153853306,
+        "tok_s_end_to_end": 1.2981310763612006,
         "runs": [
           {
             "text_tokens": 13,
             "output_tokens": 9,
-            "ttft_s": 3.5013244000001578,
-            "total_s": 6.925474799998483,
-            "decode_tok_s": 2.3363459735892187,
-            "tok_s_end_to_end": 1.2995498879011114,
+            "ttft_s": 3.5057332440046594,
+            "total_s": 6.933044100005645,
+            "decode_tok_s": 2.33419153853306,
+            "tok_s_end_to_end": 1.2981310763612006,
             "answer": "There are two people in the image."
           }
         ]

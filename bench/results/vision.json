@@ -1,7 +1,0 @@
-[
-  {
-    "model": "yolo11s_kitti",
-    "status": "error",
-    "error": "HEF file is not compatible with device. See hailort.log for more information"
-  }
-]

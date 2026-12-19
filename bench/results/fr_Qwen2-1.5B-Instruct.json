@@ -2,7 +2,7 @@
   {
     "model": "Qwen2-1.5B-Instruct",
     "status": "ok",
-    "load_s": 8.877100699999573,
+    "load_s": 9.0324958019919,
     "score": 0.5,
     "by_category": {
       "culture": 0.6,
@@ -18,7 +18,7 @@
         "raw": "B) Canberra<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 0.69
+        "s": 0.68
       },
       {
         "category": "culture",
@@ -45,7 +45,7 @@
         "raw": "D) La Garonne<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.92
+        "s": 0.91
       },
       {
         "category": "culture",
@@ -81,7 +81,7 @@
         "raw": "C) Le yen<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 0.8
+        "s": 0.79
       },
       {
         "category": "culture",
@@ -117,7 +117,7 @@
         "raw": "C) viendra<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.79
+        "s": 0.8
       },
       {
         "category": "langue",
@@ -126,7 +126,7 @@
         "raw": "B) vif<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 0.79
+        "s": 0.8
       },
       {
         "category": "langue",
@@ -225,7 +225,7 @@
         "raw": "C) 30<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 0.92
+        "s": 0.91
       },
       {
         "category": "logique",
@@ -288,7 +288,7 @@
         "raw": "C) Sam<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.67
+        "s": 0.68
       },
       {
         "category": "lecture",
@@ -297,7 +297,7 @@
         "raw": "C) Les fleurs<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 1.22
+        "s": 1.23
       },
       {
         "category": "lecture",
@@ -306,7 +306,7 @@
         "raw": "A) Bateau<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 0.79
+        "s": 0.8
       },
       {
         "category": "lecture",
@@ -319,6 +319,6 @@
       }
     ],
     "sample": "\"Je suis une intelligence artificielle créée par Alibaba Cloud.\"<|im_end|>",
-    "sample_s": 2.11
+    "sample_s": 2.1
   }
 ]

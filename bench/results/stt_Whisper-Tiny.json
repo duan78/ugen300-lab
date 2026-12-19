@@ -3,7 +3,7 @@
     "model": "Whisper-Tiny",
     "status": "ok",
     "size_mb": 75.4,
-    "load_s": 1.8066023999999743,
+    "load_s": 9.54281595100474,
     "results": [
       {
         "audio": "en_30s",
@@ -11,15 +11,15 @@
         "task": "transcribe",
         "duration_s": 41.9,
         "process_s": {
-          "n": 2,
-          "mean": 3.9063079500010645,
-          "median": 3.9063079500010645,
-          "p95": 3.915328600000066,
-          "min": 3.8972873000020627,
-          "max": 3.915328600000066
+          "n": 1,
+          "mean": 3.9270003370038467,
+          "median": 3.9270003370038467,
+          "p95": 3.9270003370038467,
+          "min": 3.9270003370038467,
+          "max": 3.9270003370038467
         },
-        "real_time_factor": 0.09322930668260297,
-        "speed_x_realtime": 10.726240874068461,
+        "real_time_factor": 0.09372315840104646,
+        "speed_x_realtime": 10.6697215187835,
         "wer": 0.034782608695652174,
         "reference": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board, and the results are encouraging. Power consumption dropped by fifteen percent, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost four minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday, and the report is expected within ten working days. If the results hold, we can move to the pilot build as planned.",
         "transcript": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board, and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step. step, which still takes almost four minutes per unit on the production line. Manufacturing asked us to bring that under 1 minute before the end of the quarter. Quality assurance will start the next test campaign on Monday, and the report is expected within ten working days. If the results hold, we can move to the pilot build as planned."
@@ -30,15 +30,15 @@
         "task": "transcribe",
         "duration_s": 5.765,
         "process_s": {
-          "n": 2,
-          "mean": 0.48965284999940195,
-          "median": 0.48965284999940195,
-          "p95": 0.49092559999917285,
-          "min": 0.48838009999963106,
-          "max": 0.49092559999917285
+          "n": 1,
+          "mean": 0.48982469899056014,
+          "median": 0.48982469899056014,
+          "p95": 0.48982469899056014,
+          "min": 0.48982469899056014,
+          "max": 0.48982469899056014
         },
-        "real_time_factor": 0.08493544666078091,
-        "speed_x_realtime": 11.773647391222253,
+        "real_time_factor": 0.08496525567919518,
+        "speed_x_realtime": 11.769516751361495,
         "wer": 0.0,
         "reference": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village.",
         "transcript": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
@@ -49,15 +49,15 @@
         "task": "transcribe",
         "duration_s": 62.125,
         "process_s": {
-          "n": 2,
-          "mean": 4.764821500000835,
-          "median": 4.764821500000835,
-          "p95": 4.768238000000565,
-          "min": 4.761405000001105,
-          "max": 4.768238000000565
+          "n": 1,
+          "mean": 4.773726922008791,
+          "median": 4.773726922008791,
+          "p95": 4.773726922008791,
+          "min": 4.773726922008791,
+          "max": 4.773726922008791
         },
-        "real_time_factor": 0.07669732796782028,
-        "speed_x_realtime": 13.038263867804725,
+        "real_time_factor": 0.07684067480094633,
+        "speed_x_realtime": 13.013940892508723,
         "wer": 0.12790697674418605,
         "reference": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, they argued about safety brakes, and they worried that speeds of thirty miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first data network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago.",
         "transcript": "Ladies and gentlemen, welcome to the lecture this evening on the history of the Railway. In a 1004 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle of the century trains were carrying major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track age, they argued a good about safety breaks, and they worried that speeds of 30 miles an hour might be harmful to the human body. the patients became the proud gateways of their towns, and hotel chains, time tables, and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first date in network, letting it dispatcher know where every train was. When the auto-mobile arrived many branch lines closed, but high-speed rail has brought the passengers back. Today a train leaves Paris and arrives in the own two hours later, and the same journey took most of a day a century ago."
@@ -68,18 +68,18 @@
         "task": "transcribe",
         "duration_s": 47.925,
         "process_s": {
-          "n": 2,
-          "mean": 3.49495829999978,
-          "median": 3.49495829999978,
-          "p95": 3.4954090999999607,
-          "min": 3.4945074999995995,
-          "max": 3.4954090999999607
+          "n": 1,
+          "mean": 3.4971354070003144,
+          "median": 3.4971354070003144,
+          "p95": 3.4971354070003144,
+          "min": 3.4971354070003144,
+          "max": 3.4971354070003144
         },
-        "real_time_factor": 0.07292557746478415,
-        "speed_x_realtime": 13.71260996161328,
+        "real_time_factor": 0.0729710048409038,
+        "speed_x_realtime": 13.70407331213632,
         "wer": 0.4573643410852713,
         "reference": "Bonjour a tous, et merci d etre presents pour la revue de projet de ce jour. Pendant les trois dernieres semaines, l equipe d ingenierie a teste la nouvelle carte de capteurs, et les resultats sont encourageants. La consommation energetique a baisse de quinze pour cent, ce qui nous donne deux jours d autonomie supplementaires sur le terrain. Le point qui reste a resoudre est l etalonnage, qui prend encore pres de quatre minutes par unite sur la chaine de production. La fabrication nous a demandes de descendre sous la minute avant la fin du trimestre. L assurance qualite lancera la prochaine campagne d essais lundi, et le rapport est attendu sous dix jours ouvrables. Si les resultats se confirment, nous pourrons passer a la phase pilote comme prevu.",
-        "transcript": "Bonjour \u00e0 tous et merci d'\u00eatre pr\u00e9sent pour la revue de projet de ce jour. Pendant les trois derniers semaines, elle \u00e9quipait un g\u00e9nierie \u00e0 test la nouvelle carte de capteur et les r\u00e9sultats sont enc \u00e9nerg\u00e9tique \u00e0 bestes de 15 % ceux qui nous donnent deux jours des autonomies suppl\u00e9mentaires sur le terrain. Le point qui reste \u00e0 r\u00e9soudre et telle et telle au nage, qui prend encore pr\u00e8s de 4 minutes par une aille de sur demande de descendre sous la minute avant la fin du trimestre. Elle a sur en scalit\u00e9 l'en sera la prochaine campagne d' si les r\u00e9sultats se confirmen, nous pourront passer \u00e0 la phase pilote comme pr\u00e9vu."
+        "transcript": "Bonjour à tous et merci d'être présent pour la revue de projet de ce jour. Pendant les trois derniers semaines, elle équipait un génierie à test la nouvelle carte de capteur et les résultats sont enc énergétique à bestes de 15 % ceux qui nous donnent deux jours des autonomies supplémentaires sur le terrain. Le point qui reste à résoudre et telle et telle au nage, qui prend encore près de 4 minutes par une aille de sur demande de descendre sous la minute avant la fin du trimestre. Elle a sur en scalité l'en sera la prochaine campagne d' si les résultats se confirmen, nous pourront passer à la phase pilote comme prévu."
       },
       {
         "audio": "fr_30s",
@@ -87,18 +87,18 @@
         "task": "translate",
         "duration_s": 47.925,
         "process_s": {
-          "n": 2,
-          "mean": 3.9581142000024556,
-          "median": 3.9581142000024556,
-          "p95": 3.9592923000018345,
-          "min": 3.9569361000030767,
-          "max": 3.9592923000018345
+          "n": 1,
+          "mean": 3.961322041999665,
+          "median": 3.961322041999665,
+          "p95": 3.961322041999665,
+          "min": 3.961322041999665,
+          "max": 3.961322041999665
         },
-        "real_time_factor": 0.08258975899848629,
-        "speed_x_realtime": 12.108038722068773,
+        "real_time_factor": 0.08265669362544946,
+        "speed_x_realtime": 12.098233744158701,
         "wer": null,
         "reference": "Bonjour a tous, et merci d etre presents pour la revue de projet de ce jour. Pendant les trois dernieres semaines, l equipe d ingenierie a teste la nouvelle carte de capteurs, et les resultats sont encourageants. La consommation energetique a baisse de quinze pour cent, ce qui nous donne deux jours d autonomie supplementaires sur le terrain. Le point qui reste a resoudre est l etalonnage, qui prend encore pres de quatre minutes par unite sur la chaine de production. La fabrication nous a demandes de descendre sous la minute avant la fin du trimestre. L assurance qualite lancera la prochaine campagne d essais lundi, et le rapport est attendu sous dix jours ouvrables. Si les resultats se confirment, nous pourrons passer a la phase pilote comme prevu.",
-        "transcript": "Good day to all and thanks to you for the review of this day, In the three last weeks, he chose to have a new letter to test the new letter letter letter and the results are short-j\ufffds. The energy to be at least 15% which are given two days of autonomy on the ground on the ground. The point remains to the right and the head of the page, which still takes about 4 minutes per a night on the production. production. The fabrication gives us the world of drawings the minute before the end of the trimestre. He will be the problem with the idea and the answer is in fact or in fact or in fact in fact or in fact in fact in fact in fact We will pass to the top of the top of the top, as seen."
+        "transcript": "Good day to all and thanks to you for the review of this day, In the three last weeks, he chose to have a new letter to test the new letter letter letter and the results are short-j�s. The energy to be at least 15% which are given two days of autonomy on the ground on the ground. The point remains to the right and the head of the page, which still takes about 4 minutes per a night on the production. production. The fabrication gives us the world of drawings the minute before the end of the trimestre. He will be the problem with the idea and the answer is in fact or in fact or in fact in fact or in fact in fact in fact in fact We will pass to the top of the top of the top, as seen."
       },
       {
         "audio": "fr_5s",
@@ -106,15 +106,15 @@
         "task": "transcribe",
         "duration_s": 6.585,
         "process_s": {
-          "n": 2,
-          "mean": 0.6407806000006531,
-          "median": 0.6407806000006531,
-          "p95": 0.6416079000009631,
-          "min": 0.639953300000343,
-          "max": 0.6416079000009631
+          "n": 1,
+          "mean": 0.6419697839883156,
+          "median": 0.6419697839883156,
+          "p95": 0.6419697839883156,
+          "min": 0.6419697839883156,
+          "max": 0.6419697839883156
         },
-        "real_time_factor": 0.0973091268034401,
-        "speed_x_realtime": 10.2765283468215,
+        "real_time_factor": 0.0974897166269272,
+        "speed_x_realtime": 10.257492119161565,
         "wer": 0.2777777777777778,
         "reference": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village.",
         "transcript": "Le renard brun rapide saute par dessus le chien par et se pendant que la pluie tombe doucement sur le village."
@@ -125,15 +125,15 @@
         "task": "translate",
         "duration_s": 6.585,
         "process_s": {
-          "n": 2,
-          "mean": 0.6089252499987197,
-          "median": 0.6089252499987197,
-          "p95": 0.609359799997037,
-          "min": 0.6084907000004023,
-          "max": 0.609359799997037
+          "n": 1,
+          "mean": 0.6101251320069423,
+          "median": 0.6101251320069423,
+          "p95": 0.6101251320069423,
+          "min": 0.6101251320069423,
+          "max": 0.6101251320069423
         },
-        "real_time_factor": 0.09247156416077748,
-        "speed_x_realtime": 10.814135232549226,
+        "real_time_factor": 0.09265377858875358,
+        "speed_x_realtime": 10.792867978310182,
         "wer": null,
         "reference": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village.",
         "transcript": "The quick-sought-part-dessus le chien parece pendant que la pluie tombe doucement sur le village."
@@ -144,18 +144,18 @@
         "task": "transcribe",
         "duration_s": 68.54,
         "process_s": {
-          "n": 2,
-          "mean": 4.53309205000005,
-          "median": 4.53309205000005,
-          "p95": 4.536121400000411,
-          "min": 4.530062699999689,
-          "max": 4.536121400000411
+          "n": 1,
+          "mean": 4.539542512997286,
+          "median": 4.539542512997286,
+          "p95": 4.539542512997286,
+          "min": 4.539542512997286,
+          "max": 4.539542512997286
         },
-        "real_time_factor": 0.06613790560256858,
-        "speed_x_realtime": 15.119922393810478,
+        "real_time_factor": 0.06623201798945559,
+        "speed_x_realtime": 15.09843773987385,
         "wer": 0.5615763546798029,
         "reference": "Mesdames et messieurs, bienvenue a la conference de ce soir sur l histoire du chemin de fer. En 1804, la premiere locomotive a vapeur a tracte une charge de fonte le long d une voie au pays de Galles, et au milieu du siecle suivant les trains reliaient deja toutes les grandes villes d Europe. Les ingenieurs de cette epoque ont rencontre des problemes qui nous sont familiers. Il fallait se mettre d accord sur l ecartement des rails, on debattait des freins de securite, et certains craignaient qu une vitesse de trente milles a l heure ne soit nocive pour le corps humain. Les gares sont devenues les portes fieres de leurs villes, et les hotels, les horaires et les paniers repas se sont developpes autour d elles. Les lignes de telegraphe posees le long des voies formaient le premier reseau de donnees, qui permettait a un aiguilleur de savoir ou se trouvait chaque train. Quand l automobile est arrivee, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramene les voyageurs. Aujourd hui un train quitte Paris et arrive a Lyon deux heures plus tard, alors que le meme voyage durait presque une journee il y a un siecle.",
-        "transcript": "Mais d'un mes yeux, bienvenu \u00e0 la conf\u00e9rence de ce soir, sur elle histoire du chemin de faire. En 1844, la premi\u00e8re locomotive avapore attraque une charge de fonds, le longdais une voie au pays de gal reliats et d\u00e9j\u00e0 toutes les grandes villes d'\u00e9or\u00f4pes. Les ing\u00e9reurs de cet \u00e9po qu'on rencontre sur elle les cartes mand\u00e9 rails, on debatait des freins de s\u00e9curit\u00e9 et certains cr\u00e8niers de chou une vitesse de 30 les gars sont devenu les portes fires de leur ville, et les autres tels, les horaires et les paniers repas se les voies form\u00e9es le premier r\u00e9seau de Danes qui permetteta \u00e0 un \u00e9guyheur de savoir o\u00f9 se trouverait chaque train. ferme mais la grande vitesse a ramen\u00e9 les voyages heures. Aujourd'hui un train qui te parie est arrive \u00e0 Lyon 2 heures plus qu'une journ\u00e9e il y a un si\u00e8cle."
+        "transcript": "Mais d'un mes yeux, bienvenu à la conférence de ce soir, sur elle histoire du chemin de faire. En 1844, la première locomotive avapore attraque une charge de fonds, le longdais une voie au pays de gal reliats et déjà toutes les grandes villes d'éorôpes. Les ingéreurs de cet épo qu'on rencontre sur elle les cartes mandé rails, on debatait des freins de sécurité et certains crèniers de chou une vitesse de 30 les gars sont devenu les portes fires de leur ville, et les autres tels, les horaires et les paniers repas se les voies formées le premier réseau de Danes qui permetteta à un éguyheur de savoir où se trouverait chaque train. ferme mais la grande vitesse a ramené les voyages heures. Aujourd'hui un train qui te parie est arrive à Lyon 2 heures plus qu'une journée il y a un siècle."
       },
       {
         "audio": "fr_60s",
@@ -163,18 +163,18 @@
         "task": "translate",
         "duration_s": 68.54,
         "process_s": {
-          "n": 2,
-          "mean": 5.388832200000252,
-          "median": 5.388832200000252,
-          "p95": 5.3896246000003885,
-          "min": 5.388039800000115,
-          "max": 5.3896246000003885
+          "n": 1,
+          "mean": 5.396813808998559,
+          "median": 5.396813808998559,
+          "p95": 5.396813808998559,
+          "min": 5.396813808998559,
+          "max": 5.396813808998559
         },
-        "real_time_factor": 0.07862317187044428,
-        "speed_x_realtime": 12.718896684145557,
+        "real_time_factor": 0.07873962370876215,
+        "speed_x_realtime": 12.700086092597365,
         "wer": null,
         "reference": "Mesdames et messieurs, bienvenue a la conference de ce soir sur l histoire du chemin de fer. En 1804, la premiere locomotive a vapeur a tracte une charge de fonte le long d une voie au pays de Galles, et au milieu du siecle suivant les trains reliaient deja toutes les grandes villes d Europe. Les ingenieurs de cette epoque ont rencontre des problemes qui nous sont familiers. Il fallait se mettre d accord sur l ecartement des rails, on debattait des freins de securite, et certains craignaient qu une vitesse de trente milles a l heure ne soit nocive pour le corps humain. Les gares sont devenues les portes fieres de leurs villes, et les hotels, les horaires et les paniers repas se sont developpes autour d elles. Les lignes de telegraphe posees le long des voies formaient le premier reseau de donnees, qui permettait a un aiguilleur de savoir ou se trouvait chaque train. Quand l automobile est arrivee, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramene les voyageurs. Aujourd hui un train quitte Paris et arrive a Lyon deux heures plus tard, alors que le meme voyage durait presque une journee il y a un siecle.",
-        "transcript": "But let's go, welcome to the conference of this evening on the story of the week of doing. In 1844, the first locomotive will have a track, you a charge of fond, the long-d\u00e9, a walk to pay, and and all the big Europe. The engineers of this time have already met some problems that are family. He was going to be able to go to the streets and the streets, we have to find security and some secret steps, a 30,000 hours hours to the human body. The guys are to come the furs of their lives and the hotels, the horrors and the the lines of the screen are the same, the lines of the screen are the same, the lines of the screen because I want to see the first reason to dance, which allows a guy to know or find each other. When he was in the car, a lot of lines of seconder we are ferm, but the great vitesse will remain the voyage-hors. and to arrive at 2 hours later, so that the same trip would be almost a day he was going to be a man and a man, so that"
+        "transcript": "But let's go, welcome to the conference of this evening on the story of the week of doing. In 1844, the first locomotive will have a track, you a charge of fond, the long-dé, a walk to pay, and and all the big Europe. The engineers of this time have already met some problems that are family. He was going to be able to go to the streets and the streets, we have to find security and some secret steps, a 30,000 hours hours to the human body. The guys are to come the furs of their lives and the hotels, the horrors and the the lines of the screen are the same, the lines of the screen are the same, the lines of the screen because I want to see the first reason to dance, which allows a guy to know or find each other. When he was in the car, a lot of lines of seconder we are ferm, but the great vitesse will remain the voyage-hors. and to arrive at 2 hours later, so that the same trip would be almost a day he was going to be a man and a man, so that"
       }
     ]
   }

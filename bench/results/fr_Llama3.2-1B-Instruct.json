@@ -2,23 +2,23 @@
   {
     "model": "Llama3.2-1B-Instruct",
     "status": "ok",
-    "load_s": 8.097882999998546,
-    "score": 0.4411764705882353,
+    "load_s": 8.163594696001383,
+    "score": 0.4117647058823529,
     "by_category": {
-      "culture": 0.4,
-      "langue": 0.6,
-      "logique": 0.375,
+      "culture": 0.5,
+      "langue": 0.5,
+      "logique": 0.25,
       "lecture": 0.3333333333333333
     },
     "details": [
       {
         "category": "culture",
         "question": "Quelle est la capitale de l'Australie ?",
-        "answer": "A",
-        "raw": "La réponse est A) Sydney.<|eot_id|><|eot_id|>",
+        "answer": "B",
+        "raw": "Réponse : B) Canberra<|eot_id|>",
         "expected": "B",
-        "ok": false,
-        "s": 1.04
+        "ok": true,
+        "s": 0.95
       },
       {
         "category": "culture",
@@ -33,10 +33,10 @@
         "category": "culture",
         "question": "En quelle année le mur de Berlin est-il tombé ?",
         "answer": "A",
-        "raw": "La réponse est A<|eot_id|>",
+        "raw": "Réponse : A) 1985<|eot_id|>",
         "expected": "C",
         "ok": false,
-        "s": 0.73
+        "s": 1.03
       },
       {
         "category": "culture",
@@ -60,19 +60,19 @@
         "category": "culture",
         "question": "Qui a peint « La Nuit étoilée » ?",
         "answer": "A",
-        "raw": "Réponse : A) Claude Monet<|eot_id|>",
+        "raw": "La réponse correcte est A) Claude<|eot_id|>",
         "expected": "D",
         "ok": false,
-        "s": 1.02
+        "s": 1.03
       },
       {
         "category": "culture",
         "question": "Quel pays d'Europe (hors Russie) a la plus grande population ?",
-        "answer": "A",
-        "raw": "Réponse : A) La France\n\n<|eot_id|>",
+        "answer": "C",
+        "raw": "La réponse est C<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 1.03
+        "s": 0.73
       },
       {
         "category": "culture",
@@ -108,7 +108,7 @@
         "raw": "La bonne réponse est A) Ils sont<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 1.02
+        "s": 1.03
       },
       {
         "category": "langue",
@@ -123,10 +123,10 @@
         "category": "langue",
         "question": "Quel mot est un synonyme de « rapide » ?",
         "answer": "B",
-        "raw": "Réponse : B) vif\n\n<|eot_id|>",
+        "raw": "La réponse correcte est : B)<|eot_id|>",
         "expected": "B",
         "ok": true,
-        "s": 1.02
+        "s": 1.03
       },
       {
         "category": "langue",
@@ -144,31 +144,31 @@
         "raw": "Réponse : A) chaine\n\n<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 1.02
+        "s": 1.03
       },
       {
         "category": "langue",
         "question": "Quelle phrase est au passé composé ?",
-        "answer": "B",
-        "raw": "Réponse : B) J'ai mang<|eot_id|>",
+        "answer": "A",
+        "raw": "Réponse : A) Je mangeais<|eot_id|>",
         "expected": "B",
-        "ok": true,
-        "s": 1.02
+        "ok": false,
+        "s": 1.03
       },
       {
         "category": "langue",
         "question": "Quel est le pluriel de « cheval » ?",
-        "answer": "B",
-        "raw": "La réponse correcte est : B)<|eot_id|>",
+        "answer": "A",
+        "raw": "La réponse correcte est A) che<|eot_id|>",
         "expected": "B",
-        "ok": true,
+        "ok": false,
         "s": 1.03
       },
       {
         "category": "langue",
         "question": "Quel mot est un antonyme de « ancien » ?",
         "answer": "C",
-        "raw": "Réponse : C) passé\n\nEx<|eot_id|>",
+        "raw": "La réponse correcte est : C)<|eot_id|>",
         "expected": "B",
         "ok": false,
         "s": 1.03
@@ -176,11 +176,11 @@
       {
         "category": "langue",
         "question": "Complétez : « Elle habite ___ Portugal. »",
-        "answer": "C",
-        "raw": "La réponse est C) aux.<|eot_id|><|eot_id|>",
+        "answer": "A",
+        "raw": "La réponse est : \nA) au<|eot_id|>",
         "expected": "A",
-        "ok": false,
-        "s": 1.02
+        "ok": true,
+        "s": 1.03
       },
       {
         "category": "langue",
@@ -195,7 +195,7 @@
         "category": "logique",
         "question": "Un train part à 14 h 35 et roule 2 h 50. À quelle heure arrive-t-il ?",
         "answer": "C",
-        "raw": "La réponse est C) 17h<|eot_id|>",
+        "raw": "Réponse : C) 17 h<|eot_id|>",
         "expected": "B",
         "ok": false,
         "s": 1.36
@@ -204,10 +204,10 @@
         "category": "logique",
         "question": "Quel nombre continue la suite 2, 4, 8, 16, ... ?",
         "answer": "A",
-        "raw": "La réponse est A<|eot_id|>",
+        "raw": "La réponse est A) 20\n\n<|eot_id|>",
         "expected": "C",
         "ok": false,
-        "s": 0.73
+        "s": 1.03
       },
       {
         "category": "logique",
@@ -216,13 +216,13 @@
         "raw": "La réponse est A<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 1.06
+        "s": 1.07
       },
       {
         "category": "logique",
         "question": "Combien font 15 % de 200 ?",
-        "answer": "D",
-        "raw": "Cutting Knowledge Date: Début <|eot_id|>",
+        "answer": "A",
+        "raw": "La réponse est A) 15<|eot_id|><|eot_id|>",
         "expected": "C",
         "ok": false,
         "s": 1.03
@@ -231,27 +231,27 @@
         "category": "logique",
         "question": "Pierre est plus grand que Paul. Paul est plus grand que Jacques. Qui est le plus petit ?",
         "answer": "A",
-        "raw": "La réponse est A\n\nPierre a<|eot_id|>",
+        "raw": "La réponse est A<|eot_id|>",
         "expected": "C",
         "ok": false,
-        "s": 1.03
+        "s": 0.74
       },
       {
         "category": "logique",
         "question": "Une pomme coûte 0,80 €. Combien coûtent 3 pommes ?",
         "answer": "A",
-        "raw": "La réponse est A\n\nEn multipliant<|eot_id|>",
+        "raw": "La réponse est A<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 1.36
+        "s": 1.07
       },
       {
         "category": "logique",
         "question": "Si aujourd'hui est mardi, quel jour serons-nous après 3 jours ?",
-        "answer": "A",
-        "raw": "Réponse : A) Vendredi\n\n<|eot_id|>",
+        "answer": "D",
+        "raw": "Cutting Knowledge Date: Décev<|eot_id|>",
         "expected": "A",
-        "ok": true,
+        "ok": false,
         "s": 1.03
       },
       {
@@ -261,7 +261,7 @@
         "raw": "La réponse est A) 3.<|eot_id|>",
         "expected": "C",
         "ok": false,
-        "s": 1.02
+        "s": 1.03
       },
       {
         "category": "lecture",
@@ -276,7 +276,7 @@
         "category": "lecture",
         "question": "Dans « Le renard roux traverse le champ », qui traverse le champ ?",
         "answer": "A",
-        "raw": "Réponse : A) Le champ\n\n<|eot_id|>",
+        "raw": "La réponse est A) Le champ.<|eot_id|>",
         "expected": "B",
         "ok": false,
         "s": 1.03
@@ -285,10 +285,10 @@
         "category": "lecture",
         "question": "« Luc est parti avant Nina, mais après Sam. » Qui est parti en dernier ?",
         "answer": "D",
-        "raw": "Réponse : D) Impossible à savoir<|eot_id|>",
+        "raw": "La réponse est D<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 1.03
+        "s": 0.74
       },
       {
         "category": "lecture",
@@ -297,16 +297,16 @@
         "raw": "Réponse : D) Le mi<|eot_id|>",
         "expected": "B",
         "ok": false,
-        "s": 1.36
+        "s": 1.37
       },
       {
         "category": "lecture",
         "question": "Quel mot est un synonyme de « navire » ?",
         "answer": "A",
-        "raw": "Réponse : A) Bateau\n\n<|eot_id|>",
+        "raw": "La réponse correcte est A) B<|eot_id|>",
         "expected": "A",
         "ok": true,
-        "s": 1.02
+        "s": 1.03
       },
       {
         "category": "lecture",
@@ -315,10 +315,10 @@
         "raw": "Réponse : C) Le temps est<|eot_id|>",
         "expected": "C",
         "ok": true,
-        "s": 1.36
+        "s": 1.37
       }
     ],
-    "sample": "Je suis un modèle de langage texte du Google, donc je ne suis pas parfaitement capable de prendre en compte les préférentimes individuels.<|eot_id|>",
-    "sample_s": 3.37
+    "sample": "\"Je suis là, tu peux m'écouter, je comprends.\"<|eot_id|>",
+    "sample_s": 1.92
   }
 ]

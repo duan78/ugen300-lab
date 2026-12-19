@@ -5,14 +5,14 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 ## Classification (53 mesurés)
 
 - **Le plus rapide** : `squeezenet_v1.1` — 1.83 ms (224x224x3, 1.6 Mo)
-- **Meilleur débit** : `squeezenet_v1.1` — 1687.0 img/s
+- **Meilleur débit** : `squeezenet_v1.1` — 1702.6 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `squeezenet_v1.1` | Accuracy (top1) (Imagenet) | 59.3 | 1.83 | 1365.6 | 1687.0 | 0.19 | `224x224x3` |
+| `squeezenet_v1.1` | Accuracy (top1) (Imagenet) | 59.3 | 1.83 | 1365.6 | 1702.6 | 0.19 | `224x224x3` |
 | `mobilenet_v1` | Accuracy (top1) (Imagenet) | 70.4 | 2.39 | 1241.1 | - | 0.16 | `224x224x3` |
 | `resnet_v1_18` | Accuracy (top1) (Imagenet) | 70.8 | 2.57 | 1211.1 | - | 0.14 | `224x224x3` |
-| `mobilenet_v2_1.0` | Accuracy (top1) (Imagenet) | 71.0 | 2.74 | 1190.0 | 1552.7 | 0.14 | `224x224x3` |
+| `mobilenet_v2_1.0` | Accuracy (top1) (Imagenet) | 71.0 | 2.74 | 1190.0 | 1564.4 | 0.14 | `224x224x3` |
 | `hardnet39ds` | Accuracy (top1) (Imagenet) | 73.0 | 2.88 | 525.6 | - | 0.62 | `224x224x3` |
 | `regnetx_800mf` | Accuracy (top1) (Imagenet) | 74.9 | 3.18 | 1022.0 | - | 0.11 | `224x224x3` |
 | `regnetx_1.6gf` | Accuracy (top1) (Imagenet) | 76.7 | 3.68 | 1089.5 | - | 0.10 | `224x224x3` |
@@ -26,21 +26,21 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 ## Détection d'objets (63 mesurés)
 
 - **Le plus rapide** : `yolox_tiny` — 7.65 ms (416x416x3, 8.9 Mo)
-- **Meilleur débit** : `yolox_tiny` — 397.0 img/s
+- **Meilleur débit** : `yolox_tiny` — 397.9 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `yolox_tiny` | mAP (Coco) | 31.4 | 7.65 | 322.1 | 397.0 | 0.33 | `416x416x3` |
+| `yolox_tiny` | mAP (Coco) | 31.4 | 7.65 | 322.1 | 397.9 | 0.33 | `416x416x3` |
 | `yolov5xs_wo_spp` | mAP (Coco) | 32.1 | 9.1 | 283.3 | - | 0.30 | `512x512x3` |
-| `nanodet_repvgg_a12` | mAP (Coco) | 32.6 | 10.81 | 257.7 | 334.2 | 0.27 | `640x640x3` |
+| `nanodet_repvgg_a12` | mAP (Coco) | 32.6 | 10.81 | 257.7 | 331.5 | 0.27 | `640x640x3` |
 | `yolov7_tiny` | mAP (Coco) | 36.3 | 12.57 | 189.5 | - | 0.28 | `640x640x3` |
 | `yolov5m_wo_spp` | mAP (Coco) | 41.4 | 13.54 | 112.6 | - | 0.61 | `640x640x3` |
 | `yolov5m_6.1` | mAP (Coco) | 43.4 | 14.52 | 111.5 | - | 0.58 | `640x640x3` |
 | `yolov10s` | mAP (Coco) | 45.1 | 15.88 | 128.6 | - | 0.42 | `640x640x3` |
 | `yolov11s` | mAP (Coco) | 45.4 | 20.27 | 115.9 | - | 0.35 | `640x640x3` |
 | `yolov7` | mAP (Coco) | 48.8 | 20.92 | 61.1 | - | 0.75 | `640x640x3` |
-| `yolov8m` | mAP (Coco) | 49.3 | 25.71 | 69.9 | - | 0.51 | `640x640x3` |
-| `yolov11m` | mAP (Coco) | 50.0 | 27.16 | 63.5 | - | 0.52 | `640x640x3` |
+| `yolov8m` | mAP (Coco) | 49.3 | 25.51 | 69.5 | - | 0.51 | `640x640x3` |
+| `yolov11m` | mAP (Coco) | 50.0 | 26.95 | 63.3 | - | 0.53 | `640x640x3` |
 | `yolov9c` | mAP (Coco) | 51.5 | 28.16 | 49.7 | - | 0.67 | `640x640x3` |
 | `yolov11l` | mAP (Coco) | 52.2 | 32.66 | 41.0 | - | 0.71 | `640x640x3` |
 | `yolov11x` | mAP (Coco) | 53.0 | 44.23 | 27.6 | - | 0.80 | `640x640x3` |
@@ -48,12 +48,12 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 
 ## Détection zero-shot (2 mesurés)
 
-- **Le plus rapide** : `yolo_world_v2s` — 34.61 ms (640x640x3, 27.0 Mo)
-- **Meilleur débit** : `yolo_world_v2s` — 40.6 img/s
+- **Le plus rapide** : `yolo_world_v2s` — 34.4 ms (640x640x3, 27.0 Mo)
+- **Meilleur débit** : `yolo_world_v2s` — 39.9 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `yolo_world_v2s` | mAP (Coco) | 34.9 | 34.61 | 40.6 | - | 0.68 | `640x640x3` |
+| `yolo_world_v2s` | mAP (Coco) | 34.9 | 34.4 | 39.9 | - | 0.68 | `640x640x3` |
 | `yolo_world_v2m` | mAP (Coco) | 38.4 | 63.72 | 21.5 | - | 0.69 | `640x640x3` |
 
 ## Segmentation d'instances (20 mesurés)
@@ -77,7 +77,7 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `yolo26n_sem` | mIoU (Cityscapes) | 76.0 | 60.15 | 38.8 | 48.5 | 0.16 | `1024x2048x3` |
+| `yolo26n_sem` | mIoU (Cityscapes) | 76.0 | 60.15 | 38.8 | - | 0.16 | `1024x2048x3` |
 | `yolo26s_sem` | mIoU (Cityscapes) | 79.6 | 67.78 | 35.8 | - | 0.26 | `1024x2048x3` |
 | `yolo26m_sem` | mIoU (Cityscapes) | 81.0 | 78.96 | 19.0 | - | 0.61 | `1024x2048x3` |
 | `yolo26l_sem` | mIoU (Cityscapes) | 81.7 | 104.39 | 13.0 | - | 0.70 | `1024x2048x3` |
@@ -97,15 +97,15 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 ## Visage (détection) (7 mesurés)
 
 - **Le plus rapide** : `lightface_slim` — 5.05 ms (240x320x3, 0.8 Mo)
-- **Meilleur débit** : `lightface_slim` — 544.4 img/s
+- **Meilleur débit** : `lightface_slim` — 528.4 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `lightface_slim` | mAP (Widerface) | 39.3 | 5.05 | 456.4 | 544.4 | 0.25 | `240x320x3` |
+| `lightface_slim` | mAP (Widerface) | 39.3 | 5.05 | 456.4 | 528.4 | 0.25 | `240x320x3` |
 | `scrfd_2.5g_384_640` | mAP (Widerface) | 69.6 | 9.49 | 266.9 | - | 0.17 | `384x640x3` |
 | `scrfd_10g_384_640` | mAP (Widerface) | 76.4 | 13.22 | 233.7 | - | 0.16 | `384x640x3` |
 | `scrfd_2.5g` | mAP (Widerface) | 76.5 | 16.95 | 149.9 | - | 0.12 | `640x640x3` |
-| `scrfd_10g` | mAP (Widerface) | 82.0 | 21.92 | 140.8 | - | 0.16 | `640x640x3` |
+| `scrfd_10g` | mAP (Widerface) | 82.0 | 22.54 | 129.7 | - | 0.15 | `640x640x3` |
 
 ## Visage (reconnaissance/attributs/landmarks) (6 mesurés)
 
@@ -114,23 +114,23 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `arcface_mobilefacenet` | lfw verification accuracy (Lfw) | 99.4 | 2.22 | 1573.5 | - | 0.13 | `112x112x3` |
+| `arcface_mobilefacenet` | lfw verification accuracy (Lfw) | 99.4 | 2.15 | 1540.7 | - | 0.14 | `112x112x3` |
 | `arcface_r50` | lfw verification accuracy (Lfw) | 99.7 | 5.81 | 195.1 | - | 0.86 | `112x112x3` |
 
 ## Personne (Re-ID / attributs) (3 mesurés)
 
 - **Le plus rapide** : `repvgg_a0_person_reid_512` — 1.85 ms (256x128x3, 4.7 Mo)
-- **Meilleur débit** : `repvgg_a0_person_reid_512` — 1858.6 img/s
+- **Meilleur débit** : `repvgg_a0_person_reid_512` — 1851.2 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `repvgg_a0_person_reid_512` | rank1 (Market1501) | 89.3 | 1.85 | 1523.9 | 1858.6 | 0.17 | `256x128x3` |
+| `repvgg_a0_person_reid_512` | rank1 (Market1501) | 89.3 | 1.85 | 1523.9 | 1851.2 | 0.17 | `256x128x3` |
 | `osnet_x1_0` | rank1 (Market1501) | 93.5 | 4.4 | 286.5 | - | 0.78 | `256x128x3` |
 
 ## Pose / main (7 mesurés)
 
 - **Le plus rapide** : `hand_landmark_lite` — 4.85 ms (224x224x3, 1.3 Mo)
-- **Meilleur débit** : `hand_landmark_lite` — 778.3 img/s
+- **Meilleur débit** : `hand_landmark_lite` — 717.8 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
@@ -151,11 +151,11 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 ## Profondeur (5 mesurés)
 
 - **Le plus rapide** : `fast_depth` — 4.44 ms (224x224x3, 2.0 Mo)
-- **Meilleur débit** : `fast_depth` — 1048.1 img/s
+- **Meilleur débit** : `fast_depth` — 778.9 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `depth_anything_v2_vits` | AbsRel (Zero Shot Depth Estimation) | 0.18 | 17.06 | 67.7 | - | 0.85 | `224x224x3` |
+| `depth_anything_v2_vits` | AbsRel (Zero Shot Depth Estimation) | 0.18 | 16.97 | 67.4 | - | 0.85 | `224x224x3` |
 | `depth_anything_vits` | AbsRel (Zero Shot Depth Estimation) | 0.16 | 18.12 | 63.3 | - | 0.86 | `224x224x3` |
 
 ## Restauration d'image (11 mesurés)
@@ -165,20 +165,20 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `spanf_x4` | PSNR (Div2K) | 29.5 | 342.05 | 0.8 | - | 0.04 | `512x512x3` |
+| `spanf_x4` | PSNR (Div2K) | 29.5 | 353.25 | 0.8 | - | 0.04 | `512x512x3` |
 | `span_x4` | PSNR (Div2K) | 30.0 | 361.86 | 0.8 | - | 0.11 | `512x512x3` |
 | `span_x2` | PSNR (Div2K) | 34.7 | 596.57 | 0.8 | - | 0.55 | `1024x1024x3` |
 
 ## OCR (8 mesurés)
 
 - **Le plus rapide** : `paddle_ocr_v6_tiny_recognition` — 9.27 ms (48x320x3, 1.4 Mo)
-- **Meilleur débit** : `paddle_ocr_v6_tiny_recognition` — 264.1 img/s
+- **Meilleur débit** : `paddle_ocr_v6_tiny_recognition` — 258.6 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `paddle_ocr_v6_tiny_detection` | metric (Icdar15 Detection) | 3.94 | 27.84 | 71.3 | - | 0.43 | `544x960x3` |
-| `paddle_ocr_v6_small_detection` | metric (Icdar15 Detection) | 6.01 | 35.96 | 45.5 | - | 0.55 | `544x960x3` |
-| `paddle_ocr_v6_medium_detection` | metric (Icdar15 Detection) | 7.4 | 68.82 | 18.3 | - | 0.76 | `544x960x3` |
+| `paddle_ocr_v6_tiny_recognition` | metric (Icdar15 Recognition) | 57.6 | 9.27 | 217.0 | 258.6 | 0.04 | `48x320x3` |
+| `paddle_ocr_v6_small_recognition` | metric (Icdar15 Recognition) | 77.1 | 22.81 | 72.1 | - | 0.23 | `48x320x3` |
+| `paddle_ocr_v6_medium_recognition` | metric (Icdar15 Recognition) | 81.5 | 33.35 | 54.8 | - | 0.48 | `48x320x3` |
 
 ## Vision-texte (CLIP/SigLIP) (28 mesurés)
 
@@ -194,12 +194,13 @@ Modèles vision/NLP/audio mesurés sur l'UGen300 : **250**. Latence = synchrone 
 
 ## NLP / embeddings (3 mesurés)
 
-- **Le plus rapide** : `all_minilm_l6_v2_v2a` — 6.11 ms (1x128x128, 12.3 Mo)
-- **Meilleur débit** : `all_minilm_l6_v2_v2a` — 234.5 img/s
+- **Le plus rapide** : `all_minilm_l6_v2` — 6.18 ms (1x128x128, 12.3 Mo)
+- **Meilleur débit** : `all_minilm_l6_v2_v2a` — 233.4 img/s
 
 | Pareto (latence ↔ précision HW) | Métrique | Précision HW | Latence (ms) | Lot 8 (img/s) | Async (img/s) | USB/PCIe b1 | Entrée |
 |---|---|---:|---:|---:|---:|---:|---|
-| `all_minilm_l6_v2_v2a` | Retrieval@10 (Mteb) | 95.1 | 6.11 | 234.5 | - | 0.66 | `1x128x128` |
+| `all_minilm_l6_v2` | Retrieval@10 (Mteb) | 61.9 | 6.18 | 230.7 | - | 0.65 | `1x128x128` |
+| `all_minilm_l6_v2_v2a` | Retrieval@10 (Mteb) | 95.1 | 6.26 | 233.4 | - | 0.64 | `1x128x128` |
 
 ## Audio / vidéo (2 mesurés)
 

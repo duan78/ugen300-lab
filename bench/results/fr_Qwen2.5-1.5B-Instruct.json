@@ -2,7 +2,7 @@
   {
     "model": "Qwen2.5-1.5B-Instruct",
     "status": "ok",
-    "load_s": 8.61720719999721,
+    "load_s": 9.009054702997673,
     "score": 0.3235294117647059,
     "by_category": {
       "culture": 0.5,
@@ -63,7 +63,7 @@
         "raw": "La question demandait de répondre à<|im_end|>",
         "expected": "D",
         "ok": false,
-        "s": 1.36
+        "s": 1.37
       },
       {
         "category": "culture",
@@ -225,7 +225,7 @@
         "raw": "Pour résoudre cette question, nous<|im_end|>",
         "expected": "C",
         "ok": false,
-        "s": 1.36
+        "s": 1.37
       },
       {
         "category": "logique",
@@ -319,6 +319,6 @@
       }
     ],
     "sample": "Je suis désolé, mais je ne reçois pas de requête ou de message en français. Je n'ai que des informations en anglais pour répondre à votre question.<|im_end|>",
-    "sample_s": 5.49
+    "sample_s": 5.5
   }
 ]

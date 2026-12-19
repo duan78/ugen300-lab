@@ -2,68 +2,68 @@
   "queue_scaling": {
     "squeezenet_v1.1": {
       "q1": {
-        "fps": 532.6,
-        "ms_per_frame_eff": 1.88
+        "fps": 591.5,
+        "ms_per_frame_eff": 1.69
       },
       "q2": {
-        "fps": 800.5,
-        "ms_per_frame_eff": 1.25
+        "fps": 904.5,
+        "ms_per_frame_eff": 1.11
       },
       "q4": {
-        "fps": 1066.2,
-        "ms_per_frame_eff": 0.94
+        "fps": 1134.7,
+        "ms_per_frame_eff": 0.88
       },
       "q8": {
-        "fps": 1306.6,
-        "ms_per_frame_eff": 0.77
+        "fps": 1318.5,
+        "ms_per_frame_eff": 0.76
       },
       "q16": {
-        "fps": 1329.9,
-        "ms_per_frame_eff": 0.75
+        "fps": 1409.9,
+        "ms_per_frame_eff": 0.71
       }
     },
     "mobilenet_v2_1.0": {
       "q1": {
-        "fps": 362.1,
-        "ms_per_frame_eff": 2.76
+        "fps": 376.8,
+        "ms_per_frame_eff": 2.65
       },
       "q2": {
-        "fps": 616.9,
-        "ms_per_frame_eff": 1.62
+        "fps": 641.1,
+        "ms_per_frame_eff": 1.56
       },
       "q4": {
-        "fps": 857.4,
-        "ms_per_frame_eff": 1.17
+        "fps": 909.6,
+        "ms_per_frame_eff": 1.1
       },
       "q8": {
-        "fps": 1132.8,
+        "fps": 1131.4,
         "ms_per_frame_eff": 0.88
       },
       "q16": {
-        "fps": 1216.2,
-        "ms_per_frame_eff": 0.82
+        "fps": 1206.1,
+        "ms_per_frame_eff": 0.83
       }
     },
     "repvgg_a0_person_reid_512": {
       "q1": {
-        "fps": 564.7,
-        "ms_per_frame_eff": 1.77
+        "fps": 558.4,
+        "ms_per_frame_eff": 1.79
       },
       "q2": {
-        "fps": 897.5,
-        "ms_per_frame_eff": 1.11
+        "fps": 926.0,
+        "ms_per_frame_eff": 1.08
       },
       "q4": {
-        "fps": 1207.2,
-        "ms_per_frame_eff": 0.83
+        "fps": 1230.0,
+        "ms_per_frame_eff": 0.81
       },
       "q8": {
-        "fps": 1437.3,
+        "fps": 1433.8,
         "ms_per_frame_eff": 0.7
       },
       "q16": {
-        "fps": 1356.0,
-        "ms_per_frame_eff": 0.74
+        "fps": 1580.8,
+        "ms_per_frame_eff": 0.63
       }
     },
     "yolox_tiny": {
@@ -72,138 +72,138 @@
         "ms_per_frame_eff": 7.46
       },
       "q2": {
-        "fps": 202.0,
-        "ms_per_frame_eff": 4.95
+        "fps": 202.6,
+        "ms_per_frame_eff": 4.94
       },
       "q4": {
-        "fps": 263.1,
-        "ms_per_frame_eff": 3.8
+        "fps": 264.4,
+        "ms_per_frame_eff": 3.78
       },
       "q8": {
-        "fps": 316.6,
-        "ms_per_frame_eff": 3.16
+        "fps": 315.2,
+        "ms_per_frame_eff": 3.17
       },
       "q16": {
-        "fps": 349.8,
+        "fps": 349.6,
         "ms_per_frame_eff": 2.86
       }
     },
     "nanodet_repvgg_a12": {
       "q1": {
-        "fps": 93.6,
-        "ms_per_frame_eff": 10.68
+        "fps": 94.0,
+        "ms_per_frame_eff": 10.64
       },
       "q2": {
-        "fps": 148.3,
-        "ms_per_frame_eff": 6.74
+        "fps": 149.3,
+        "ms_per_frame_eff": 6.7
       },
       "q4": {
-        "fps": 204.6,
-        "ms_per_frame_eff": 4.89
+        "fps": 206.9,
+        "ms_per_frame_eff": 4.83
       },
       "q8": {
-        "fps": 251.4,
-        "ms_per_frame_eff": 3.98
+        "fps": 249.7,
+        "ms_per_frame_eff": 4.0
       },
       "q16": {
-        "fps": 284.5,
-        "ms_per_frame_eff": 3.52
+        "fps": 288.4,
+        "ms_per_frame_eff": 3.47
       }
     },
     "lightface_slim": {
       "q1": {
-        "fps": 204.7,
-        "ms_per_frame_eff": 4.89
+        "fps": 210.4,
+        "ms_per_frame_eff": 4.75
       },
       "q2": {
-        "fps": 310.4,
-        "ms_per_frame_eff": 3.22
+        "fps": 320.8,
+        "ms_per_frame_eff": 3.12
       },
       "q4": {
-        "fps": 380.3,
-        "ms_per_frame_eff": 2.63
+        "fps": 388.6,
+        "ms_per_frame_eff": 2.57
       },
       "q8": {
-        "fps": 416.8,
-        "ms_per_frame_eff": 2.4
+        "fps": 447.1,
+        "ms_per_frame_eff": 2.24
       },
       "q16": {
-        "fps": 437.9,
-        "ms_per_frame_eff": 2.28
+        "fps": 490.4,
+        "ms_per_frame_eff": 2.04
       }
     },
     "paddle_ocr_v6_tiny_recognition": {
       "q1": {
-        "fps": 108.2,
-        "ms_per_frame_eff": 9.24
+        "fps": 99.6,
+        "ms_per_frame_eff": 10.04
       },
       "q2": {
-        "fps": 152.7,
-        "ms_per_frame_eff": 6.55
+        "fps": 143.4,
+        "ms_per_frame_eff": 6.97
       },
       "q4": {
-        "fps": 190.4,
-        "ms_per_frame_eff": 5.25
+        "fps": 184.0,
+        "ms_per_frame_eff": 5.43
       },
       "q8": {
-        "fps": 215.8,
-        "ms_per_frame_eff": 4.63
+        "fps": 208.2,
+        "ms_per_frame_eff": 4.8
       },
       "q16": {
-        "fps": 233.9,
-        "ms_per_frame_eff": 4.28
+        "fps": 224.0,
+        "ms_per_frame_eff": 4.46
       }
     }
   },
   "concurrent_5stream_25s": {
     "duration_s": 25.02,
-    "total_inferences": 6735,
-    "aggregate_fps": 269.2,
+    "total_inferences": 6659,
+    "aggregate_fps": 266.2,
     "streams": {
       "nanodet_repvgg_a12": {
-        "frames": 1347,
-        "fps": 53.8,
-        "mean_ms": 18.56,
-        "p95_ms": 20.99,
-        "early_ms": 18.63,
-        "late_ms": 18.53,
-        "drift_pct": -0.5
+        "frames": 1332,
+        "fps": 53.2,
+        "mean_ms": 18.78,
+        "p95_ms": 21.96,
+        "early_ms": 18.82,
+        "late_ms": 18.89,
+        "drift_pct": 0.37
       },
       "lightface_slim": {
-        "frames": 1347,
-        "fps": 53.8,
-        "mean_ms": 18.56,
-        "p95_ms": 21.09,
-        "early_ms": 18.64,
-        "late_ms": 18.53,
-        "drift_pct": -0.59
+        "frames": 1332,
+        "fps": 53.2,
+        "mean_ms": 18.78,
+        "p95_ms": 21.86,
+        "early_ms": 18.83,
+        "late_ms": 18.88,
+        "drift_pct": 0.28
       },
       "repvgg_a0_person_reid_512": {
-        "frames": 1347,
-        "fps": 53.8,
-        "mean_ms": 18.57,
-        "p95_ms": 20.4,
-        "early_ms": 18.67,
-        "late_ms": 18.53,
-        "drift_pct": -0.76
+        "frames": 1332,
+        "fps": 53.2,
+        "mean_ms": 18.77,
+        "p95_ms": 20.91,
+        "early_ms": 18.8,
+        "late_ms": 18.89,
+        "drift_pct": 0.48
       },
       "paddle_ocr_v6_tiny_recognition": {
-        "frames": 1347,
-        "fps": 53.8,
-        "mean_ms": 18.57,
-        "p95_ms": 21.16,
-        "early_ms": 18.67,
-        "late_ms": 18.53,
-        "drift_pct": -0.75
+        "frames": 1331,
+        "fps": 53.2,
+        "mean_ms": 18.78,
+        "p95_ms": 21.89,
+        "early_ms": 18.86,
+        "late_ms": 18.89,
+        "drift_pct": 0.12
       },
       "yamnet": {
-        "frames": 1347,
-        "fps": 53.8,
-        "mean_ms": 18.57,
-        "p95_ms": 21.93,
-        "early_ms": 18.65,
-        "late_ms": 18.53,
-        "drift_pct": -0.66
+        "frames": 1332,
+        "fps": 53.2,
+        "mean_ms": 18.78,
+        "p95_ms": 22.99,
+        "early_ms": 18.84,
+        "late_ms": 18.88,
+        "drift_pct": 0.18
       }
     }
   }

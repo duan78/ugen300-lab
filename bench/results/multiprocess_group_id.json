@@ -2,39 +2,39 @@
   "A_single_default": [
     {
       "mode": "default",
-      "pid": 36056,
-      "open_s": 0.96,
-      "frames": 4423,
-      "fps": 552.8,
+      "pid": 570737,
+      "open_s": 0.02,
+      "frames": 4756,
+      "fps": 594.5,
       "ok": true
     }
   ],
   "B_two_default": [
     {
       "mode": "default",
-      "pid": 5440,
-      "open_s": 0.14,
-      "frames": 4366,
-      "fps": 545.7,
+      "pid": 570789,
+      "open_s": 0.09,
+      "frames": 4684,
+      "fps": 585.5,
       "ok": true
     },
     {
       "mode": "default",
-      "pid": 45104,
+      "pid": 570815,
       "ok": false,
-      "error": "HailoRTException: libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)"
+      "error": "HailoRTException: libhailort failed with error: 74 (HAILO_OUT_OF_PHYSICAL_DEVICES)"
     }
   ],
   "C_two_shared_group_id": [
     {
       "mode": "shared",
-      "pid": 47996,
+      "pid": 572016,
       "ok": false,
       "error": "HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information"
     },
     {
       "mode": "shared",
-      "pid": 48432,
+      "pid": 572037,
       "ok": false,
       "error": "HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information"
     }
@@ -42,7 +42,7 @@
   "D_single_shared": [
     {
       "mode": "shared",
-      "pid": 48048,
+      "pid": 573232,
       "ok": false,
       "error": "HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information"
     }
@@ -50,55 +50,63 @@
   "E_single_group_id_no_service": [
     {
       "mode": "group",
-      "pid": 37720,
-      "open_s": 0.41,
-      "frames": 4431,
-      "fps": 553.8,
+      "pid": 573250,
+      "open_s": 0.02,
+      "frames": 4739,
+      "fps": 592.4,
       "ok": true
     }
   ],
   "F_two_group_id_no_service": [
     {
       "mode": "group",
-      "pid": 35696,
-      "open_s": 0.15,
-      "frames": 4401,
-      "fps": 550.1,
+      "pid": 573306,
+      "open_s": 0.1,
+      "frames": 4263,
+      "fps": 532.9,
       "ok": true
     },
     {
       "mode": "group",
-      "pid": 48120,
-      "ok": false,
-      "error": "HailoRTException: libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)"
+      "pid": 573328,
+      "open_s": 0.02,
+      "frames": 4314,
+      "fps": 539.2,
+      "ok": true
     }
   ],
   "G_four_group_id_no_service": [
     {
       "mode": "group",
-      "pid": 46140,
-      "open_s": 0.24,
-      "frames": 4247,
-      "fps": 530.8,
+      "pid": 573384,
+      "open_s": 0.1,
+      "frames": 3356,
+      "fps": 419.4,
       "ok": true
     },
     {
       "mode": "group",
-      "pid": 48496,
-      "ok": false,
-      "error": "HailoRTException: libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)"
+      "pid": 573385,
+      "open_s": 0.21,
+      "frames": 3374,
+      "fps": 421.7,
+      "ok": true
     },
     {
       "mode": "group",
-      "pid": 45556,
-      "ok": false,
-      "error": "HailoRTException: libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)"
+      "pid": 573386,
+      "open_s": 0.22,
+      "frames": 3360,
+      "fps": 420.0,
+      "ok": true
     },
     {
       "mode": "group",
-      "pid": 47088,
-      "ok": false,
-      "error": "HailoRTException: libhailort failed with error: 98 (HAILO_LIBUSB_FAILURE)"
+      "pid": 573387,
+      "open_s": 0.2,
+      "frames": 3362,
+      "fps": 420.2,
+      "ok": true
     }
   ]
 }

@@ -6,111 +6,111 @@
       "model": "small",
       "audio": "en_30s",
       "lang": "en",
-      "wer": 0.0174,
-      "x_rt": 5.59,
-      "s": 7.49
+      "wer": 0.0261,
+      "x_rt": 9.42,
+      "s": 4.45
     },
     {
       "model": "small",
       "audio": "en_5s",
       "lang": "en",
       "wer": 0.0,
-      "x_rt": 2.69,
-      "s": 2.14
+      "x_rt": 4.57,
+      "s": 1.26
     },
     {
       "model": "small",
       "audio": "en_60s",
       "lang": "en",
       "wer": 0.0116,
-      "x_rt": 4.74,
-      "s": 13.12
+      "x_rt": 8.96,
+      "s": 6.93
     },
     {
       "model": "small",
       "audio": "fr_30s",
       "lang": "fr",
       "wer": 0.1938,
-      "x_rt": 4.37,
-      "s": 10.98
+      "x_rt": 8.55,
+      "s": 5.61
     },
     {
       "model": "small",
       "audio": "fr_5s",
       "lang": "fr",
       "wer": 0.0,
-      "x_rt": 2.73,
-      "s": 2.41
+      "x_rt": 4.52,
+      "s": 1.46
     },
     {
       "model": "small",
       "audio": "fr_60s",
       "lang": "fr",
-      "wer": 0.1823,
-      "x_rt": 3.25,
-      "s": 21.1
+      "wer": 0.1773,
+      "x_rt": 7.17,
+      "s": 9.56
     },
     {
       "model": "medium",
       "audio": "en_30s",
       "lang": "en",
       "wer": 0.0522,
-      "x_rt": 1.94,
-      "s": 21.55
+      "x_rt": 3.33,
+      "s": 12.6
     },
     {
       "model": "medium",
       "audio": "en_5s",
       "lang": "en",
       "wer": 0.0,
-      "x_rt": 0.95,
-      "s": 6.1
+      "x_rt": 1.54,
+      "s": 3.74
     },
     {
       "model": "medium",
       "audio": "en_60s",
       "lang": "en",
-      "wer": 0.0233,
-      "x_rt": 1.78,
-      "s": 34.8
+      "wer": 0.0291,
+      "x_rt": 2.41,
+      "s": 25.83
     },
     {
       "model": "medium",
       "audio": "fr_30s",
       "lang": "fr",
       "wer": 0.2016,
-      "x_rt": 1.51,
-      "s": 31.76
+      "x_rt": 1.68,
+      "s": 28.6
     },
     {
       "model": "medium",
       "audio": "fr_5s",
       "lang": "fr",
       "wer": 0.0,
-      "x_rt": 0.95,
-      "s": 6.91
+      "x_rt": 1.52,
+      "s": 4.32
     },
     {
       "model": "medium",
       "audio": "fr_60s",
       "lang": "fr",
-      "wer": 0.1724,
-      "x_rt": 1.37,
-      "s": 49.88
+      "wer": 0.1823,
+      "x_rt": 2.44,
+      "s": 28.14
     }
   ],
   "llm": {
     "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
-    "tok_s": 23.76,
+    "tok_s": 29.6,
     "n_tok": 28,
-    "gen_s": 1.18,
+    "gen_s": 0.95,
     "text": "1. Paris\n2. Lyon\n3. Marseille\n4. Bordeaux\n5. Saint-Tropez"
   },
   "embed": {
     "model": "all-MiniLM-L6-v2",
-    "docs_per_s": 279.4
+    "docs_per_s": 692.2
   },
   "vad": {
-    "vad_ms_per_60s_clip": 2.27
+    "vad_ms_per_60s_clip": 0.43
   }
 }
