@@ -1,0 +1,51 @@
+{
+  "Integration Tool": {
+    "Generic info": {
+      "Date of execution": "19-12-2026 13-06-20",
+      "Tested modules": [
+        {
+          "Device location": "usb/007:122",
+          "Device type": "USB",
+          "Product name": "",
+          "Serial number": ""
+        }
+      ],
+      "Tests summary": [
+        {
+          "Device location": "usb/007:122",
+          "Test Result": "Skipped",
+          "Test duration [s]": 0.0,
+          "Test name": "PCIe Configuration"
+        }
+      ],
+      "User configuration comment": "Insert user-specific comment here",
+      "Version tool": "5.5.0",
+      "continue_to_next_test_upon_failure": true
+    },
+    "Tests": [
+      {
+        "PCIe Configuration Test": {
+          "Details": "PCIe Configuration Test only runs on PCIe devices (this device is connected over USB)",
+          "Detected PCIe configuration": {
+            "#Lanes": [
+              "N/A"
+            ],
+            "Generation": [
+              "N/A"
+            ]
+          },
+          "Device ID": "usb/007:122",
+          "Test Parameters": {
+            "expected pcie generation": [
+              3
+            ],
+            "expected pcie lanes number": [
+              4
+            ]
+          },
+          "Test Result": "Skipped"
+        }
+      }
+    ]
+  }
+}

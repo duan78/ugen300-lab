@@ -1,0 +1,41 @@
+[
+  {
+    "model": "clip_vit_b_16_text_encoder",
+    "status": "ok",
+    "size_mb": 80.7,
+    "input_shape": [
+      1,
+      77,
+      512
+    ],
+    "extra_inputs": [
+      [
+        "clip_vit_b_16_text_encoder/input_layer1",
+        [
+          1,
+          77,
+          512
+        ],
+        "<class 'numpy.uint16'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      77,
+      512
+    ],
+    "load_s": 0.5778606660023797,
+    "configure_s": 0.2042130140180234,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 22.757833282230422,
+      "median": 22.684797484544106,
+      "p95": 23.2325219840277,
+      "min": 22.53120401292108,
+      "max": 23.307544994167984
+    },
+    "fps_sync": 43.93907362349914,
+    "fps_batch8": 47.31631753783613
+  }
+]

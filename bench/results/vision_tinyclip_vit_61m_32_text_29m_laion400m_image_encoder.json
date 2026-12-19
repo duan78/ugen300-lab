@@ -1,0 +1,31 @@
+[
+  {
+    "model": "tinyclip_vit_61m_32_text_29m_laion400m_image_encoder",
+    "status": "ok",
+    "size_mb": 61.3,
+    "input_shape": [
+      224,
+      224,
+      3
+    ],
+    "extra_inputs": [],
+    "output_shape": [
+      1,
+      1,
+      512
+    ],
+    "load_s": 0.5005618209834211,
+    "configure_s": 0.14350744997500442,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 10.360061951117435,
+      "median": 10.316290514310822,
+      "p95": 10.731513990322128,
+      "min": 10.161548008909449,
+      "max": 11.225744994590059
+    },
+    "fps_sync": 96.51724316600298,
+    "fps_batch8": 105.02472963942184
+  }
+]

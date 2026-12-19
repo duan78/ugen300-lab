@@ -1,0 +1,48 @@
+[
+  {
+    "model": "bert_base_uncased",
+    "status": "ok",
+    "size_mb": 89.9,
+    "input_shape": [
+      1,
+      512,
+      768
+    ],
+    "extra_inputs": [
+      [
+        "bert_base_uncased/input_layer2",
+        [
+          1,
+          512,
+          768
+        ],
+        "<class 'numpy.uint8'>"
+      ],
+      [
+        "bert_base_uncased/input_layer1",
+        [
+          512
+        ],
+        "<class 'numpy.uint8'>"
+      ]
+    ],
+    "output_shape": [
+      1,
+      512,
+      30522
+    ],
+    "load_s": 0.6406690320000052,
+    "configure_s": 0.605375951010501,
+    "frames": 60,
+    "latency_ms": {
+      "n": 60,
+      "mean": 402.2593644311807,
+      "median": 402.5537154957419,
+      "p95": 405.5506169970613,
+      "min": 397.63132901862264,
+      "max": 407.169307989534
+    },
+    "fps_sync": 2.4859483414858774,
+    "fps_batch8": 0.7977355788187517
+  }
+]
