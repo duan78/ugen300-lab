@@ -46,3 +46,9 @@ bench/.LOCK
 custom_models/whisper_fr_finetune/*.log
 custom_models/whisper_turbo/*.log
 bench/results/*.log
+
+# session 2026-12-19 : backups et quarantaine locale (ne pas publier)
+*.bak
+bench/results/_stale_530era/
+bench/results/genai_json_retry_stale523.json
+/can

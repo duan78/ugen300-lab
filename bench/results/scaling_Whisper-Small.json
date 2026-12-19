@@ -2,87 +2,102 @@
   {
     "model": "Whisper-Small",
     "status": "ok",
+    "load_s": 3.3543281729944283,
     "encoder_layers": 12,
     "decoder_layers": 12,
     "d_model": 768,
-    "encoder_s_per_window": 0.451538461538461,
-    "decoder_s_per_token": 0.05723076923076924,
-    "encoder_s_per_window_silence": 0.9058510638297872,
-    "speech": [
-      {
-        "clip": "en_d27",
-        "tokens": 30,
-        "process_s": 2.16,
-        "used": true
-      },
-      {
-        "clip": "en_m11",
-        "tokens": 11,
-        "process_s": 1.1,
-        "used": true
-      },
-      {
-        "clip": "en_s4",
-        "tokens": 5,
-        "process_s": 0.71,
-        "used": true
-      },
-      {
-        "clip": "en_x17",
-        "tokens": 18,
-        "process_s": 1.54,
-        "used": true
-      },
-      {
-        "clip": "en_x20",
-        "tokens": 24,
-        "process_s": 1.79,
-        "used": true
-      },
-      {
-        "clip": "en_x30",
-        "tokens": 33,
-        "process_s": 3.62,
-        "used": false
-      },
-      {
-        "clip": "en_x6",
-        "tokens": 7,
-        "process_s": 0.84,
-        "used": true
-      },
-      {
-        "clip": "en_x9",
-        "tokens": 10,
-        "process_s": 1.03,
-        "used": true
-      }
-    ],
+    "encoder_s_per_window": 0.17850880374263173,
+    "decoder_s_per_token": 0.0822841563048086,
+    "encoder_s_per_window_silence": 0.9996544787066122,
+    "encoder_fit_rms_s": 0.42524341720427034,
     "silence": [
       {
         "duration_s": 5,
         "windows": 1,
-        "process_s": 0.73
+        "process_s": 0.7301137600006768,
+        "text": "I'm not sure."
       },
       {
         "duration_s": 10,
         "windows": 1,
-        "process_s": 1.4
+        "process_s": 1.403433496991056,
+        "text": "I'm going to go to the right. ..."
       },
       {
         "duration_s": 20,
         "windows": 2,
-        "process_s": 2.6
+        "process_s": 2.6038290160067845,
+        "text": "I'm not sure. I'm going to do it. I'm just gonna make it a little bit easier."
       },
       {
         "duration_s": 40,
         "windows": 4,
-        "process_s": 4.32
+        "process_s": 4.326292209996609,
+        "text": "I'm going to be a little bit of a little bit of a little bit of a little bit. . "
       },
       {
         "duration_s": 60,
         "windows": 6,
-        "process_s": 5.55
+        "process_s": 5.555597605998628,
+        "text": "I'm so sorry. I'm not a good person. I'm sure you will be able to do that. You c"
+      }
+    ],
+    "speech": [
+      {
+        "clip": "en_d27",
+        "duration_s": 6.113875,
+        "process_s": 2.1600338899879716,
+        "tokens": 30,
+        "text": "Engineers tested the new sensor board for three weeks and found that power use dropped 15% while every unit on the line "
+      },
+      {
+        "clip": "en_m11",
+        "duration_s": 4.11,
+        "process_s": 1.0970264759962447,
+        "tokens": 11,
+        "text": "The committee will review the quarterly budget next Monday morning."
+      },
+      {
+        "clip": "en_s4",
+        "duration_s": 1.72,
+        "process_s": 0.7121145420096582,
+        "tokens": 5,
+        "text": "The lamp is on."
+      },
+      {
+        "clip": "en_x17",
+        "duration_s": 5.44,
+        "process_s": 1.5375690650107572,
+        "tokens": 18,
+        "text": "Our team met the customer on Tuesday and agreed on a new delivery schedule for the autumn."
+      },
+      {
+        "clip": "en_x20",
+        "duration_s": 5.79,
+        "process_s": 1.7872113260091282,
+        "tokens": 24,
+        "text": "Despite the heavy rain, the outdoor concert went ahead and the crowd stayed until the last song of the evening."
+      },
+      {
+        "clip": "en_x30",
+        "duration_s": 7.5326875,
+        "process_s": 3.619759041001089,
+        "tokens": 33,
+        "text": "The engineers reviewed every test report twice, compared the results with last year data, and concluded that the new des"
+      },
+      {
+        "clip": "en_x6",
+        "duration_s": 2.62,
+        "process_s": 0.8396573339996394,
+        "tokens": 7,
+        "text": "Please close the door behind you."
+      },
+      {
+        "clip": "en_x9",
+        "duration_s": 3.435,
+        "process_s": 1.0299123259901535,
+        "tokens": 10,
+        "text": "The train to Lyon leaves from Platform 6."
       }
     ]
   }

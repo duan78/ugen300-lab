@@ -1,6 +1,6 @@
 {
   "model": "Gemma4-E2B-Instruct.hef",
-  "load_s": 15.99,
+  "load_s": 16.25,
   "valid_json_rate": 0.833,
   "schema_match_rate": 0.667,
   "rows": [
@@ -15,35 +15,35 @@
       "test": "extract_invoice",
       "valid_json": true,
       "schema_match": true,
-      "time_s": 6.82,
+      "time_s": 6.88,
       "raw": "{\"invoice_id\": \"4821\", \"vendor\": \"Acme Corp\", \"amount\": \"1299.50\", \"currency\": \"EUR\"}<eos>"
     },
     {
       "test": "sql_plan",
       "valid_json": true,
       "schema_match": true,
-      "time_s": 12.63,
+      "time_s": 12.65,
       "raw": "```json\n{\n  \"table\": \"players\",\n  \"columns\": [\n    \"user_id\",\n    \"username\",\n    \"score\",\n    \"score_details\",\n    \"last_updated\",\n    \"other_data\"\n  ],\n  \"limit\": 5\n}\n```<eos>"
     },
     {
       "test": "fr_sentiment",
       "valid_json": false,
       "schema_match": false,
-      "time_s": 22.44,
+      "time_s": 22.45,
       "raw": "```json\n{\n  \"sentiments\": [\n    {\"label\": \"positif\", \"score\": 0.9},\n    {\"label\": \"positif\", \"score\": 1.0},\n    {\"label\": \"neutral\", \"score\": 1.0},\n    {\"label\": \"positif\", \"score\": 1.0},\n    {\"label\""
     },
     {
       "test": "device_cmd",
       "valid_json": true,
       "schema_match": true,
-      "time_s": 13.62,
+      "time_s": 13.6,
       "raw": "{\n  \"actions\": [\n    {\n      \"room\": \"living room\",\n      \"device\": \"thermostat\",\n      \"value\": \"21 degrees\"\n    },\n    {\n      \"room\": \"kitchen\",\n      \"device\": \"light\",\n      \"value\": \"off\"\n    }\n"
     },
     {
       "test": "bug_triage",
       "valid_json": true,
       "schema_match": false,
-      "time_s": 15.38,
+      "time_s": 15.25,
       "raw": "```json\n{\n  \"bug\": \"Class with HAILO_RESOURCE_EXHAUSTED(81) when loading 18 models\",\n  \"classification\": {\n    \"severity\": \"High\",\n    \"component\": \"Model Loading / Resource Management\",\n    \"error_co"
     }
   ]

@@ -1,18 +1,116 @@
 {
   "tag": "full",
-  "threads": 16,
+  "threads": 8,
+  "stt": [
+    {
+      "model": "small",
+      "audio": "en_30s",
+      "lang": "en",
+      "wer": 0.0261,
+      "x_rt": 9.58,
+      "s": 4.37
+    },
+    {
+      "model": "small",
+      "audio": "en_5s",
+      "lang": "en",
+      "wer": 0.0,
+      "x_rt": 4.25,
+      "s": 1.36
+    },
+    {
+      "model": "small",
+      "audio": "en_60s",
+      "lang": "en",
+      "wer": 0.0116,
+      "x_rt": 8.47,
+      "s": 7.33
+    },
+    {
+      "model": "small",
+      "audio": "fr_30s",
+      "lang": "fr",
+      "wer": 0.1938,
+      "x_rt": 8.67,
+      "s": 5.52
+    },
+    {
+      "model": "small",
+      "audio": "fr_5s",
+      "lang": "fr",
+      "wer": 0.0,
+      "x_rt": 4.4,
+      "s": 1.5
+    },
+    {
+      "model": "small",
+      "audio": "fr_60s",
+      "lang": "fr",
+      "wer": 0.1823,
+      "x_rt": 7.11,
+      "s": 9.64
+    },
+    {
+      "model": "medium",
+      "audio": "en_30s",
+      "lang": "en",
+      "wer": 0.0522,
+      "x_rt": 3.35,
+      "s": 12.51
+    },
+    {
+      "model": "medium",
+      "audio": "en_5s",
+      "lang": "en",
+      "wer": 0.0,
+      "x_rt": 1.52,
+      "s": 3.8
+    },
+    {
+      "model": "medium",
+      "audio": "en_60s",
+      "lang": "en",
+      "wer": 0.0291,
+      "x_rt": 3.13,
+      "s": 19.85
+    },
+    {
+      "model": "medium",
+      "audio": "fr_30s",
+      "lang": "fr",
+      "wer": 0.2016,
+      "x_rt": 2.92,
+      "s": 16.4
+    },
+    {
+      "model": "medium",
+      "audio": "fr_5s",
+      "lang": "fr",
+      "wer": 0.0,
+      "x_rt": 1.57,
+      "s": 4.19
+    },
+    {
+      "model": "medium",
+      "audio": "fr_60s",
+      "lang": "fr",
+      "wer": 0.1626,
+      "x_rt": 2.45,
+      "s": 27.93
+    }
+  ],
   "llm": {
     "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
-    "tok_s": 15.35,
+    "tok_s": 29.37,
     "n_tok": 28,
-    "gen_s": 1.82,
+    "gen_s": 0.95,
     "text": "1. Paris\n2. Lyon\n3. Marseille\n4. Bordeaux\n5. Saint-Tropez"
   },
   "embed": {
     "model": "all-MiniLM-L6-v2",
-    "docs_per_s": 652.3
+    "docs_per_s": 675.3
   },
   "vad": {
-    "vad_ms_per_60s_clip": 3.15
+    "vad_ms_per_60s_clip": 0.68
   }
 }

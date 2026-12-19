@@ -1,7 +1,7 @@
 {
   "coexist": {
+    "vision_img_s": 0.43333333333333335,
     "llm_tok_s": 9.9,
-    "vision_img_s": 0.6,
-    "wall_s": 20.5
+    "wall_s": 31.3
   }
 }

@@ -2,7 +2,7 @@
   {
     "model": "Qwen2-1.5B-Instruct-Function-Calling-v1",
     "status": "ok",
-    "load_s": 10.993872300001385,
+    "load_s": 11.074322913002106,
     "score": 0.5882352941176471,
     "by_category": {
       "culture": 0.7,
@@ -18,7 +18,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 0.55
+        "s": 0.56
       },
       {
         "category": "culture",
@@ -72,7 +72,7 @@
         "raw": "C<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.93
+        "s": 0.94
       },
       {
         "category": "culture",
@@ -81,7 +81,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 0.54
+        "s": 0.55
       },
       {
         "category": "culture",
@@ -135,7 +135,7 @@
         "raw": "D<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.54
+        "s": 0.55
       },
       {
         "category": "langue",
@@ -144,7 +144,7 @@
         "raw": "D<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.54
+        "s": 0.55
       },
       {
         "category": "langue",
@@ -171,7 +171,7 @@
         "raw": "C<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.54
+        "s": 0.55
       },
       {
         "category": "langue",
@@ -252,7 +252,7 @@
         "raw": "C<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.93
+        "s": 0.95
       },
       {
         "category": "logique",

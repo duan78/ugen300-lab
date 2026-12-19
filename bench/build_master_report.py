@@ -197,8 +197,12 @@ def build() -> str:
     parakeet = load_json("stt_fluid_parakeet_tdt.json")
     comm_hefs = load_json("community_hefs.json")
     dram_mat = load_json("dram_8gb_matrix.json")
-    coding10 = {r["model"].removesuffix(".hef"): r for r in load_json("genai_coding_10llms.json")}
-    vlm_deep3 = {r["model"].removesuffix(".hef"): r for r in load_json("genai_vlm_3models_deep.json")}
+    _c10 = load_json("genai_coding_10llms.json")
+    _c10 = _c10 if isinstance(_c10, list) else [_c10]
+    coding10 = {r["model"].removesuffix(".hef"): r for r in _c10 if isinstance(r, dict) and "model" in r}
+    _v3 = load_json("genai_vlm_3models_deep.json")
+    _v3 = _v3 if isinstance(_v3, list) else [_v3]
+    vlm_deep3 = {r["model"].removesuffix(".hef"): r for r in _v3 if isinstance(r, dict) and "model" in r}
 
     # Stress & Custom JSONs
     limits = load_json("multimodel_limits.json")

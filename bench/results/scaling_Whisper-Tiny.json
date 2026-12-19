@@ -2,87 +2,102 @@
   {
     "model": "Whisper-Tiny",
     "status": "ok",
+    "load_s": 4.4659140720032156,
     "encoder_layers": 4,
     "decoder_layers": 4,
     "d_model": 384,
-    "encoder_s_per_window": 0.016146725614810724,
-    "decoder_s_per_token": 0.02952611218568667,
-    "encoder_s_per_window_silence": 0.6880851063829787,
-    "speech": [
-      {
-        "clip": "en_d27",
-        "tokens": 29,
-        "process_s": 0.64,
-        "used": false
-      },
-      {
-        "clip": "en_m11",
-        "tokens": 24,
-        "process_s": 0.64,
-        "used": true
-      },
-      {
-        "clip": "en_s4",
-        "tokens": 5,
-        "process_s": 0.22,
-        "used": true
-      },
-      {
-        "clip": "en_x17",
-        "tokens": 21,
-        "process_s": 0.62,
-        "used": true
-      },
-      {
-        "clip": "en_x20",
-        "tokens": 25,
-        "process_s": 0.63,
-        "used": true
-      },
-      {
-        "clip": "en_x30",
-        "tokens": 42,
-        "process_s": 1.37,
-        "used": true
-      },
-      {
-        "clip": "en_x6",
-        "tokens": 7,
-        "process_s": 0.26,
-        "used": true
-      },
-      {
-        "clip": "en_x9",
-        "tokens": 9,
-        "process_s": 0.3,
-        "used": true
-      }
-    ],
+    "encoder_s_per_window": 0.025610118185415257,
+    "decoder_s_per_token": 0.02752861159587471,
+    "encoder_s_per_window_silence": 0.7485050205871411,
+    "encoder_fit_rms_s": 0.2780914655893903,
     "silence": [
       {
         "duration_s": 5,
         "windows": 1,
-        "process_s": 0.53
+        "process_s": 0.5282611290022032,
+        "text": "I'm going to be a little bit more than the way to do it. ."
       },
       {
         "duration_s": 10,
         "windows": 1,
-        "process_s": 1.21
+        "process_s": 1.20804887500708,
+        "text": "I'm going to be the first one. I'm going to be the first one. I'm going to be th"
       },
       {
         "duration_s": 20,
         "windows": 2,
-        "process_s": 1.82
+        "process_s": 1.8115772300079698,
+        "text": "I'm going to be the first one. I'm going to be the first one. I'm going to be th"
       },
       {
         "duration_s": 40,
         "windows": 4,
-        "process_s": 3.03
+        "process_s": 3.024001904996112,
+        "text": "I'm going to be the first one. I'm going to be the first one. I'm going to be th"
       },
       {
         "duration_s": 60,
         "windows": 6,
-        "process_s": 4.34
+        "process_s": 4.3263031850074185,
+        "text": "I'm going to be the first to be the first to be the first to be the first to be "
+      }
+    ],
+    "speech": [
+      {
+        "clip": "en_d27",
+        "duration_s": 6.113875,
+        "process_s": 0.637825730998884,
+        "tokens": 29,
+        "text": "Engineers tested the new sensor board for three weeks and found that power used drop 15% while every unit on the the lin"
+      },
+      {
+        "clip": "en_m11",
+        "duration_s": 4.11,
+        "process_s": 0.6366261670045787,
+        "tokens": 24,
+        "text": "The committee will review the quarterly budget next Monday morning. I'm going to be a little bit more than the other."
+      },
+      {
+        "clip": "en_s4",
+        "duration_s": 1.72,
+        "process_s": 0.22371987100632396,
+        "tokens": 5,
+        "text": "The lamp is on."
+      },
+      {
+        "clip": "en_x17",
+        "duration_s": 5.44,
+        "process_s": 0.6121873939991929,
+        "tokens": 21,
+        "text": "Our team met the customer on Tuesday and agreed on a new delivery schedule for the autumn. The End."
+      },
+      {
+        "clip": "en_x20",
+        "duration_s": 5.79,
+        "process_s": 0.6300609099998837,
+        "tokens": 25,
+        "text": "Despite the heavy rain, the outdoor concert went ahead and the crowd stayed until the last song of the evening. the"
+      },
+      {
+        "clip": "en_x30",
+        "duration_s": 7.5326875,
+        "process_s": 1.3646290059987223,
+        "tokens": 42,
+        "text": "The engineers reviewed every test report twice, Compared the results with last year data, and concluded that the new des"
+      },
+      {
+        "clip": "en_x6",
+        "duration_s": 2.62,
+        "process_s": 0.26093247601238545,
+        "tokens": 7,
+        "text": "Please close the door behind you."
+      },
+      {
+        "clip": "en_x9",
+        "duration_s": 3.435,
+        "process_s": 0.298534468995058,
+        "tokens": 9,
+        "text": "The train to lion leaves from platform 6."
       }
     ]
   }

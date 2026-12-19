@@ -76,6 +76,18 @@ python3 scripts/download_zoo_suite.py        # zoo complet
 
 ## 5. Piège connu : le module se « wedge » (HAILO_OUT_OF_PHYSICAL_DEVICES)
 
+Symptôme : `hailortcli scan` ne trouve plus rien, les benches enchaînées échouent avec
+l'erreur 74. C'est le pendant Linux du `pnputil` restart de `watchdog.py` (Windows).
+
+Récupération :
+
+```bash
+sudo scripts/linux/recover_ugen300.sh    # reset USB logiciel (usbreset)
+# si le dongle a disparu du bus : rebranchement physique + pkexec hailo_usb_loader fw-update
+```
+
+## 5. Piège connu : le module se « wedge » (HAILO_OUT_OF_PHYSICAL_DEVICES)
+
 Symptôme : les benches échouent avec l'erreur 74 (`HAILO_OUT_OF_PHYSICAL_DEVICES`).
 Constat validé (déc. 2025) : **le wedge n'est pas lié à la version de compilation des HEF**
 (des HEF vision/zoo compilés en 5.5.0 tournent parfaitement sous HailoRT 5.3.0), ni à la

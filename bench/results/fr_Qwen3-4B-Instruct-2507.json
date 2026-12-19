@@ -2,7 +2,7 @@
   {
     "model": "Qwen3-4B-Instruct-2507",
     "status": "ok",
-    "load_s": 23.227676799997425,
+    "load_s": 23.076501447998453,
     "score": 0.8823529411764706,
     "by_category": {
       "culture": 1.0,
@@ -36,7 +36,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "culture",
@@ -63,7 +63,7 @@
         "raw": "D<|im_end|>",
         "expected": "D",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "culture",
@@ -81,7 +81,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "culture",
@@ -90,7 +90,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "culture",
@@ -99,7 +99,7 @@
         "raw": "A<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -108,7 +108,7 @@
         "raw": "A<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -117,7 +117,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -126,7 +126,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -135,7 +135,7 @@
         "raw": "A<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -144,7 +144,7 @@
         "raw": "C<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -153,7 +153,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -162,7 +162,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -171,7 +171,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -180,7 +180,7 @@
         "raw": "B<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "langue",
@@ -189,7 +189,7 @@
         "raw": "A<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "logique",
@@ -207,7 +207,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "logique",
@@ -225,7 +225,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "logique",
@@ -234,7 +234,7 @@
         "raw": "C) Jacques<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.96
+        "s": 2.98
       },
       {
         "category": "logique",
@@ -243,7 +243,7 @@
         "raw": "A) 2,40 €<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 4.85
+        "s": 4.87
       },
       {
         "category": "logique",
@@ -252,7 +252,7 @@
         "raw": "C) Samedi<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 3.43
+        "s": 3.45
       },
       {
         "category": "logique",
@@ -261,7 +261,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "lecture",
@@ -279,7 +279,7 @@
         "raw": "D<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "lecture",
@@ -288,7 +288,7 @@
         "raw": "B) Nina<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.96
+        "s": 2.97
       },
       {
         "category": "lecture",
@@ -297,7 +297,7 @@
         "raw": "B<|im_end|>",
         "expected": "B",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "lecture",
@@ -306,7 +306,7 @@
         "raw": "A<|im_end|>",
         "expected": "A",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       },
       {
         "category": "lecture",
@@ -315,10 +315,10 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 2.01
+        "s": 2.02
       }
     ],
     "sample": "Je suis un assistant linguistique conçu pour t’aider à traduire, rédiger ou comprendre le français.<|im_end|>",
-    "sample_s": 13.35
+    "sample_s": 13.43
   }
 ]

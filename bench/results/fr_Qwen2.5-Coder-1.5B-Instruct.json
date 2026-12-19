@@ -2,7 +2,7 @@
   {
     "model": "Qwen2.5-Coder-1.5B-Instruct",
     "status": "ok",
-    "load_s": 8.109411099998397,
+    "load_s": 8.16933372199128,
     "score": 0.29411764705882354,
     "by_category": {
       "culture": 0.5,
@@ -27,7 +27,7 @@
         "raw": "B<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.75
+        "s": 0.74
       },
       {
         "category": "culture",
@@ -63,7 +63,7 @@
         "raw": "D<|im_end|>",
         "expected": "D",
         "ok": true,
-        "s": 0.44
+        "s": 0.43
       },
       {
         "category": "culture",
@@ -99,7 +99,7 @@
         "raw": "D<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.75
+        "s": 0.74
       },
       {
         "category": "langue",
@@ -108,7 +108,7 @@
         "raw": "C<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.75
+        "s": 0.74
       },
       {
         "category": "langue",
@@ -135,7 +135,7 @@
         "raw": "D)<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.56
+        "s": 0.55
       },
       {
         "category": "langue",
@@ -189,7 +189,7 @@
         "raw": "C<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.75
+        "s": 0.74
       },
       {
         "category": "logique",
@@ -198,7 +198,7 @@
         "raw": "C<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.75
+        "s": 0.74
       },
       {
         "category": "logique",
@@ -207,7 +207,7 @@
         "raw": "C<|im_end|>",
         "expected": "C",
         "ok": true,
-        "s": 0.75
+        "s": 0.74
       },
       {
         "category": "logique",
@@ -216,7 +216,7 @@
         "raw": "D<|im_end|>",
         "expected": "A",
         "ok": false,
-        "s": 0.74
+        "s": 0.75
       },
       {
         "category": "logique",
@@ -270,7 +270,7 @@
         "raw": "D<|im_end|>",
         "expected": "C",
         "ok": false,
-        "s": 0.74
+        "s": 0.75
       },
       {
         "category": "lecture",
@@ -279,7 +279,7 @@
         "raw": "D<|im_end|>",
         "expected": "B",
         "ok": false,
-        "s": 0.74
+        "s": 0.75
       },
       {
         "category": "lecture",
