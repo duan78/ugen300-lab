@@ -95,7 +95,8 @@ Aucun LLM 7B/8B .hef public à ce jour ; plafond pratique ≈ 3 B params INT4 / 
 | **E/S USB + KV-cache multi-tours** | `io_and_kv_efficiency.json` | [W] | FLOAT32 vs UINT8 : +2,7 ms (224²) → **+97,9 ms** (1024×2048) par appel — toujours envoyer de l'UINT8. KV chaud : TTFT 3,27 s (tour 1) → **0,37 s** (tours 2+). |
 | **Soak thermique vision 15 min** | `thermal_soak.json` | [5.3, vision] | yolov8n : 171 img/s stable, pas de throttling. |
 | **Soak thermique GenAI 30 min** (`bench_thermal_genai.py`) | `thermal_genai.json` | **[5.5] 19/12** | Qwen3-4B en décode continu (15 sessions × 256 tok = **3 840 tokens**, 0 erreur) : tok/s **2,10 → 2,10 (drift +0,2 %)**, min 1,88 / max 2,12 — **aucun throttling GenAI**. Température chip 27,8 → **32,7 °C plateau** (max 33,0 ; seuil module ~75 °C) : le décode LLM est une charge thermique légère, très en dessous du soak vision. Le scénario « chute irréversible 125→41 fps » du forum ne se manifeste **pas** sur la voie GenAI/USB 5.5.0. |
-| **Stress 20 requêtes successives** (`bench/bench_genai_stress.py`) | `genai_stress_20req.json` | **[5.5] 19-20/12** | Qwen3-4B, 20× (clear_context → génération 256 tok) : **20/20 OK, 0 erreur**. Decode **2,127 tok/s constant** (std **0,000**, min 2,127 / max 2,128), TTFT **1,537 s** constant, pente tok/s vs requête ≈ 0, **degrade_ratio 1,0** → **aucune dégradation progressive** (pas de fuite KV/contexte). Température 32,2 → 33,4 °C (max 33,6). Durée totale 2 438 s (~40,6 min). |
+| **Stress 20 requêtes — Qwen3-4B** (`bench/bench_genai_stress.py`) | `genai_stress_Qwen3-4B-Instruct-2507_20req.json` | **[5.5] 19-20/12** | 20× (clear_context → génération 256 tok) : **20/20 OK, 0 erreur**. Decode **2,127 tok/s constant** (std **0,000**, min 2,127 / max 2,128), TTFT **1,537 s** constant, pente tok/s vs requête ≈ 0, **degrade_ratio 1,0** → **aucune dégradation progressive** (pas de fuite KV/contexte). Température 32,2 → 33,4 °C (max 33,6). Durée totale 2 438 s (~40,6 min). |
+| **Stress 20 requêtes — Qwen3-1.7B** (`bench/bench_genai_stress.py`) | `genai_stress_Qwen3-1.7B-Instruct_20req.json` | **[5.5] 20/12** | 20× (clear_context → génération 256 tok) : **20/20 OK, 0 erreur**. Decode **4,885 tok/s constant** (std **0,001**, min 4,884 / max 4,887), TTFT **0,622 s**, pente ≈ 0 (+8·10⁻⁵), **degrade_ratio 1,0002**. Température 32,3 → 33,8 °C (max 33,8). Durée totale 1 061 s (~17,7 min). **La stabilité n'est pas spécifique à un modèle** : décode NPU déterministe sur les deux tailles (std ≤ 0,001 tok/s). |
 | Integration Tool 5.5.0 | `integration_tool_reports/`, `docs/VISION-5.5.0-RERUN.md` | [5.5] | DDR **PASS**, inférence-différence **PASS** ; thermal stress **incomplet** (coupé par le cap 60 min, pas de verdict). |
 
 **Ce qui manque côté mémoire** : plafond fin autour de 6,53 Go (P0 B2), croissance KV sur 50+ tours,
@@ -208,8 +209,9 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 ### Axe 4 — Conditions réelles de performance (P2, à planifier)
 
 1. **Service LLM soutenu 1 h** : couvert par le soak 30 min du 19/12 (`thermal_genai.json`,
-   drift +0,2 %, aucun throttling) **et** le stress 20 requêtes du 19-20/12 (`genai_stress_20req.json`,
-   decode 2,127 tok/s constant, degrade_ratio 1,0 — déterminisme niveau requête prouvé) ; extension 1 h optionnelle.
+   drift +0,2 %, aucun throttling) **et** le stress 20 requêtes sur 2 modèles (Qwen3-4B 19-20/12,
+   Qwen3-1.7B 20/12 : decode constant std ≤ 0,001 tok/s, degrade_ratio ≈ 1,0 — déterminisme niveau
+   requête prouvé sur les deux tailles) ; extension 1 h optionnelle.
 2. **TTFT froid vs chaud** : après 30 min d'inactivité vs back-to-back (cache page + KV).
 3. **Conditions USB** : hub vs port direct ; vérifier `usb_autosuspend_off.sh` actif sous charge GenAI
    (les hangs historiques venaient du power management).

@@ -8,7 +8,7 @@ the request index. Complements bench_thermal_genai.py, which only windows the to
 
 Usage: python bench_genai_stress.py [--requests 20] [--model Qwen3-4B-Instruct-2507.hef]
                                     [--max-tokens 256]
-Result: bench/results/genai_stress_<n>req.json  ("verdict": "stable" | "degraded")
+Result: bench/results/genai_stress_<model-stem>_<n>req.json  ("verdict": "stable" | "degraded")
 """
 from __future__ import annotations
 
@@ -125,7 +125,8 @@ def main():
         }
         out = {"summary": summary, "rows": rows}
         print(json.dumps(summary), flush=True)
-        dest = ROOT / "bench" / "results" / f"genai_stress_{a.requests}req.json"
+        stem = Path(a.model).stem
+        dest = ROOT / "bench" / "results" / f"genai_stress_{stem}_{a.requests}req.json"
         dest.write_text(json.dumps(out, indent=2), encoding="utf-8")
         print(f"[saved] {dest}", flush=True)
     except Exception:  # noqa: BLE001
