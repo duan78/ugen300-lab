@@ -15,8 +15,8 @@ Toutes les valeurs sont **mesurées sur le module**, extraites de `bench/results
 
 Le zoo officiel GenAI contient exactement **17 HEF** (`models/genai/` 16 + `models/genai_extra/` 1,
 vérifié contre `MODELS.rst` le 18/12 — rien de plus n'existe publiquement pour Hailo-10H).
-**Les 17 ont un bench de vitesse** ; les tests de profondeur (JSON, contexte, coding) ne couvrent
-qu'une partie — c'est le principal trou de couverture (§5, axe 1).
+**Les 17 ont un bench de vitesse** ; les tests de profondeur progressent — JSON couvre désormais
+**9/11 LLM** (20/12), contexte 4/11, coding encore [W] — reste le trou de couverture principal (§5, axe 1).
 
 ### 1.1 LLM (11 HEF) — vitesse mesurée [5.5] le 19/12
 
@@ -29,12 +29,12 @@ Source : `llm_*.json` (speed), `fr_*.json` (sonde FR 34 questions), `genai_codin
 | Qwen3-1.7B-Instruct | 2 881 | 10,6 | 4,90 | 0,62 | 0,559 | 4/5 | 0,833 (avec retry, moy. 1,33 essais) | n/t |
 | Gemma4-E2B-Instruct | 3 341 | 18,7 | 5,81 | **0,45** | 0,588 | 3/5 | 0,667 (valid 0,833) | n/t |
 | Llama3.2-3B-v5.1.1 (extra) | 3 370 | 22,9 | 2,69 | 1,04 | 0,588 | 2/5 | 0,50 | n/t |
-| Qwen2.5-Coder-1.5B | 1 678 | 8,1 | 8,46 | 0,32 | 0,294 | **4/5** (meilleur petit codeur) | n/t | n/t |
-| Qwen2.5-1.5B-Instruct | 2 366 | 8,9 | 7,02 | 0,38 | 0,324 | 0/5 | n/t | ✅ 4/5 (échec à 1650) |
-| Qwen2-1.5B-Function-Calling-v1 | 3 366 | 11,1 | 7,03 | 0,41 | 0,588 | 2/5 | n/t | n/t |
-| Qwen2-1.5B-Instruct | 1 658 | 8,9 | 8,45 | 0,32 | 0,500 | 1/5 | n/t | n/t |
-| **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 1/5 | n/t | n/t |
-| DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | n/t | ❌ (brûle son budget en raisonnement EN) |
+| Qwen2.5-Coder-1.5B | 1 678 | 8,1 | 8,46 | 0,32 | 0,294 | **4/5** (meilleur petit codeur) | **0,83** (valid 0,83) | n/t |
+| Qwen2.5-1.5B-Instruct | 2 366 | 8,9 | 7,02 | 0,38 | 0,324 | 0/5 | 0,50 (valid 0,67 — structures imbriquées/hors schéma) | ✅ 4/5 (échec à 1650) |
+| Qwen2-1.5B-Function-Calling-v1 | 3 366 | 11,1 | 7,03 | 0,41 | 0,588 | 2/5 | 0,17 (valid 0,83 — émet du JSON natif `{"tool":{"name":…,"arguments":…}}` imbriqué, pas le schéma demandé) | n/t |
+| Qwen2-1.5B-Instruct | 1 658 | 8,9 | 8,45 | 0,32 | 0,500 | 1/5 | 0,83 (valid 0,83) | n/t |
+| **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 1/5 | 0,83 (valid 0,83) | n/t |
+| DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | 0,00 (le budget 128 tok est brûlé par le raisonnement `<think>`, aucun JSON émis) | ❌ (brûle son budget en raisonnement EN) |
 
 `n/t` = pas encore testé (à faire, axe 1). Prefill : ≈ 250 tok/s (1.5B, ctx test) → ≈ 60 tok/s (4B).
 Décode confirmé à < 1 % d'écart Windows/Linux (docs/VISION-5.5.0-RERUN.md).
@@ -152,10 +152,15 @@ flux vocal continu (streaming), TTS (aucun décodeur HEF existant).
 
 Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en profondeur :
 
-1. **JSON/tool-calling sur les 6 LLM non couverts** (DeepSeek, Llama3.2-1B, Qwen2-1.5B,
-   **Qwen2-1.5B-Function-Calling-v1** — jamais évalué pour l'usage qui justifie son nom —,
-   Qwen2.5-1.5B, Qwen2.5-Coder) : `bench/bench_genai_limits.py json-tools` + `bench/bench_json_retry.py`,
-   1 process par modèle. Livrable : `genai_json_<modèle>.json` ×6.
+1. ~~**JSON/tool-calling sur les 6 LLM non couverts**~~ **✅ fait 20/12** (`json-tools`, 6 schémas,
+   128 tok, temp 0,05 — `genai_json_*.json` ×6) : Llama3.2-1B / Qwen2-1.5B / Qwen2.5-Coder **0,83**
+   (5/6, le meilleur tier 1,5B) ; Qwen2.5-1.5B 0,50 (structures imbriquées/hors schéma) ;
+   **Qwen2-FC : valid 0,83 mais schema 0,17** — il émet du JSON natif d'appel d'outils
+   `{"tool":{"name":…,"arguments":…}}` au lieu du schéma plat demandé : le HEF « Function-Calling »
+   n'aide **pas** pour le JSON par prompt, il faudrait parser son format natif côté hôte ;
+   DeepSeek-R1 **0,00** (budget 128 tok entièrement consommé par le raisonnement `<think>` — il
+   faudrait ≥ 512 tok, cf. `genai_deepseek_r1_512.json`). Seul Qwen3-4B reste à 1,00 sur les 9 LLM testés.
+   Reste optionnel : `bench_json_retry.py` sur les 0,83 (rattrapage → ~1,0 comme Qwen3-1.7B).
 2. **Context-scaling + needle sur les 8 LLM restants** (seuls Qwen3-4B et Qwen2.5-1.5B [5.5] + special
    DeepSeek [5.5] l'ont) : `bench/bench_genai_limits.py context-scaling` → `genai_ctx_<modèle>.json` ×8.
 3. **Re-jouer l'eval coding sous 5.5.0/Linux** (`genai_coding_10llms` est [W]) — script existant
@@ -224,7 +229,7 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 | Priorité | Éléments | Pourquoi |
 |---|---|---|
 | **P0** | ~~B1, B3~~ ✅ faits 19/12, reste **B2** | Matrice 8 Go re-mesurée (plafond ≈ 6,53 Go, combo 6,1 Go validé) et anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) ; reste à borner finement le plafond (B2) |
-| **P1** | A1 (surtout le modèle Function-Calling), ~~B4~~ ✅ fait 19/12, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
+| **P1** | ~~A1~~ ✅ fait 20/12, ~~B4~~ ✅ fait 19/12, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
 | **P2** | A2, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
 
 **Règles d'exécution** (rappelées) : 1 process par module (`bench/.LOCK`), 1 GenAI par VDevice,

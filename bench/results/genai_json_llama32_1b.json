@@ -1,0 +1,50 @@
+{
+  "model": "Llama3.2-1B-Instruct.hef",
+  "load_s": 5.02,
+  "valid_json_rate": 0.833,
+  "schema_match_rate": 0.833,
+  "rows": [
+    {
+      "test": "weather_tool",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 3.12,
+      "raw": "```\n{\n  \"tool\": \"get_weather\",\n  \"city\": \"Paris\",\n  \"unit\": \"celsius\"\n}\n```<|eot_id|>"
+    },
+    {
+      "test": "extract_invoice",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 4.29,
+      "raw": "```\n{\n  \"invoice_id\": \"4821\",\n  \"vendor\": \"Acme Corp\",\n  \"amount\": \"1299.50\",\n  \"currency\": \"EUR\"\n}\n```<|eot_id|>"
+    },
+    {
+      "test": "sql_plan",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 9.02,
+      "raw": "```\n{\n  \"table\": [\n    [\"id\", \"name\", \"score\"],\n    [\"1\", \"John\", \"100\"],\n    [\"2\", \"Alice\", \"200\"],\n    [\"3\", \"Bob\", \"300\"],\n    [\"4\", \"Mike\", \"400\"]\n  ],\n  \"columns\": [\n    \"id\",\n    \"name\",\n    \"sc"
+    },
+    {
+      "test": "fr_sentiment",
+      "valid_json": false,
+      "schema_match": false,
+      "time_s": 12.87,
+      "raw": "Pour analyser l'information donnée en JSON, je vais utiliser une approche simple qui consiste à extraire les informations nécessaires et à les traiter. Je vais également utiliser des clés sentiment po"
+    },
+    {
+      "test": "device_cmd",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 12.87,
+      "raw": "```\n{\n  \"actions\": [\n    {\n      \"room\": \"Living Room\",\n      \"device\": \"Thermostat\",\n      \"value\": \"21\"\n    },\n    {\n      \"room\": \"Kitchen\",\n      \"device\": \"Light\",\n      \"value\": \"0\"\n    }\n  ]\n}\n"
+    },
+    {
+      "test": "bug_triage",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 3.89,
+      "raw": "```\n{\n    \"severity\": 1,\n    \"component\": \"Resource\",\n    \"error_code\": \"HAILO_RESOURCE_EXHAUSTED(81)\"\n}\n```<|eot_id|>"
+    }
+  ]
+}

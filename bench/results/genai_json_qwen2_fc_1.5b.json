@@ -1,0 +1,50 @@
+{
+  "model": "Qwen2-1.5B-Instruct-Function-Calling-v1.hef",
+  "load_s": 9.74,
+  "valid_json_rate": 0.833,
+  "schema_match_rate": 0.167,
+  "rows": [
+    {
+      "test": "weather_tool",
+      "valid_json": true,
+      "schema_match": false,
+      "time_s": 4.14,
+      "raw": "{\"tool\": {\"name\": \"get_weather\", \"arguments\": {\"city\": \"Paris\", \"unit\": \"C\"}}}"
+    },
+    {
+      "test": "extract_invoice",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 5.56,
+      "raw": "{\"invoice_id\": \"4821\", \"vendor\": \"Acme Corp\", \"amount\": 1299.5, \"currency\": \"Eur\"}"
+    },
+    {
+      "test": "sql_plan",
+      "valid_json": false,
+      "schema_match": false,
+      "time_s": 18.6,
+      "raw": "```\n{\"type\": \"function\", \"function\": {\"name\": \"inform\", \"description\": \"Correctly extracted `infor` with all the required parameters with correct types\", \"parameters\": {\"properties\": {\"rating\": {\"titl"
+    },
+    {
+      "test": "fr_sentiment",
+      "valid_json": true,
+      "schema_match": false,
+      "time_s": 7.85,
+      "raw": "{\"name\": \"inform\", \"developer\": \"Noodlecake Studios\", \"rating\": \"good\", \"player_perspective\": [\"first person\"], \"genres\": [\"simulation\"], \"has_multiplayer\": false, \"platforms\": [\"Xbox\"]}"
+    },
+    {
+      "test": "device_cmd",
+      "valid_json": true,
+      "schema_match": false,
+      "time_s": 5.28,
+      "raw": "{\"name\": \"set_living_room\", \"arguments\": {\"room\": \"living room\", \"device\": \"thermometer\", \"value\": 21}}"
+    },
+    {
+      "test": "bug_triage",
+      "valid_json": true,
+      "schema_match": false,
+      "time_s": 10.58,
+      "raw": "{\"name\": \"bug\", \"description\": \"Crashes with HAILO_RESOURCE_EXHAUSTED(81) when loading 18 models.\", \"release_year\": null, \"developer\": \"Haiolabs\", \"genres\": [\"simulation\"], \"player_perspective\": [\"thi"
+    }
+  ]
+}
