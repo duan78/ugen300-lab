@@ -1,6 +1,6 @@
 {
   "model": "Qwen3-VL-4B-Instruct.hef",
-  "load_s": 26.91,
+  "load_s": 26.81,
   "input_shape": [
     288,
     512,
@@ -11,38 +11,38 @@
     {
       "image": "invoice_2024_001.jpg",
       "question": "What is the total amount on this invoice?",
-      "answer": "The total amount on this invoice is **6,700.00 €**.\n\nThis is shown at the bottom of the invoice under the “TOTAL” line, which sums the individual line items:\n\n- **Article**: 1,600.00 €\n- **Article**: 2,000.00 €\n- **Article**: 3,100.00 €\n\nAdding these together:  \n1,600 + 2,000 + 3,100 = **6,700.00 €**\n\n✅ So, the total amount is **6,700.00 €**.<|im_end|>",
+      "answer": "The total amount on this invoice is **6,700.00 €**.\n\nThis is shown at the bottom of the invoice under the “TOTAL” line, which sums the individual line items:\n- **Article**: 1,600.00 €\n- **Article**: 2,000.00 €\n- **Article**: 3,100.00 €\n\nAdding these together:  \n1,600 + 2,000 + 3,100 = **6,700.00 €**\n\n✅ Therefore, the total amount is **6,700.00 €**.<|im_end|>",
       "ground_truth": "5 700,00 €",
       "accuracy": 0.3333333333333333,
-      "gen_s": 64.51,
+      "gen_s": 64.5,
       "tokens": 143,
       "decode_tok_s": 2.22,
       "hef": "Qwen3-VL-4B-Instruct.hef",
-      "load_s": 26.91
+      "load_s": 26.81
     },
     {
       "image": "photo_house.jpg",
       "question": "Describe what you see in this image.",
-      "answer": "This is a stylized, graphic illustration of a simple house set in a bright, colorful landscape.\n\nHere’s what you see:\n\n- **The House**: A basic, cartoon-style house with a brown triangular roof and a tan or beige body. It has two square windows with blue panes and a small, dark brown door with a yellow circular handle or light in the center.\n\n- **The Ground**: A vibrant, solid green field or lawn that stretches across the bottom of the image, suggesting grass or open land.\n\n- **The Sky**: A light blue sky that forms the background, with a simple, flat horizon line separating it from the green ground.\n\n- **The Sun**: A bright yellow circle in the upper right corner, with the word “SUN” written inside it in bold, black, sans-serif letters. It has a simple, cartoonish appearance.\n\n- **Overall Style**: The image has a flat, two-dimensional, and slightly pixelated or low-resolution aesthetic, reminiscent of early digital art or vector graphics. The colors are bold and saturated, giving it a cheerful, childlike, or retro feel.\n\nThe composition is centered and balanced, with the house placed in the middle of the frame, and the sun in the upper right, creating a simple,<|im_end|>",
+      "answer": "This is a stylized, colorful illustration of a simple house in a landscape.\n\nHere’s what you see:\n\n- **The House**: A beige or tan house with a brown triangular roof sits in the center of the image. It has two blue rectangular windows and a dark brown door with a small yellow dot on it, possibly representing a doorknob or a light.\n\n- **The Ground**: The house is standing on a bright green field or lawn that stretches across the bottom of the image.\n\n- **The Sky**: Above the house is a light blue sky.\n\n- **The Sun**: In the upper right corner, there is a bright yellow circle with the word “SUN” written inside it in black, representing the sun.\n\n- **Artistic Style**: The image has a graphic, almost pixelated or posterized look, with bold, flat colors and simple shapes. It’s not a realistic photograph but rather a cartoonish or abstract representation.\n\nOverall, the image depicts a cheerful, sunny day with a modest house on a green lawn — evoking a sense of calm, simplicity, or perhaps a childhood memory.<|im_end|>",
       "ground_truth": "A simple house with a brown roof, beige walls, two windows, and a door, on a green lawn with a blue sky and yellow sun",
-      "accuracy": 0.7368421052631579,
-      "gen_s": 113.02,
-      "tokens": 257,
-      "decode_tok_s": 2.27,
+      "accuracy": 0.6842105263157895,
+      "gen_s": 100.13,
+      "tokens": 226,
+      "decode_tok_s": 2.26,
       "hef": "Qwen3-VL-4B-Instruct.hef",
-      "load_s": 26.91
+      "load_s": 26.81
     },
     {
       "image": "screenshot_webapp.jpg",
       "question": "What is the total price shown in the cart?",
-      "answer": "Based on the image provided, the total price shown in the cart is **€6,700.00**.\n\nThis is displayed in the blue rectangular box labeled “Cart” on the right side of the screen. The box shows:\n\n- **Article 1**: €1,600.00\n- **Article 2**: €2,000.00\n- **Article 3**: €3,100.00\n- **TOTAL**: €6,700.00\n\nAdding the individual prices:  \n1,600 + 2,000 + 3,100 = 6,700\n\n✅ So, the total price in the cart is **€6,700.00**.<|im_end|>",
+      "answer": "Based on the image provided, the total price shown in the cart is **€6,700.00**.\n\nHere’s the breakdown:\n\n- The image displays a shopping cart interface with a total amount shown at the bottom.\n- The total is explicitly labeled as **“TOTAL €6,700.00”**.\n- This total is the sum of the individual line items:\n  - **Article 1**: €1,600.00\n  - **Article 2**: €2,000.00\n  - **Article 3**: €3,100.00\n\nAdding these together:\n1,600.00 + 2,000.00 + 3,100.00 = **6,700.00**\n\n✅ Therefore, the total price shown in the cart is **€6,700.00**.<|im_end|>",
       "ground_truth": "30,00 €",
       "accuracy": 0.0,
-      "gen_s": 75.24,
-      "tokens": 168,
-      "decode_tok_s": 2.23,
+      "gen_s": 88.96,
+      "tokens": 200,
+      "decode_tok_s": 2.25,
       "hef": "Qwen3-VL-4B-Instruct.hef",
-      "load_s": 26.91
+      "load_s": 26.81
     }
   ]
 }
