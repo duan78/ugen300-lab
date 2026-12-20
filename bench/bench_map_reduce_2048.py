@@ -78,18 +78,16 @@ def merge_summaries(llm, summaries: list[str], question: str = "Résume l'ensemb
 def main():
     vd = bc.get_vdevice()
     try:
-        # Load LLMs
+        # Load LLMs (note: only 1 GenAI per VDevice is allowed)
+        # For map-reduce, we use only one LLM for both map and reduce
         t0 = time.perf_counter()
-        llm_small = LLM(vd, str(ROOT / "models" / "genai" / "Qwen2.5-1.5B-Instruct.hef"))
-        bc.keep(llm_small)
-        llm_small_load_s = time.perf_counter() - t0
-        print(f"[map-reduce] LLM small chargé en {llm_small_load_s:.1f}s", flush=True)
-        
-        t0 = time.perf_counter()
-        llm_large = LLM(vd, str(ROOT / "models" / "genai" / "Qwen3-4B-Instruct-2507.hef"))
-        bc.keep(llm_large)
-        llm_large_load_s = time.perf_counter() - t0
-        print(f"[map-reduce] LLM large chargé en {llm_large_load_s:.1f}s", flush=True)
+        llm = LLM(vd, str(ROOT / "models" / "genai" / "Qwen2.5-1.5B-Instruct.hef"))
+        bc.keep(llm)
+        llm_load_s = time.perf_counter() - t0
+        print(f"[map-reduce] LLM chargé en {llm_load_s:.1f}s", flush=True)
+        llm_small = llm  # Alias for compatibility
+        llm_large = llm  # Same LLM for map and reduce
+        llm_large_load_s = 0
         
         # Test avec un document long
         # Pour l'instant, utilisons un texte synthétique
@@ -143,7 +141,7 @@ def main():
         # Save results
         out_path = ROOT / "bench" / "results" / "map_reduce_2048.json"
         out_path.write_text(json.dumps({
-            "llm_small_load_s": round(llm_small_load_s, 2),
+            "llm_small_load_s": round(llm_load_s, 2),
             "llm_large_load_s": round(llm_large_load_s, 2),
             "document_chars": len(sample_text),
             "n_chunks": len(chunks),
