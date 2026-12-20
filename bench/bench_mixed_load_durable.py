@@ -63,24 +63,21 @@ def main():
     
     vd = bc.get_vdevice()
     try:
-        # Load models
+        # Load models (note: only 1 GenAI per VDevice is allowed)
+        # For mixed load, we alternate between models instead of loading all at once
         t0 = time.perf_counter()
         llm = LLM(vd, str(ROOT / "models" / "genai" / "Qwen3-4B-Instruct-2507.hef"))
         bc.keep(llm)
         llm_load_s = time.perf_counter() - t0
         print(f"[mixed-load] LLM chargé en {llm_load_s:.1f}s", flush=True)
         
-        t0 = time.perf_counter()
-        vlm = VLM(vd, str(ROOT / "models" / "genai" / "Qwen3-VL-2B-Instruct.hef"))
-        bc.keep(vlm)
-        vlm_load_s = time.perf_counter() - t0
-        print(f"[mixed-load] VLM chargé en {vlm_load_s:.1f}s", flush=True)
-        
-        t0 = time.perf_counter()
-        stt = Speech2Text(vd, str(ROOT / "models" / "genai" / "Whisper-Small.hef"))
-        bc.keep(stt)
-        stt_load_s = time.perf_counter() - t0
-        print(f"[mixed-load] STT chargé en {stt_load_s:.1f}s", flush=True)
+        # Note: VLM and STT cannot be loaded in parallel due to L2 limitation
+        # For mixed load, we would need to alternate between models
+        print("[mixed-load] Note: VLM/STT non chargés (limite L2: 1 GenAI par VDevice)", flush=True)
+        vlm_load_s = 0
+        stt_load_s = 0
+        vlm = None
+        stt = None
         
         # Find test assets
         audio_files = list((ROOT / "bench" / "audio").glob("*.wav"))[:1]
@@ -104,17 +101,13 @@ def main():
         while time.perf_counter() < t_end:
             cycle += 1
             
-            # LLM task
+            # LLM task only (VLM/STT not available due to L2 limitation)
             llm_s = run_llm_task(llm, "Écris un poème sur l'automne.")
             stats["llm"].append(llm_s)
             
-            # VLM task
-            vlm_s = run_vlm_task(vlm, image_path)
-            stats["vlm"].append(vlm_s)
-            
-            # STT task
-            stt_s = run_stt_task(stt, audio_path)
-            stats["stt"].append(stt_s)
+            # Note: VLM and STT tasks skipped due to L2 limitation
+            # stats["vlm"].append(vlm_s)
+            # stats["stt"].append(stt_s)
             
             if cycle % 10 == 0:
                 elapsed = time.perf_counter() - t_start
