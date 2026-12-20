@@ -1,0 +1,8 @@
+{
+  "question": "Describe what you see in this image.",
+  "ground_truth": "A simple house with a brown roof, beige walls, two windows, and a door, on a green lawn with a blue sky and yellow sun",
+  "description": "Simple photo of a house with sun and grass",
+  "notes": "Test for image description capability",
+  "task_type": "description",
+  "difficulty": "easy"
+}

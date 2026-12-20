@@ -1,0 +1,8 @@
+{
+  "question": "What is the total price shown in the cart?",
+  "ground_truth": "30,00 €",
+  "description": "Web application screenshot with cart showing total price",
+  "notes": "Test for UI element recognition",
+  "task_type": "ocr",
+  "difficulty": "easy"
+}
