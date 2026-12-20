@@ -198,8 +198,12 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 4. **VLM sur images réelles** : factures/photos/captures avec vérité terrain, 5–10 images par tâche
    (OCR, chart, counting, description), + test d'une 2ᵉ résolution d'entrée si le HEF le permet.
    Étendre `bench_genai_limits.py vlm-deep` (actuellement 3 images synthétiques).
+   **Script préparé** : `bench_vlm_real_images.py` — structure de dossiers `bench/assets/vlm_real/`
+   (images/ + labels/ + results/) avec vérité terrain JSON.
 5. **Whisper : ajouter ES/DE/IT** sur les mêmes 6 clips, + un clip long (>2 min) pour valider le
    fenêtrage ; re-jouer `bench_vad_stt.py` [W → 5.5].
+   **Script préparé** : `bench_whisper_multilang.py` — structure de dossiers
+   `bench/assets/audio_multilang/` (es/ + de/ + it/ + labels/) avec transcriptions de référence.
 6. **Sonde FR externalisée** : sous-ensemble FLORES/XNLI en plus des 34 questions maison
    (AMELIORATIONS §3) pour rendre `fr_*.json` comparable entre campagnes.
 
