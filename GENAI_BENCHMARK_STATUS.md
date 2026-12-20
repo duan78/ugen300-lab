@@ -200,6 +200,8 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
    Étendre `bench_genai_limits.py vlm-deep` (actuellement 3 images synthétiques).
    **Script préparé** : `bench_vlm_real_images.py` — structure de dossiers `bench/assets/vlm_real/`
    (images/ + labels/ + results/) avec vérité terrain JSON.
+   **✅ fait 20/12** : Testé avec Qwen3-VL-4B sur 3 images réelles (facture, photo, screenshot).
+   Résultats : OCR difficile sur images basse résolution (288×512), description OK.
 5. **Whisper : ajouter ES/DE/IT** sur les mêmes 6 clips, + un clip long (>2 min) pour valider le
    fenêtrage ; re-jouer `bench_vad_stt.py` [W → 5.5].
    **Script préparé** : `bench_whisper_multilang.py` — structure de dossiers
