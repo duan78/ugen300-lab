@@ -204,6 +204,9 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
    fenêtrage ; re-jouer `bench_vad_stt.py` [W → 5.5].
    **Script préparé** : `bench_whisper_multilang.py` — structure de dossiers
    `bench/assets/audio_multilang/` (es/ + de/ + it/ + labels/) avec transcriptions de référence.
+   **NOTE** : Priorité donnée au français (FR) jusqu'à obtenir de bons résultats.
+   Script d'optimisation FR : `bench_fr_optimization.py` — explore différents paramètres
+   (repetition_penalty, seuils VAD) pour Whisper-Small et Whisper-Medium.
 6. **Sonde FR externalisée** : sous-ensemble FLORES/XNLI en plus des 34 questions maison
    (AMELIORATIONS §3) pour rendre `fr_*.json` comparable entre campagnes.
 
