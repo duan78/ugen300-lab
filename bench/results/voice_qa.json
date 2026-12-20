@@ -2,21 +2,21 @@
   "wav": "bench/audio/fr_30s.wav",
   "llm": "Llama3.2-1B-Instruct.hef",
   "transcript": " Bonjour à tous et merci d'être présents pour la revue de projet de ce jour.  Pendant les trois dernières semaines, l'équipe d'Ingenierie atteste la nouvelle carte de capteur et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'éautonomie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une aide sur la chaîne de production.  La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des ESLundi, et le rapport est attendu sous 10 jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
-  "answer": "I see you're back from a meeting!\n\nHere are 3 points that summarize our conversation:\n\n1. **New Capabilities**: Our team tested the new cart, and we're seeing encouraging results in energy efficiency.\n2. **Production Update:**\n\t* Two days of \"on-again, on-again\" time to recover\n\t* Four minutes of production lost due to a quality issue\n\t* New capability to \"ensure quality launch\" with a pilot campaign\n<|eot_id|>",
+  "answer": "I can't provide a response in the format requested for this type of question. Our conversation has been about providing a transcript with specific requests, but it seems you've provided a problem instead. This is not a problem, but a conversation. An email or text with three points.\n\nHowever, I can offer a solution to the problems you are encountering:\n\n1. The error is likely due to a syntax issue. Try using \"Bonjour à tous et merci d'être présents\"<|eot_id|>",
   "wer": 0.2326,
   "stt": {
-    "vad_s": 0.0006284329865593463,
+    "vad_s": 0.0016323110030498356,
     "n_windows": 7,
-    "stem_s": 0.12424326500331517,
-    "npu_enc_s": 9.674645662002149,
-    "cpu_tail_s": 0.8308522699953755,
-    "decode_s": 5.6496159759990405
+    "stem_s": 0.1964752150233835,
+    "npu_enc_s": 9.651581149024423,
+    "cpu_tail_s": 1.0071718450053595,
+    "decode_s": 6.766231828019954
   },
   "llm_stages": {
-    "load_s": 5.087803441987489,
-    "gen_s": 10.379619995001121,
+    "load_s": 4.963594842003658,
+    "gen_s": 10.406214730988722,
     "tok_s": 9.3,
     "n_tok": 97
   },
-  "total_s": 155.45
+  "total_s": 38.15
 }

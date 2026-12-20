@@ -126,11 +126,11 @@ et le stress 20 requêtes sont faits (lignes ci-dessus).
 
 | Pipeline | Fichier | Fraîcheur | Résultat mesuré |
 |---|---|---|---|
-| **Voix → STT hybride → LLM** (`apps/voice_qa.py`) | `voice_qa.json` | [5.5] | fr_30s : VAD 0,6 ms + stem 0,12 s + enc NPU 9,7 s + tail CPU 0,83 s + décodage HF 5,6 s → STT ≈ 16,3 s ; LLM Llama3.2-1B 9,3 tok/s (10,4 s) ; WER transcription 23,3 %. **`total_s` = 155 s pollué par l'init hôte (torch/transformers)** → métrique E2E « chaude » à refaire (axe 3). |
+| **Voix → STT hybride → LLM** (`apps/voice_qa.py`) | `voice_qa.json` | **[5.5] re-mesuré 20/12** | fr_30s : VAD 0,002 s + stem 0,20 s + enc NPU 9,65 s + tail CPU 1,01 s + décodage HF 6,77 s → STT ≈ 21,9 s ; LLM Llama3.2-1B **9,3 tok/s** (10,4 s) ; WER transcription **23,3 %**. **total_s = 38,2 s** (init hôte torch/transformers incluse). ×RT = 30s/21,9s ≈ **1,37× RT** STT seul. |
 | **Voix → Whisper-Small HEF → LLM, même VDevice** | `voice_agent_on_npu.json` | [W] | fr_5s : 12,9 s total (chargements inclus) ; en_5s : 5,3 s. **À re-mesurer sous 5.5.0.** |
 | **RAG 3 étages 100 % NPU** (e5 + reranker + Qwen3-4B) | `rag_3stage_all_npu.json` | [W] | retrieve 61 ms + rerank 6 docs 228 ms + génération 12–16 s. **À re-mesurer.** |
 | **RAG hybride BM25 vs dense** | `rag_hybrid_ndcg.json` | [W] | NDCG@5 : **BM25 0,474** > e5-NPU 0,375 > MiniLM-NPU 0,204 ; RRF middle. BM25 (host, gratuit) reste le gagnant sur corpus FR technique. |
-| **RAG frais post-5.5.0 (MiniLM v2a + Qwen3-4B)** | `npu_rag_benchmark.json` | [5.5] | ⚠️ Embedder `all_minilm_l6_v2_v2a` **cassé sur ce run** : cos vs PyTorch **0,176** → réponses « Non spécifiée » malgré retrieve 10 ms OK (99,8 chunks/s, index 0,52 s). **Revalider le HEF custom MiniLM sur Linux/5.5.0 avant tout usage RAG dense.** |
+| **RAG frais post-5.5.0 (MiniLM v2a + Qwen3-4B)** | `npu_rag_benchmark.json` | **[5.5] re-mesuré 20/12** | ⚠️ Embedder `all_minilm_l6_v2_v2a` **cassé sur ce run** : cos vs PyTorch **0,175** → réponses « Non spécifiée » malgré retrieve 10–13 ms OK (92,2 chunks/s, index 0,61 s). **Revalider le HEF custom MiniLM sur Linux/5.5.0 avant tout usage RAG dense.** LLM Qwen3-4B génère à 2,12 tok/s (12–64 s selon question). |
 | **VAD avant STT** | `vad_stt.json` | [W] | VAD énergie numpy : 0,012 s, WER fr 27,1 % vs 31,1 % sans VAD (168 s audio). YAMNet testé en alternance. **À re-mesurer sous 5.5.0.** |
 | **Host-only E2E** (sans NPU) | `host_only_full.json`, `host_only_weak4.json`, HOST_ONLY.md | [5.5] | faster-whisper small CPU + SmolLM2-135M : fr_30s en 18,1 s ≈ **2,7× RT** sur host minimal. |
 
