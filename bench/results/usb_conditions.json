@@ -1,0 +1,67 @@
+{
+  "autosuspend": {
+    "lsusb": [
+      "Bus 007 Device 125: ID 0b05:1d6f ASUSTek Computer, Inc. UGen300 USB AI Accelerator (Hailo-10H)"
+    ],
+    "/sys/bus/usb/devices/usb5": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/9-1": {
+      "control": "on",
+      "autosuspend": "2"
+    },
+    "/sys/bus/usb/devices/usb3": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/usb1": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/usb8": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/1-3": {
+      "control": "on",
+      "autosuspend": "2"
+    },
+    "/sys/bus/usb/devices/usb6": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/usb4": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/usb2": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/7-1": {
+      "control": "on",
+      "autosuspend": "2"
+    },
+    "/sys/bus/usb/devices/3-3": {
+      "control": "auto",
+      "autosuspend": "2"
+    },
+    "/sys/bus/usb/devices/usb9": {
+      "control": "auto",
+      "autosuspend": "0"
+    },
+    "/sys/bus/usb/devices/3-1": {
+      "control": "on",
+      "autosuspend": "2"
+    },
+    "/sys/bus/usb/devices/usb7": {
+      "control": "auto",
+      "autosuspend": "0"
+    }
+  },
+  "stability": {
+    "samples": [],
+    "hailortcli_scan": "Hailo Devices:\n[-] Device: usb/007:125\n"
+  }
+}
