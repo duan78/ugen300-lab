@@ -1,0 +1,18 @@
+{
+  "duration_s": 375.98,
+  "cycles": 12,
+  "stats": {
+    "llm": {
+      "count": 12,
+      "mean_s": 31.33
+    },
+    "vlm": {
+      "count": 0,
+      "mean_s": 0
+    },
+    "stt": {
+      "count": 0,
+      "mean_s": 0
+    }
+  }
+}
