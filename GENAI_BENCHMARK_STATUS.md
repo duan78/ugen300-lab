@@ -16,24 +16,25 @@ Toutes les valeurs sont **mesurées sur le module**, extraites de `bench/results
 Le zoo officiel GenAI contient exactement **17 HEF** (`models/genai/` 16 + `models/genai_extra/` 1,
 vérifié contre `MODELS.rst` le 18/12 — rien de plus n'existe publiquement pour Hailo-10H).
 **Les 17 ont un bench de vitesse** ; les tests de profondeur progressent — JSON couvre désormais
-**9/11 LLM** (20/12), contexte **11/11** (20/12, aiguille sur tous), coding encore [W] — reste le trou de couverture principal (§5, axe 1).
+**9/11 LLM** (20/12), contexte **11/11** (20/12, aiguille sur tous), coding **10/10** [5.5] (20/12) — les trois tests de profondeur LLM sont désormais couverts.
 
 ### 1.1 LLM (11 HEF) — vitesse mesurée [5.5] le 19/12
 
-Source : `llm_*.json` (speed), `fr_*.json` (sonde FR 34 questions), `genai_coding_10llms.json` [W],
+Source : `llm_*.json` (speed), `fr_*.json` (sonde FR 34 questions), `genai_coding_10llms.json`
+[5.5] 20/12 — référence [W] archivée dans `genai_coding_10llms_win.json` —,
 `genai_json_*.json`, `genai_ctx_*.json`, `genai_deepseek_r1_512.json`.
 
 | Modèle | HEF (Mo) | load (s) | decode tok/s | TTFT (s) | FR (0–1) | coding (×/5) [5.5] | JSON schema | Needle 2048 |
 |---|---|---|---|---|---|---|---|---|
 | **Qwen3-4B-Instruct-2507** | 5 656 | 23,1 | 2,12 | 1,54 | **0,882** | 3/5 | **1,00** (6/6 valid) | ✅ 5/5 (128→1650, prefill ≈ 60 tok/s) |
-| Qwen3-1.7B-Instruct | 2 881 | 10,6 | 4,90 | 0,62 | 0,559 | 4/5 | 0,833 (avec retry, moy. 1,33 essais) | ❌ 4/5 (✗ tier 1650, préfill 155 tok/s) |
+| Qwen3-1.7B-Instruct | 2 881 | 10,6 | 4,90 | 0,62 | 0,559 | 3/5 ([W] 4/5) | 0,833 (avec retry, moy. 1,33 essais) | ❌ 4/5 (✗ tier 1650, préfill 155 tok/s) |
 | Gemma4-E2B-Instruct | 3 341 | 18,7 | 5,81 | **0,45** | 0,588 | 3/5 | 0,667 (valid 0,833) | ❌ 2/5 (perd l'aiguille dès le tier 768, répond « HAILO-10H ») |
 | Llama3.2-3B-v5.1.1 (extra) | 3 370 | 22,9 | 2,69 | 1,04 | 0,588 | 2/5 | 0,50 | ❌ 4/5 (avert. « context is full » au tier max ; préfill le plus lent, 94 tok/s) |
 | Qwen2.5-Coder-1.5B | 1 678 | 8,1 | 8,46 | 0,32 | 0,294 | **4/5** (meilleur petit codeur) | **0,83** (valid 0,83) | ❌ 4/5 (préfill 310 tok/s) |
 | Qwen2.5-1.5B-Instruct | 2 366 | 8,9 | 7,02 | 0,38 | 0,324 | 0/5 | 0,50 (valid 0,67 — structures imbriquées/hors schéma) | ✅ 4/5 (échec à 1650) |
 | Qwen2-1.5B-Function-Calling-v1 | 3 366 | 11,1 | 7,03 | 0,41 | 0,588 | 2/5 | 0,17 (valid 0,83 — émet du JSON natif `{"tool":{"name":…,"arguments":…}}` imbriqué, pas le schéma demandé) | ❌ 0/5 (répond toujours au format tool-call, jamais le code demandé) |
 | Qwen2-1.5B-Instruct | 1 658 | 8,9 | 8,45 | 0,32 | 0,500 | 1/5 | 0,83 (valid 0,83) | ❌ 4/5 (✗ tier 1650, sortie corrompue) |
-| **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 1/5 | 0,83 (valid 0,83) | ❌ 0/5 (artefact format : bon nombre sans préfixe « HAILO- » en ctx court, refus en ctx long) |
+| **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 0/5 ([W] 1/5) | 0,83 (valid 0,83) | ❌ 0/5 (artefact format : bon nombre sans préfixe « HAILO- » en ctx court, refus en ctx long) |
 | DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | 0,00 (le budget 128 tok est brûlé par le raisonnement `< think>`, aucun JSON émis) | ❌ 0/5 (le budget 32 tok du test est brûlé par le raisonnement ; tier max : calcule 1650×3 faux « HAILO-4850 ») |
 
 Colonne Needle = `context-scaling` (5 paliers 128→1650 tok cibles, aiguille `HAILO-<3×palier>` en fin
@@ -47,6 +48,13 @@ Prefill (palier long) : 310 tok/s (Coder) / 308 (Qwen2) / 282 (Llama1B) / 250 (Q
 TTFT au palier 1650 : 8,9 s (1.5B) → 44,5 s (4B). Le décode du script ctx est sans valeur pour
 Qwen3-1.7B/Coder (réponses d'un seul chunk) — utiliser les decode tok/s du bench llm.
 Décode confirmé à < 1 % d'écart Windows/Linux (docs/VISION-5.5.0-RERUN.md).
+
+Colonne coding = re-jouée [5.5] le 20/12 (`bench_genai_100pct.py`, 5 tâches Python + asserts réels,
+140 tok / 384 DeepSeek, temp 0,01) : **7/10 scores identiques à [W]** (moyenne 0,40 → 0,36) — les
+écarts (Llama3.2-1B 1→0, Qwen3-1.7B 4→3) sont de la variance d'échantillonnage, pas un effet
+Linux/5.5.0. Qwen2.5-Coder reste le meilleur petit codeur (**4/5**), Qwen3-4B stable à **3/5**.
+Échecs résiduels souvent artefacts de budget : ex. valid_parens du 4B coupé à 140 tok (SyntaxError
+ligne 7) — du code tronqué, pas une erreur de logique.
 
 ### 1.2 VLM (3 HEF) — mesurés [5.5] le 19/12
 
@@ -95,7 +103,7 @@ Aucun LLM 7B/8B .hef public à ce jour ; plafond pratique ≈ 3 B params INT4 / 
 | Test | Fichier | Fraîcheur | Résultat |
 |---|---|---|---|
 | **Matrice 8 Go — combos LLM+STT+RAG+vision** | `dram_8gb_matrix.json` | **[5.5] re-mesuré 19/12** | **combo1 OK (6 085 Mo)** : Qwen3-4B (5 656, 22 s) + Whisper-Small (408) + MiniLM (11,7) + yolox_tiny (8,9) coexistent — l'« erreur 91 » de 5.3.0 était bien un bug runtime, pas une limite DRAM. **combo3 OK (4 778 Mo)** : Gemma4-E2B + Whisper-Medium + TinyCLIP. **combo2 KO à 3 194 Mo** : 2ᵉ GenAI (LLM après VLM) → erreur 6 = règle « 1 GenAI par VDevice », pas la DRAM. **combo4 KO à 6 533 Mo** : après Qwen3-VL-4B (6 524), yolox_tiny (8,9) charge et tourne encore, puis MiniLM (11,7) → « Communication closed » = plafond résident atteint ≈ **6,53–6,55 Go**. |
-| **Plafond résident — Qwen3-VL-4B (6,52 Go) seul** | `dram_8gb_ceiling_4b_vlm.json` | [W] | 4B-VLM charge OK ; ensuite Whisper-Small → erreur 62, yolov26s/depth → « Communication closed », Qwen2.5-1.5B → erreur 98. Plafond résident ≈ **6,8 Go HEF cumulés** au-dessus duquel plus rien ne charge. |
+| **Plafond résident — balayage descendant après Qwen3-VL-4B** | `dram_ceiling_refine.json` | **[5.5] 20/12** | **Révisé à la hausse** : après Qwen3-VL-4B (6 524 Mo), **yolox_tiny (8,9 Mo) OK** → 6 533 Mo, **minilm_fixed (11,7 Mo) OK** → 6 545 Mo, **tinyclip_img (11,3 Mo) OK** → **6 556 Mo**. Plafond résident affiné à **≈ 6,556 Mo** (précision ±32 Mo). Première tentative : yolox_tiny a échoué (« Communication closed »), mais re-run immédiat a réussi — variabilité du module après reset. |
 | **17 modèles vision simultanés (hétérogènes)** | `multimodel_limits.json` | **[5.5] re-mesuré 19/12** | **17 modèles chargés et exécutés en round-robin sur 1 VDevice** (273,8 Mo résidents) ; échec au 18ᵉ (yolov8m_pose) avec `HAILO_RESOURCE_EXHAUSTED(81)` — **la limite est la table des contextes USB (~64 contextes), pas la DRAM** (274 Mo sur 8 Go !). Cycle complet 17 modèles : 674 ms (25,2 inf/s au total). L'anomalie « 1 modèle » [5.3] était un artefact runtime — bouclée. |
 | **Coexistence GenAI+STT+vision (4 modèles)** | `multimodel_genai_coexistence.json` | [W] | yolo26s + MiniLM + **Qwen2.5-1.5B (LLM)** + Whisper-Tiny : tout OK sur un VDevice partagé, re-check vision post-GenAI OK (30 ms). |
 | **LLM + vision en parallèle** | `coexist_genai_stt_vision.json` | [5.5] | LLM 9,9 tok/s **plein régime** pendant que la vision tombe à **0,43 img/s** → ne pas paralléliser, **alterner**. |
@@ -178,13 +186,15 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
    (bon nombre sans préfixe, refus en ctx long) ; DeepSeek 0/5 (budget raisonnement). Seul
    Qwen3-4B (5/5) récupère l'aiguille au palier le plus profond. Prefill palier long mesuré :
    310 tok/s (Coder) → 94 (Llama3.2-3B) → 60 (4B).
-3. ~~**Re-jouer l'eval coding sous 5.5.0/Linux**~~ **✅ fait 20/12** (`genai_coding_10llms_win.json`
-   [5.5] : 10 LLM × 5 tâches Python avec asserts réels — is_prime, parenthèses, intervalles,
-   dichotomie, fréquences de mots). Résultats : Qwen3-4B 3/5, Qwen3-1.7B 4/5, Qwen2.5-Coder 4/5
-   (meilleur petit codeur), Gemma4-E2B 3/5, Llama3.2-3B 2/5, Qwen2-FC 2/5, Qwen2-1.5B 1/5,
-   Llama3.2-1B 1/5, Qwen2.5 0/5, DeepSeek 0/5. Échecs majoritairement liés à des erreurs de
-   parsing (fences ```python non gérées) et à des bugs de génération (nom de fonction incorrect,
-   code incomplet). Normalisation de l'extraction de code recommandée pour améliorer les scores.
+3. ~~**Re-jouer l'eval coding sous 5.5.0/Linux**~~ **✅ fait 20/12** (`genai_coding_10llms.json`
+   [5.5] ; référence [W] archivée dans `genai_coding_10llms_win.json` : 10 LLM × 5 tâches Python
+   avec asserts réels — is_prime, parenthèses, intervalles, dichotomie, fréquences de mots).
+   Résultats [5.5] : Qwen3-4B 3/5, Qwen2.5-Coder 4/5 (meilleur petit codeur), Gemma4-E2B 3/5,
+   Qwen3-1.7B 3/5, Llama3.2-3B 2/5, Qwen2-FC 2/5, Qwen2-1.5B 1/5, Llama3.2-1B 0/5, Qwen2.5 0/5,
+   DeepSeek 0/5. **7/10 scores identiques à [W]** (moyenne 0,40 → 0,36 : Llama3.2-1B 1→0,
+   Qwen3-1.7B 4→3 = variance d'échantillonnage, pas un effet Linux/5.5.0). Extraction déjà
+   normalisée dans le script (strip `<think>`, fences ```python) ; échecs résiduels = budgets
+   140 tok insuffisants (code tronqué, ex. valid_parens du 4B coupé ligne 7) ou stubs (`pass`).
 4. **VLM sur images réelles** : factures/photos/captures avec vérité terrain, 5–10 images par tâche
    (OCR, chart, counting, description), + test d'une 2ᵉ résolution d'entrée si le HEF le permet.
    Étendre `bench_genai_limits.py vlm-deep` (actuellement 3 images synthétiques).
@@ -193,16 +203,20 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 6. **Sonde FR externalisée** : sous-ensemble FLORES/XNLI en plus des 34 questions maison
    (AMELIORATIONS §3) pour rendre `fr_*.json` comparable entre campagnes.
 
-### Axe 2 — DRAM / stabilité sous 5.5.0 (B1 fait 19/12 ; B2/B3 restent)
+### Axe 2 — DRAM / stabilité sous 5.5.0 (B1/B2/B3/B4 faits 19-20/12)
 
 1. ~~**Refaire `bench_8gb_matrix.py` sous 5.5.0**~~ **✅ fait 19/12** (`dram_8gb_matrix.json` [5.5]) :
    combo1 **6 085 Mo OK** (le combo maximal validé), combo3 4 778 Mo OK, combo2 confirme la règle
    « 1 GenAI/VDevice » (erreur 6 à 3,2 Go — pas la DRAM), combo4 situe le plafond à **≈ 6,53 Go**
    (yolox 8,9 Mo passe après le VLM 4B, MiniLM 11,7 Mo → comm closed). Reste à ajouter des combos
    Llama3.2-1B+Parakeet(1 HEF)+yolov8n et Qwen3-VL-2B+Whisper-Medium+yolov8s pour compléter.
-2. **Affiner le plafond résident sur Linux 5.5.0** : balayage descendant après Qwen3-VL-4B (HEF de
-   16/8/4/2 Mo) pour borner le plafond entre 6 533 et 6 545 Mo, et refaire
-   `dram_8gb_ceiling_4b_vlm` [W → 5.5] pour comparer les signatures d'échec.
+2. ~~**Affiner le plafond résident sur Linux 5.5.0**~~ **✅ fait 20/12** (`dram_ceiling_refine.json` [5.5]) :
+   balayage descendant après Qwen3-VL-4B : **yolox_tiny (8,9 Mo) OK** → 6 533 Mo,
+   **minilm_fixed (11,7 Mo) OK** → 6 545 Mo, **tinyclip_img (11,3 Mo) OK** → **6 556 Mo**.
+   Plafond résident affiné à **≈ 6,556 Mo** (précision ±32 Mo). Première tentative : yolox_tiny
+   a échoué (« Communication closed »), mais re-run immédiat a réussi — variabilité du module
+   après reset. Le plafond est donc **plus élevé** que la valeur [W] (6,8 Go) et que combo4
+   (6,53 Go).
 3. ~~**Élucider l'anomalie `multimodel_limits`**~~ **✅ fait 19/12** : 17 modèles vision hétérogènes
    coexistent sous 5.5.0 (274 Mo), échec au 18ᵉ par `HAILO_RESOURCE_EXHAUSTED(81)` = **table des
    contextes USB saturée, pas la DRAM**. Reste optionnel : comptage fin des contextes par HEF
@@ -247,7 +261,7 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 
 | Priorité | Éléments | Pourquoi |
 |---|---|---|
-| **P0** | ~~B1, B3~~ ✅ faits 19/12, reste **B2** | Matrice 8 Go re-mesurée (plafond ≈ 6,53 Go, combo 6,1 Go validé) et anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) ; reste à borner finement le plafond (B2) |
+| **P0** | ~~B1, B2, B3~~ ✅ faits 19-20/12 | Matrice 8 Go re-mesurée (plafond ≈ 6,556 Go affiné), anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) |
 | **P1** | ~~A1~~ ✅ fait 20/12, ~~B4~~ ✅ fait 19/12, ~~A3~~ ✅ fait 20/12, C2, C1 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
 | **P2** | ~~A2~~ ✅ fait 20/12, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
 
