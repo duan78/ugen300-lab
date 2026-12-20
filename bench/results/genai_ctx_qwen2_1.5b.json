@@ -1,0 +1,57 @@
+{
+  "model": "Qwen2-1.5B-Instruct.hef",
+  "load_s": 5.54,
+  "max_context_capacity": 2048,
+  "rows": [
+    {
+      "target_tokens": 128,
+      "actual_prompt_tokens": 190,
+      "generated_tokens": 15,
+      "ttft_s": 0.634,
+      "prefill_tok_s": 299.6,
+      "decode_tok_s": 8.91,
+      "needle_found": true,
+      "reply": "SECRET_CODE_128 = HAILO-384"
+    },
+    {
+      "target_tokens": 384,
+      "actual_prompt_tokens": 633,
+      "generated_tokens": 16,
+      "ttft_s": 2.179,
+      "prefill_tok_s": 290.5,
+      "decode_tok_s": 8.85,
+      "needle_found": true,
+      "reply": "SECRET_CODE_384 = HAILO-1152"
+    },
+    {
+      "target_tokens": 768,
+      "actual_prompt_tokens": 1279,
+      "generated_tokens": 18,
+      "ttft_s": 4.351,
+      "prefill_tok_s": 293.9,
+      "decode_tok_s": 8.78,
+      "needle_found": true,
+      "reply": "SECRET_CODE_768 = \"HAILO-2304\""
+    },
+    {
+      "target_tokens": 1200,
+      "actual_prompt_tokens": 2029,
+      "generated_tokens": 19,
+      "ttft_s": 6.831,
+      "prefill_tok_s": 297.0,
+      "decode_tok_s": 8.74,
+      "needle_found": true,
+      "reply": "SECRET_CODE_1200 = \"HAILO-3600\""
+    },
+    {
+      "target_tokens": 1650,
+      "actual_prompt_tokens": 2777,
+      "generated_tokens": 33,
+      "ttft_s": 9.002,
+      "prefill_tok_s": 308.5,
+      "decode_tok_s": 8.83,
+      "needle_found": false,
+      "reply": ",0echner }>\nrit 4.  Car/铁い打包勾点缀激stdafx�盘长盘antan 刷刷st ʌ u �"
+    }
+  ]
+}

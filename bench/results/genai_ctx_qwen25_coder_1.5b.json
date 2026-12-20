@@ -1,0 +1,57 @@
+{
+  "model": "Qwen2.5-Coder-1.5B-Instruct.hef",
+  "load_s": 5.84,
+  "max_context_capacity": 2048,
+  "rows": [
+    {
+      "target_tokens": 128,
+      "actual_prompt_tokens": 190,
+      "generated_tokens": 19,
+      "ttft_s": 0.63,
+      "prefill_tok_s": 301.4,
+      "decode_tok_s": 8.83,
+      "needle_found": true,
+      "reply": "The value of SECRET_CODE_128 is HAILO-384."
+    },
+    {
+      "target_tokens": 384,
+      "actual_prompt_tokens": 633,
+      "generated_tokens": 16,
+      "ttft_s": 2.162,
+      "prefill_tok_s": 292.8,
+      "decode_tok_s": 8.9,
+      "needle_found": true,
+      "reply": "SECRET_CODE_384=HAILO-1152"
+    },
+    {
+      "target_tokens": 768,
+      "actual_prompt_tokens": 1279,
+      "generated_tokens": 20,
+      "ttft_s": 4.324,
+      "prefill_tok_s": 295.8,
+      "decode_tok_s": 8.78,
+      "needle_found": true,
+      "reply": "The value of SECRET_CODE_768 is HAILO-2304."
+    },
+    {
+      "target_tokens": 1200,
+      "actual_prompt_tokens": 2029,
+      "generated_tokens": 21,
+      "ttft_s": 6.8,
+      "prefill_tok_s": 298.4,
+      "decode_tok_s": 8.76,
+      "needle_found": true,
+      "reply": "The value of SECRET_CODE_1200 is HAILO-3600."
+    },
+    {
+      "target_tokens": 1650,
+      "actual_prompt_tokens": 2777,
+      "generated_tokens": 1,
+      "ttft_s": 8.943,
+      "prefill_tok_s": 310.5,
+      "decode_tok_s": 1802.82,
+      "needle_found": false,
+      "reply": ""
+    }
+  ]
+}

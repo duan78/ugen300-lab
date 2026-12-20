@@ -1,0 +1,57 @@
+{
+  "model": "Llama3.2-3B-Instruct-v5.1.1.hef",
+  "load_s": 13.87,
+  "max_context_capacity": 2048,
+  "rows": [
+    {
+      "target_tokens": 128,
+      "actual_prompt_tokens": 193,
+      "generated_tokens": 33,
+      "ttft_s": 3.043,
+      "prefill_tok_s": 63.4,
+      "decode_tok_s": 2.84,
+      "needle_found": true,
+      "reply": "SECRET_CODE_128 = HAILO-384. \n\nThis is a direct quote from the provided text, indicating that the value of the secret co"
+    },
+    {
+      "target_tokens": 384,
+      "actual_prompt_tokens": 597,
+      "generated_tokens": 33,
+      "ttft_s": 7.061,
+      "prefill_tok_s": 84.5,
+      "decode_tok_s": 2.83,
+      "needle_found": true,
+      "reply": "The value of `SECRET_CODE_384` is `HAILO-1152`. \n\nHere's the code that extracts this value:\n\n```\nimport re<|eot_id|>"
+    },
+    {
+      "target_tokens": 768,
+      "actual_prompt_tokens": 1186,
+      "generated_tokens": 33,
+      "ttft_s": 13.116,
+      "prefill_tok_s": 90.4,
+      "decode_tok_s": 2.83,
+      "needle_found": true,
+      "reply": "The value of `SECRET_CODE_768` is `HAILO-2304`. \n\nHere's the code:\n\n```\nimport secrets\n\nSECRET_CODE_<|eot_id|>"
+    },
+    {
+      "target_tokens": 1200,
+      "actual_prompt_tokens": 1870,
+      "generated_tokens": 33,
+      "ttft_s": 20.189,
+      "prefill_tok_s": 92.6,
+      "decode_tok_s": 2.82,
+      "needle_found": true,
+      "reply": "The value of SECRET_CODE_1200 is HAILO-3600. \n\nHere's the code with the requested information:\n\n```python\n# Define the<|"
+    },
+    {
+      "target_tokens": 1650,
+      "actual_prompt_tokens": 2552,
+      "generated_tokens": 33,
+      "ttft_s": 27.255,
+      "prefill_tok_s": 93.6,
+      "decode_tok_s": 2.83,
+      "needle_found": false,
+      "reply": "## Step 1: Define the value of SECRET_CODE_1650\nThe value is not a number, I'll use it as an example. The code<|eot_id|>"
+    }
+  ]
+}

@@ -16,7 +16,7 @@ Toutes les valeurs sont **mesurées sur le module**, extraites de `bench/results
 Le zoo officiel GenAI contient exactement **17 HEF** (`models/genai/` 16 + `models/genai_extra/` 1,
 vérifié contre `MODELS.rst` le 18/12 — rien de plus n'existe publiquement pour Hailo-10H).
 **Les 17 ont un bench de vitesse** ; les tests de profondeur progressent — JSON couvre désormais
-**9/11 LLM** (20/12), contexte 4/11, coding encore [W] — reste le trou de couverture principal (§5, axe 1).
+**9/11 LLM** (20/12), contexte **11/11** (20/12, aiguille sur tous), coding encore [W] — reste le trou de couverture principal (§5, axe 1).
 
 ### 1.1 LLM (11 HEF) — vitesse mesurée [5.5] le 19/12
 
@@ -26,17 +26,26 @@ Source : `llm_*.json` (speed), `fr_*.json` (sonde FR 34 questions), `genai_codin
 | Modèle | HEF (Mo) | load (s) | decode tok/s | TTFT (s) | FR (0–1) | coding (×/5) [W] | JSON schema | Needle 2048 |
 |---|---|---|---|---|---|---|---|---|
 | **Qwen3-4B-Instruct-2507** | 5 656 | 23,1 | 2,12 | 1,54 | **0,882** | 3/5 | **1,00** (6/6 valid) | ✅ 5/5 (128→1650, prefill ≈ 60 tok/s) |
-| Qwen3-1.7B-Instruct | 2 881 | 10,6 | 4,90 | 0,62 | 0,559 | 4/5 | 0,833 (avec retry, moy. 1,33 essais) | n/t |
-| Gemma4-E2B-Instruct | 3 341 | 18,7 | 5,81 | **0,45** | 0,588 | 3/5 | 0,667 (valid 0,833) | n/t |
-| Llama3.2-3B-v5.1.1 (extra) | 3 370 | 22,9 | 2,69 | 1,04 | 0,588 | 2/5 | 0,50 | n/t |
-| Qwen2.5-Coder-1.5B | 1 678 | 8,1 | 8,46 | 0,32 | 0,294 | **4/5** (meilleur petit codeur) | **0,83** (valid 0,83) | n/t |
+| Qwen3-1.7B-Instruct | 2 881 | 10,6 | 4,90 | 0,62 | 0,559 | 4/5 | 0,833 (avec retry, moy. 1,33 essais) | ❌ 4/5 (✗ tier 1650, préfill 155 tok/s) |
+| Gemma4-E2B-Instruct | 3 341 | 18,7 | 5,81 | **0,45** | 0,588 | 3/5 | 0,667 (valid 0,833) | ❌ 2/5 (perd l'aiguille dès le tier 768, répond « HAILO-10H ») |
+| Llama3.2-3B-v5.1.1 (extra) | 3 370 | 22,9 | 2,69 | 1,04 | 0,588 | 2/5 | 0,50 | ❌ 4/5 (avert. « context is full » au tier max ; préfill le plus lent, 94 tok/s) |
+| Qwen2.5-Coder-1.5B | 1 678 | 8,1 | 8,46 | 0,32 | 0,294 | **4/5** (meilleur petit codeur) | **0,83** (valid 0,83) | ❌ 4/5 (préfill 310 tok/s) |
 | Qwen2.5-1.5B-Instruct | 2 366 | 8,9 | 7,02 | 0,38 | 0,324 | 0/5 | 0,50 (valid 0,67 — structures imbriquées/hors schéma) | ✅ 4/5 (échec à 1650) |
-| Qwen2-1.5B-Function-Calling-v1 | 3 366 | 11,1 | 7,03 | 0,41 | 0,588 | 2/5 | 0,17 (valid 0,83 — émet du JSON natif `{"tool":{"name":…,"arguments":…}}` imbriqué, pas le schéma demandé) | n/t |
-| Qwen2-1.5B-Instruct | 1 658 | 8,9 | 8,45 | 0,32 | 0,500 | 1/5 | 0,83 (valid 0,83) | n/t |
-| **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 1/5 | 0,83 (valid 0,83) | n/t |
-| DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | 0,00 (le budget 128 tok est brûlé par le raisonnement `<think>`, aucun JSON émis) | ❌ (brûle son budget en raisonnement EN) |
+| Qwen2-1.5B-Function-Calling-v1 | 3 366 | 11,1 | 7,03 | 0,41 | 0,588 | 2/5 | 0,17 (valid 0,83 — émet du JSON natif `{"tool":{"name":…,"arguments":…}}` imbriqué, pas le schéma demandé) | ❌ 0/5 (répond toujours au format tool-call, jamais le code demandé) |
+| Qwen2-1.5B-Instruct | 1 658 | 8,9 | 8,45 | 0,32 | 0,500 | 1/5 | 0,83 (valid 0,83) | ❌ 4/5 (✗ tier 1650, sortie corrompue) |
+| **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 1/5 | 0,83 (valid 0,83) | ❌ 0/5 (artefact format : bon nombre sans préfixe « HAILO- » en ctx court, refus en ctx long) |
+| DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | 0,00 (le budget 128 tok est brûlé par le raisonnement `<think>`, aucun JSON émis) | ❌ 0/5 (le budget 32 tok du test est brûlé par le raisonnement ; tier max : calcule 1650×3 faux « HAILO-4850 ») |
 
-`n/t` = pas encore testé (à faire, axe 1). Prefill : ≈ 250 tok/s (1.5B, ctx test) → ≈ 60 tok/s (4B).
+Colonne Needle = `context-scaling` (5 paliers 128→1650 tok cibles, aiguille `HAILO-<3×palier>` en fin
+de prompt, 32 tok de réponse) — **complété 20/12 sur les 8 derniers LLM** (`genai_ctx_*.json`) :
+le profil standard est **4/5** (récupération parfaite jusqu'au palier 1200, échec au palier 1650 qui
+bute contre le cap de contexte 2048) ; seul Qwen3-4B passe 5/5. Caveat : le compteur
+`actual_prompt_tokens` (190→2777) surestime le prompt (identique entre modèles, cf. 4B « 2777 » >
+maxctx 2048 avec 5/5) — c'est un axe fiable pour **comparer**, pas une mesure absolue.
+Prefill (palier long) : 310 tok/s (Coder) / 308 (Qwen2) / 282 (Llama1B) / 250 (Qwen2.5) / 243 (FC) /
+217 (Gemma) / 155 (Qwen3-1.7B) / 126 (DeepSeek) / 94 (Llama3.2-3B, le plus lent) / **60 (4B)** —
+TTFT au palier 1650 : 8,9 s (1.5B) → 44,5 s (4B). Le décode du script ctx est sans valeur pour
+Qwen3-1.7B/Coder (réponses d'un seul chunk) — utiliser les decode tok/s du bench llm.
 Décode confirmé à < 1 % d'écart Windows/Linux (docs/VISION-5.5.0-RERUN.md).
 
 ### 1.2 VLM (3 HEF) — mesurés [5.5] le 19/12
@@ -161,8 +170,14 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
    DeepSeek-R1 **0,00** (budget 128 tok entièrement consommé par le raisonnement `<think>` — il
    faudrait ≥ 512 tok, cf. `genai_deepseek_r1_512.json`). Seul Qwen3-4B reste à 1,00 sur les 9 LLM testés.
    Reste optionnel : `bench_json_retry.py` sur les 0,83 (rattrapage → ~1,0 comme Qwen3-1.7B).
-2. **Context-scaling + needle sur les 8 LLM restants** (seuls Qwen3-4B et Qwen2.5-1.5B [5.5] + special
-   DeepSeek [5.5] l'ont) : `bench/bench_genai_limits.py context-scaling` → `genai_ctx_<modèle>.json` ×8.
+2. ~~**Context-scaling + needle sur les 8 LLM restants**~~ **✅ fait 20/12** (`context-scaling`,
+   5 paliers 128→1650 + aiguille, `genai_ctx_*.json` ×8) : profil standard **4/5** — Qwen3-1.7B,
+   Qwen2.5-Coder, Qwen2-1.5B, Llama3.2-3B réussissent jusqu'au palier 1200 puis échouent au 1650
+   (cap contexte 2048 ; Llama3.2-3B reçoit l'avert. « context is full ») ; Gemma4-E2B **2/5**
+   (perd l'aiguille dès 768) ; **Qwen2-FC 0/5** (format tool-call systématique) et Llama3.2-1B 0/5
+   (bon nombre sans préfixe, refus en ctx long) ; DeepSeek 0/5 (budget raisonnement). Seul
+   Qwen3-4B (5/5) récupère l'aiguille au palier le plus profond. Prefill palier long mesuré :
+   310 tok/s (Coder) → 94 (Llama3.2-3B) → 60 (4B).
 3. **Re-jouer l'eval coding sous 5.5.0/Linux** (`genai_coding_10llms` est [W]) — script existant
    (`bench_genai_100pct.py`), normaliser l'extraction de code (les échecs actuels sont souvent des
    erreurs de parsing ```python fences, pas du modèle).
@@ -230,7 +245,7 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 |---|---|---|
 | **P0** | ~~B1, B3~~ ✅ faits 19/12, reste **B2** | Matrice 8 Go re-mesurée (plafond ≈ 6,53 Go, combo 6,1 Go validé) et anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) ; reste à borner finement le plafond (B2) |
 | **P1** | ~~A1~~ ✅ fait 20/12, ~~B4~~ ✅ fait 19/12, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
-| **P2** | A2, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
+| **P2** | ~~A2~~ ✅ fait 20/12, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
 
 **Règles d'exécution** (rappelées) : 1 process par module (`bench/.LOCK`), 1 GenAI par VDevice,
 `exit_now()` en fin de bench, un JSON par modèle via `bc.save()`/`bc.fail()`, preflight

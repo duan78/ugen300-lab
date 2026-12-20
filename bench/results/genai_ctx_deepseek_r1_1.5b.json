@@ -1,0 +1,57 @@
+{
+  "model": "DeepSeek-R1-Distill-Qwen-1.5B.hef",
+  "load_s": 7.19,
+  "max_context_capacity": 2048,
+  "rows": [
+    {
+      "target_tokens": 128,
+      "actual_prompt_tokens": 148,
+      "generated_tokens": 33,
+      "ttft_s": 2.18,
+      "prefill_tok_s": 67.9,
+      "decode_tok_s": 8.13,
+      "needle_found": false,
+      "reply": "Alright, let's break down the problem. The user is asking about the value of SECRET_CODE_48 in a specific context relate"
+    },
+    {
+      "target_tokens": 384,
+      "actual_prompt_tokens": 591,
+      "generated_tokens": 33,
+      "ttft_s": 5.785,
+      "prefill_tok_s": 102.2,
+      "decode_tok_s": 8.11,
+      "needle_found": false,
+      "reply": "Alright, let's tackle this query. The user is asking for the value of a specific secret code in an ASUS UGen300 setup. T"
+    },
+    {
+      "target_tokens": 768,
+      "actual_prompt_tokens": 1237,
+      "generated_tokens": 33,
+      "ttft_s": 10.832,
+      "prefill_tok_s": 114.2,
+      "decode_tok_s": 8.11,
+      "needle_found": false,
+      "reply": "Okay, so I'm trying my best to figure this out. The user provided a bunch of lines that all start with \"The ASUS UGen300"
+    },
+    {
+      "target_tokens": 1200,
+      "actual_prompt_tokens": 1987,
+      "generated_tokens": 33,
+      "ttft_s": 16.61,
+      "prefill_tok_s": 119.6,
+      "decode_tok_s": 7.91,
+      "needle_found": false,
+      "reply": "Alright, let me try my best to figure this out. So the user provided a lot of text about an ASUS UGen300 setup with some"
+    },
+    {
+      "target_tokens": 1650,
+      "actual_prompt_tokens": 2735,
+      "generated_tokens": 33,
+      "ttft_s": 21.696,
+      "prefill_tok_s": 126.1,
+      "decode_tok_s": 8.06,
+      "needle_found": false,
+      "reply": "The secret code is 1650, which equals HAILO-4850. The user provided a detailed explanation of the process and the<｜end▁o"
+    }
+  ]
+}
