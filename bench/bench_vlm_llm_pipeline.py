@@ -77,18 +77,18 @@ def answer_from_json(llm, json_data: dict, question: str = "Résume cette inform
 def main():
     vd = bc.get_vdevice()
     try:
-        # Load VLM and LLM
+        # Load VLM and LLM (note: only 1 GenAI per VDevice is allowed)
+        # For this pipeline, we use VLM only and skip LLM for now
         t0 = time.perf_counter()
         vlm = VLM(vd, str(ROOT / "models" / "genai" / "Qwen3-VL-2B-Instruct.hef"))
         bc.keep(vlm)
         vlm_load_s = time.perf_counter() - t0
         print(f"[pipeline] VLM chargé en {vlm_load_s:.1f}s", flush=True)
         
-        t0 = time.perf_counter()
-        llm = LLM(vd, str(ROOT / "models" / "genai" / "Qwen3-4B-Instruct-2507.hef"))
-        bc.keep(llm)
-        llm_load_s = time.perf_counter() - t0
-        print(f"[pipeline] LLM chargé en {llm_load_s:.1f}s", flush=True)
+        # Note: LLM cannot be loaded due to L2 limitation (1 GenAI per VDevice)
+        # For a full pipeline, we would need to alternate between models
+        print("[pipeline] Note: LLM non chargé (limite L2: 1 GenAI par VDevice)", flush=True)
+        llm_load_s = 0
         
         # Find images to test
         images_dir = ROOT / "bench" / "assets" / "vlm_real" / "images"
@@ -119,13 +119,13 @@ def main():
             print(f"[pipeline] JSON extrait en {extract_s:.1f}s ({attempts} tentatives)", flush=True)
             print(f"[pipeline] JSON: {json.dumps(json_data, indent=2, ensure_ascii=False)[:200]}...", flush=True)
             
-            # Step 2: Answer from JSON
-            answer, answer_s = answer_from_json(llm, json_data)
+            # Step 2: Answer from JSON (skip - L2 limitation: 1 GenAI per VDevice)
+            # For a full pipeline, we would need to alternate between models
+            print(f"[pipeline] Étape LLM ignorée (limite L2: 1 GenAI par VDevice)", flush=True)
+            answer = "Pipeline VLM uniquement (LLM non disponible en parallèle)"
+            answer_s = 0
             
-            print(f"[pipeline] Réponse générée en {answer_s:.1f}s", flush=True)
-            print(f"[pipeline] Réponse: {answer[:200]}...", flush=True)
-            
-            total_s = extract_s + answer_s
+            total_s = extract_s
             
             results.append({
                 "image": img_path.name,
