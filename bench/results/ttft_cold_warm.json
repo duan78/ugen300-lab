@@ -1,0 +1,41 @@
+{
+  "model": "Qwen3-4B-Instruct-2507.hef",
+  "load_s": 19.89,
+  "cold": [
+    {
+      "trial": 1,
+      "ttft_s": 1.539,
+      "n_tok": 129
+    },
+    {
+      "trial": 2,
+      "ttft_s": 1.537,
+      "n_tok": 129
+    },
+    {
+      "trial": 3,
+      "ttft_s": 1.538,
+      "n_tok": 129
+    }
+  ],
+  "warm": [
+    {
+      "trial": 1,
+      "ttft_s": 1.536,
+      "n_tok": 129
+    },
+    {
+      "trial": 2,
+      "ttft_s": 1.537,
+      "n_tok": 129
+    },
+    {
+      "trial": 3,
+      "ttft_s": 1.536,
+      "n_tok": 129
+    }
+  ],
+  "cold_avg": 1.538,
+  "warm_avg": 1.536,
+  "speedup": 1.0
+}
