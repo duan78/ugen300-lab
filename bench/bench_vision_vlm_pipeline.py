@@ -49,12 +49,20 @@ def detect_objects(vd, image_path: Path):
     # Extraire les détections (format YOLOv8)
     # output shape: (1, 84, 8400) ou (1, 8400, 84)
     detections = []
-    if out.shape[1] == 84:
-        # Format (1, 84, 8400)
-        for i in range(out.shape[2]):
-            det = out[0, :, i]
-            # Simplifié : juste retourner les coordonnées
-            detections.append(det.tolist())
+    print(f"[pipeline] Output shape: {out.shape}", flush=True)
+    if out.ndim >= 2:
+        if out.shape[1] == 84:
+            # Format (1, 84, 8400)
+            for i in range(out.shape[2]):
+                det = out[0, :, i]
+                # Simplifié : juste retourner les coordonnées
+                detections.append(det.tolist())
+        elif out.shape[2] == 84:
+            # Format (1, 8400, 84)
+            for i in range(out.shape[1]):
+                det = out[0, i, :]
+                # Simplifié : juste retourner les coordonnées
+                detections.append(det.tolist())
     
     return detections, img
 
