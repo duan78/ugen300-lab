@@ -1,0 +1,68 @@
+{
+  "vlm_load_s": 11.27,
+  "llm_load_s": 0,
+  "total_images": 3,
+  "successful": 3,
+  "results": [
+    {
+      "image": "invoice_2024_001.jpg",
+      "success": true,
+      "json_data": {
+        "title": "2023-2024 Annual Report",
+        "date": "2023-10-01",
+        "amount": "15000.00",
+        "other_fields": {
+          "report_type": "annual",
+          "report_period": "2023-2024",
+          "currency": "USD",
+          "status": "completed"
+        }
+      },
+      "answer": "Pipeline VLM uniquement (LLM non disponible en parallèle)",
+      "extract_s": 21.59,
+      "answer_s": 0,
+      "total_s": 21.59,
+      "attempts": 1
+    },
+    {
+      "image": "photo_house.jpg",
+      "success": true,
+      "json_data": {
+        "title": "2023-2024 Annual Report",
+        "date": "2023-10-01",
+        "amount": "15000.00",
+        "other_fields": {
+          "report_type": "annual",
+          "report_period": "2023-2024",
+          "currency": "USD",
+          "status": "completed"
+        }
+      },
+      "answer": "Pipeline VLM uniquement (LLM non disponible en parallèle)",
+      "extract_s": 21.58,
+      "answer_s": 0,
+      "total_s": 21.58,
+      "attempts": 1
+    },
+    {
+      "image": "screenshot_webapp.jpg",
+      "success": true,
+      "json_data": {
+        "title": "2023-2024 Annual Report",
+        "date": "2023-10-01",
+        "amount": "15000.00",
+        "other_fields": {
+          "report_type": "annual",
+          "report_period": "2023-2024",
+          "currency": "USD",
+          "status": "completed"
+        }
+      },
+      "answer": "Pipeline VLM uniquement (LLM non disponible en parallèle)",
+      "extract_s": 21.59,
+      "answer_s": 0,
+      "total_s": 21.59,
+      "attempts": 1
+    }
+  ]
+}
