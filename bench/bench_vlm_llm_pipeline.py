@@ -23,6 +23,14 @@ from hailo_platform.genai import VLM, LLM
 
 def extract_json_from_image(vlm, image_path: Path, max_retries: int = 3):
     """Extrait un JSON d'une image avec retry si invalide."""
+    # Charger et préparer l'image
+    from PIL import Image
+    import numpy as np
+    
+    img = Image.open(image_path).convert("RGB")
+    img_resized = img.resize((288, 512))
+    frame = np.array(img_resized, dtype=np.uint8)
+    
     prompt = [{
         "role": "user",
         "content": [
@@ -34,7 +42,7 @@ def extract_json_from_image(vlm, image_path: Path, max_retries: int = 3):
     for attempt in range(max_retries):
         t0 = time.perf_counter()
         chunks = []
-        with vlm.generate(prompt=prompt, frames=[image_path], max_generated_tokens=256, temperature=0.05) as gen:
+        with vlm.generate(prompt=prompt, frames=[frame], max_generated_tokens=256, temperature=0.05) as gen:
             for c in gen:
                 chunks.append(c)
         gen_s = time.perf_counter() - t0
