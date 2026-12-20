@@ -1,0 +1,57 @@
+{
+  "model": "Gemma4-E2B-Instruct.hef",
+  "load_s": 16.35,
+  "max_context_capacity": 2048,
+  "rows": [
+    {
+      "target_tokens": 128,
+      "actual_prompt_tokens": 191,
+      "generated_tokens": 22,
+      "ttft_s": 0.902,
+      "prefill_tok_s": 211.8,
+      "decode_tok_s": 6.1,
+      "needle_found": true,
+      "reply": "```python\nSECRET_CODE_128 = \"HAILO-384\"\n```<eos>"
+    },
+    {
+      "target_tokens": 384,
+      "actual_prompt_tokens": 634,
+      "generated_tokens": 8,
+      "ttft_s": 3.096,
+      "prefill_tok_s": 204.8,
+      "decode_tok_s": 6.48,
+      "needle_found": true,
+      "reply": "HAILO-1152<eos>"
+    },
+    {
+      "target_tokens": 768,
+      "actual_prompt_tokens": 1280,
+      "generated_tokens": 7,
+      "ttft_s": 6.187,
+      "prefill_tok_s": 206.9,
+      "decode_tok_s": 6.67,
+      "needle_found": false,
+      "reply": "HAILO-10H<eos>"
+    },
+    {
+      "target_tokens": 1200,
+      "actual_prompt_tokens": 2030,
+      "generated_tokens": 7,
+      "ttft_s": 9.718,
+      "prefill_tok_s": 208.9,
+      "decode_tok_s": 6.7,
+      "needle_found": false,
+      "reply": "HAILO-10H<eos>"
+    },
+    {
+      "target_tokens": 1650,
+      "actual_prompt_tokens": 2778,
+      "generated_tokens": 33,
+      "ttft_s": 12.816,
+      "prefill_tok_s": 216.8,
+      "decode_tok_s": 6.16,
+      "needle_found": false,
+      "reply": "The value of `SECRET_CODE_1650<pad>` isagma **HAILO-10H neural processor with 8 GB LPDDR<eos>"
+    }
+  ]
+}

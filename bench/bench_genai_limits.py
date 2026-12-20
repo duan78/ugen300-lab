@@ -258,12 +258,16 @@ def main():
     ap.add_argument("--hef", required=True)
     ap.add_argument("--save", required=True)
     a = ap.parse_args()
-    if a.cmd == "context-scaling":
-        run_context_scaling(Path(a.hef), Path(a.save))
-    elif a.cmd == "json-tools":
-        run_json_tools(Path(a.hef), Path(a.save))
-    elif a.cmd == "vlm-deep":
-        run_vlm_deep(Path(a.hef), Path(a.save))
+    try:
+        if a.cmd == "context-scaling":
+            run_context_scaling(Path(a.hef), Path(a.save))
+        elif a.cmd == "json-tools":
+            run_json_tools(Path(a.hef), Path(a.save))
+        elif a.cmd == "vlm-deep":
+            run_vlm_deep(Path(a.hef), Path(a.save))
+    finally:
+        import bench_common as bc
+        bc.exit_now(0)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,50 @@
+{
+  "model": "Qwen2-1.5B-Instruct.hef",
+  "load_s": 5.54,
+  "valid_json_rate": 0.833,
+  "schema_match_rate": 0.833,
+  "rows": [
+    {
+      "test": "weather_tool",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 2.72,
+      "raw": "{\"tool\": \"get_weather\", \"city\": \"Paris\", \"unit\": \"celsius\"}"
+    },
+    {
+      "test": "extract_invoice",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 5.35,
+      "raw": "{\n  \"invoice_id\": \"4821\",\n  \"vendor\": \"Acme Corp\",\n  \"amount\": 1299.50,\n  \"currency\": \"EUR\"\n}"
+    },
+    {
+      "test": "sql_plan",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 3.91,
+      "raw": "```json\n{\n  \"table\": \"players\",\n  \"columns\": [\"name\", \"score\"],\n  \"limit\": 5\n}\n```"
+    },
+    {
+      "test": "fr_sentiment",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 4.87,
+      "raw": "{\n  \"sentiment\": \"neutre\",\n  \"score\": 0.7,\n  \"mots_cles\": [\"NPU\", \"USB\", \"tour\"]\n}"
+    },
+    {
+      "test": "device_cmd",
+      "valid_json": false,
+      "schema_match": false,
+      "time_s": 7.03,
+      "raw": "[\n  {\n    \"room\": \"living room\",\n    \"device\": \"thermostat\",\n    \"value\": \"21\"\n  },\n  {\n    \"room\": \"kitchen\",\n    \"device\": \"light\",\n    \"value\": \"off\"\n  }\n]"
+    },
+    {
+      "test": "bug_triage",
+      "valid_json": true,
+      "schema_match": true,
+      "time_s": 3.55,
+      "raw": "{\n  \"severity\": \"Critical\",\n  \"component\": \"HAILO\",\n  \"error_code\": \"81\"\n}"
+    }
+  ]
+}
