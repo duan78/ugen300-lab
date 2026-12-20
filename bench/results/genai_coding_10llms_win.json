@@ -1,0 +1,442 @@
+[
+  {
+    "model": "Llama3.2-1B-Instruct.hef",
+    "load_s": 4.94,
+    "pass_count": 1,
+    "total": 5,
+    "pass_rate": 0.2,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": false,
+        "time_s": 5.01,
+        "err": "SyntaxError: invalid syntax (<string>, line 2)",
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n <= 1 or n % any(int(2e64)-1 for _ in range(1000000):\n        return False\n    return True"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 2.82,
+        "err": "AssertionError: ",
+        "code_preview": "def valid_parens(s: str) -> bool:\n    return not (s == \"() [] {}\")"
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 14.1,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "```python\ndef merge_intervals(iv: list[list[int]]) -> list[list[int]]:\n    \"\"\"\n    Merge overlapping [start,end] intervals sorted by start.\n    \n    Args:\n     "
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 10.04,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int], target: int) -> int:\n    left, right = 0, len(nums) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 14.1,
+        "err": "AssertionError: ",
+        "code_preview": "def word_freq_top2(text: str) -> list[str]:\n    import re\n    from collections import Counter\n\n    def count_words(s):\n        return Counter(re.findall(r'\\w+',"
+      }
+    ]
+  },
+  {
+    "model": "Qwen2-1.5B-Instruct.hef",
+    "load_s": 5.49,
+    "pass_count": 1,
+    "total": 5,
+    "pass_rate": 0.2,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": true,
+        "time_s": 17.07,
+        "err": null,
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n <= 1:\n        return False\n\n    for i in range(2, n):\n        if n % i == 0:\n            return False\n\n    return True"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 17.05,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "```python\ndef valid_parens(s: str) -> bool:\n    \"\"\"\n    Check if a string of parentheses is balanced.\n    \n    :param s: String containing only parentheses.\n   "
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 17.06,
+        "err": "AssertionError: ",
+        "code_preview": "def merge_intervals(intervals):\n    # Convert the list of lists into a dictionary with (start, end) as key-value pairs\n    merged = {tuple(interval): i for i, i"
+      },
+      {
+        "task": "binary_search",
+        "pass": false,
+        "time_s": 17.05,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "```python\ndef binary_search(nums: list[int], target: int) -> int:\n    \"\"\"\n    Searches for a target value in a sorted array.\n    \n    Parameters:\n    nums (list"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 10.43,
+        "err": "NameError: name 'Counter' is not defined",
+        "code_preview": "# Import necessary packages\n\ndef word_freq_top2(text: str) -> list[str]:\n    # Split the text into words and sort them by frequency in descending order.\n    sor"
+      }
+    ]
+  },
+  {
+    "model": "Qwen2.5-Coder-1.5B-Instruct.hef",
+    "load_s": 5.57,
+    "pass_count": 4,
+    "total": 5,
+    "pass_rate": 0.8,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": true,
+        "time_s": 7.64,
+        "err": null,
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n <= 1:\n        return False\n    for i in range(2, int(n**0.5) + 1):\n        if n % i == 0:\n            return False\n    re"
+      },
+      {
+        "task": "valid_parens",
+        "pass": true,
+        "time_s": 10.39,
+        "err": null,
+        "code_preview": "def valid_parens(s: str) -> bool:\n    stack = []\n    for char in s:\n        if char in '({[':\n            stack.append(char)\n        elif char in ')}]':\n       "
+      },
+      {
+        "task": "merge_intervals",
+        "pass": true,
+        "time_s": 13.39,
+        "err": null,
+        "code_preview": "def merge_intervals(iv: list[list[int]]) -> list[list[int]]:\n    iv.sort(key=lambda x: x[0])\n    merged = []\n    current_start, current_end = iv[0]\n    \n    for"
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 11.83,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int], target: int) -> int:\n    left, right = 0, len(nums) - 1\n\n    while left <= right:\n        mid = (left + right) // 2\n        i"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 7.87,
+        "err": "AssertionError: ",
+        "code_preview": "from collections import Counter\n\ndef word_freq_top2(text: str) -> list[str]:\n    words = text.lower().split()\n    freq = Counter(words)\n    top_2_words = freq.m"
+      }
+    ]
+  },
+  {
+    "model": "DeepSeek-R1-Distill-Qwen-1.5B.hef",
+    "load_s": 7.16,
+    "pass_count": 0,
+    "total": 5,
+    "pass_rate": 0.0,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": false,
+        "time_s": 51.58,
+        "err": "SyntaxError: unterminated string literal (detected at line 1) (<string>, line 1)",
+        "code_preview": "Okay, so I need to create this Python function called is_prime that checks if n is prime. Hmm, let me think about what a prime number is: it's an integer > 1 th"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 51.58,
+        "err": "SyntaxError: unterminated string literal (detected at line 1) (<string>, line 1)",
+        "code_preview": "Alright, I need to create an Pythonic function called valid_parens that checks for balanced parentheses, brackets, and braces in a given str. Let's think about "
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 51.58,
+        "err": "SyntaxError: unterminated string literal (detected at line 3) (<string>, line 3)",
+        "code_preview": "Okay, so I need a function to merge overlapping intervals in Python. Let me see how this works.\n\nFirst, the input is called `iv` and it's a list of lists where "
+      },
+      {
+        "task": "binary_search",
+        "pass": false,
+        "time_s": 51.59,
+        "err": "SyntaxError: unterminated string literal (detected at line 1) (<string>, line 1)",
+        "code_preview": "Alright, I need to write a Python function called `binary_search` that performs an in-place binary search on the given list of integers. The goal is for this bi"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 51.57,
+        "err": "SyntaxError: invalid character '\u2014' (U+2014) (<string>, line 5)",
+        "code_preview": "Alright, so I need to write a function called `word_freq_top10` that returns the two most frequently occurring lowercase words from a text. The user mentioned t"
+      }
+    ]
+  },
+  {
+    "model": "Qwen2.5-1.5B-Instruct.hef",
+    "load_s": 7.11,
+    "pass_count": 0,
+    "total": 5,
+    "pass_rate": 0.0,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": false,
+        "time_s": 20.41,
+        "err": "NameError: name 'is_prime' is not defined",
+        "code_preview": "def isprime(n: int) -> bool:\n    if n <= 1:\n        return False\n    for i in range(2, int(n**0.5)+1):\n        if n % i == 0:\n            return False\n    retur"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 20.4,
+        "err": "AssertionError: ",
+        "code_preview": "def valid_parens(s: str) -> bool:\n    count = 0\n    for char in s:\n        if char == '(':\n            count += 1\n        elif char == ')':\n            count -="
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 20.41,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "Here is a Python function `merge_intervals` that takes a list of intervals and returns a new sorted list of merged intervals:\n\n```\ndef merge_intervals(ints):\n  "
+      },
+      {
+        "task": "binary_search",
+        "pass": false,
+        "time_s": 20.41,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "Here is the Python function `binary_search` that implements a binary search algorithm to find the target in a sorted list of integers:\n\n```\ndef binary_search(nu"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 20.41,
+        "err": "IndexError: string index out of range",
+        "code_preview": "def word_freq_top2(text: str) -> list[str]:\n    from collections import Counter\n    words = text.lower().split()\n    freqs = [Counter(words).most_common(1)[0][0"
+      }
+    ]
+  },
+  {
+    "model": "Qwen3-1.7B-Instruct.hef",
+    "load_s": 8.61,
+    "pass_count": 4,
+    "total": 5,
+    "pass_rate": 0.8,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": true,
+        "time_s": 18.27,
+        "err": null,
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    if n == 2:\n        return True\n    if n % 2 == 0:\n        return False\n    for i in range(3"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 29.46,
+        "err": "AssertionError: ",
+        "code_preview": "def valid_parens(s: str) -> bool:\n    stack = []\n    for char in s:\n        if char == '(':\n            stack.append('(')\n        elif char == ')':\n            "
+      },
+      {
+        "task": "merge_intervals",
+        "pass": true,
+        "time_s": 18.27,
+        "err": null,
+        "code_preview": "def merge_intervals(iv: list[list[int]]) -> list[list[int]]:\n    if len(iv) <= 1:\n        return iv\n    intervals = iv\n    intervals.sort()\n    merged = []\n    "
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 19.72,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int], target: int) -> int:\n    left = 0\n    right = len(nums) - 1\n    while left <= right:\n        mid = (left + right) // 2\n      "
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": true,
+        "time_s": 19.1,
+        "err": null,
+        "code_preview": "def word_freq_top2(text: str) -> list[str]:\n    words = text.lower().split()\n    word_freq = {}\n    for word in words:\n        word_freq[word] = word_freq.get(w"
+      }
+    ]
+  },
+  {
+    "model": "Gemma4-E2B-Instruct.hef",
+    "load_s": 16.2,
+    "pass_count": 3,
+    "total": 5,
+    "pass_rate": 0.6,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": true,
+        "time_s": 21.82,
+        "err": null,
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n <= 1:\n        return False\n    if n == 2 or n == 3:\n        return True\n    if n % 2 == 0 or n % 3 == 0:\n        return F"
+      },
+      {
+        "task": "valid_parens",
+        "pass": true,
+        "time_s": 24.15,
+        "err": null,
+        "code_preview": "def valid_parens(s: str) -> bool:\n    stack = []\n    mapping = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n    for char in s:\n        if char in \"([{\":\n            stack.app"
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 24.58,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "```python\ndef merge_intervals(iv: list[list[int]]) -> list[list[int]]:\n    if not iv:\n        return []\n\n    iv.sort(key=lambda x: x[0])\n\n    merged = []\n    if"
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 19.23,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int], target: int) -> int:\n    low = 0\n    high = len(nums) - 1\n    while low <= high:\n        mid = (low + high) // 2\n        if n"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 24.62,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "```python\nfrom collections import Counter\nimport re\n\ndef word_freq_top2(text: str) -> list[str]:\n    \"\"\"\n    Finds the two most frequent words in a text (case-i"
+      }
+    ]
+  },
+  {
+    "model": "Qwen2-1.5B-Instruct-Function-Calling-v1.hef",
+    "load_s": 9.62,
+    "pass_count": 2,
+    "total": 5,
+    "pass_rate": 0.4,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": true,
+        "time_s": 8.47,
+        "err": null,
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n <= 1:\n        return False\n    for i in range(2, n):\n        if n % i == 0:\n            return False\n    return True"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 20.41,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "```python\ndef valid_parens(s: str) -> bool:\n    \"\"\"\n    Check if the given string `s` has balanced parentheses.\n    \n    Parameters:\n    s (str): The input stri"
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 16.95,
+        "err": "AssertionError: ",
+        "code_preview": "def merge_intervals(iv: list) -> list:\n    \"\"\"Correctly extracted function with all the required parameters with correct types.\"\"\"\n    merged = []\n    for inter"
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 20.41,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int], target: int) -> int:\n    for i in range(len(nums)):\n        if nums[i] == target:\n            return i\n    return -1"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 20.4,
+        "err": "AssertionError: ",
+        "code_preview": "def word_freq_top2(text: str) -> list[str]:\n    \"\"\"Extract the two most frequent lowercase words from a given string.\n    \n    >>> word_freq_top2(\"This is a tes"
+      }
+    ]
+  },
+  {
+    "model": "Llama3.2-3B-Instruct-v5.1.1.hef",
+    "load_s": 14.43,
+    "pass_count": 2,
+    "total": 5,
+    "pass_rate": 0.4,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": false,
+        "time_s": 46.93,
+        "err": "NameError: name 'is_prime' is not defined",
+        "code_preview": "def isPrime(n: int) -> bool:\n    if n <= 1:\n        return False\n    for i in range(2, int(n**0.5) - 1):\n        if n % i == 0:\n            return False\n    ret"
+      },
+      {
+        "task": "valid_parens",
+        "pass": true,
+        "time_s": 30.03,
+        "err": null,
+        "code_preview": "def valid_parens(s: str) -> bool:\n    stack = []\n    mapping = {')': '(', '}': '{', ']': '['}\n    \n    for char in s:\n        if char in mapping.values():\n     "
+      },
+      {
+        "task": "merge_intervals",
+        "pass": false,
+        "time_s": 53.32,
+        "err": "SyntaxError: expected '(' (<string>, line 1)",
+        "code_preview": "def merge_intervals.iv(iv: list(list[int])) -> list[List[int]]:\n\n    iv.sort(key=lambda x: x[0])\n\n    result = []\n    for start, end in iv:\n        if not resul"
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 34.58,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int],target: int) -> int:\n    left, right = 0, len(nums)-1\n    while left <=right:\n        mid = (left+right)//2\n        if nums[le"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 52.19,
+        "err": "SyntaxError: invalid syntax (<string>, line 1)",
+        "code_preview": "def(word_freq_top1(text: str) -> list[str]:\n    \"\"\"\n    Returns the 2 most frequent lowercase words in a given text.\n    \n    Parameters:\n    text (string): The"
+      }
+    ]
+  },
+  {
+    "model": "Qwen3-4B-Instruct-2507.hef",
+    "load_s": 20.21,
+    "pass_count": 3,
+    "total": 5,
+    "pass_rate": 0.6,
+    "rows": [
+      {
+        "task": "is_prime",
+        "pass": true,
+        "time_s": 44.23,
+        "err": null,
+        "code_preview": "def is_prime(n: int) -> bool:\n    if n < 2:\n        return False\n    if n == 2:\n        return True\n    if n % 2 == 0:\n        return False\n    for i in range(3"
+      },
+      {
+        "task": "valid_parens",
+        "pass": false,
+        "time_s": 46.13,
+        "err": "SyntaxError: invalid syntax (<string>, line 7)",
+        "code_preview": "def valid_parens(s: str) -> bool:\n    stack = []\n    for char in s:\n        if char in '({[':\n            stack.append(char)\n        elif char in ')}]':\n       "
+      },
+      {
+        "task": "merge_intervals",
+        "pass": true,
+        "time_s": 47.55,
+        "err": null,
+        "code_preview": "def merge_intervals(iv: list[list[int]]) -> list[list[int]]:\n    if not iv:\n        return iv\n    iv.sort(key=lambda x: x[0])\n    merged = []\n    for start, end"
+      },
+      {
+        "task": "binary_search",
+        "pass": true,
+        "time_s": 47.07,
+        "err": null,
+        "code_preview": "def binary_search(nums: list[int], target: int) -> int:\n    left, right = 0, len(nums) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if"
+      },
+      {
+        "task": "word_freq_top2",
+        "pass": false,
+        "time_s": 11.03,
+        "err": "AssertionError: ",
+        "code_preview": "def word_freq_top2(text: str) -> list[str]:\n    pass"
+      }
+    ]
+  }
+]

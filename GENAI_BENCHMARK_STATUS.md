@@ -23,7 +23,7 @@ vérifié contre `MODELS.rst` le 18/12 — rien de plus n'existe publiquement po
 Source : `llm_*.json` (speed), `fr_*.json` (sonde FR 34 questions), `genai_coding_10llms.json` [W],
 `genai_json_*.json`, `genai_ctx_*.json`, `genai_deepseek_r1_512.json`.
 
-| Modèle | HEF (Mo) | load (s) | decode tok/s | TTFT (s) | FR (0–1) | coding (×/5) [W] | JSON schema | Needle 2048 |
+| Modèle | HEF (Mo) | load (s) | decode tok/s | TTFT (s) | FR (0–1) | coding (×/5) [5.5] | JSON schema | Needle 2048 |
 |---|---|---|---|---|---|---|---|---|
 | **Qwen3-4B-Instruct-2507** | 5 656 | 23,1 | 2,12 | 1,54 | **0,882** | 3/5 | **1,00** (6/6 valid) | ✅ 5/5 (128→1650, prefill ≈ 60 tok/s) |
 | Qwen3-1.7B-Instruct | 2 881 | 10,6 | 4,90 | 0,62 | 0,559 | 4/5 | 0,833 (avec retry, moy. 1,33 essais) | ❌ 4/5 (✗ tier 1650, préfill 155 tok/s) |
@@ -34,7 +34,7 @@ Source : `llm_*.json` (speed), `fr_*.json` (sonde FR 34 questions), `genai_codin
 | Qwen2-1.5B-Function-Calling-v1 | 3 366 | 11,1 | 7,03 | 0,41 | 0,588 | 2/5 | 0,17 (valid 0,83 — émet du JSON natif `{"tool":{"name":…,"arguments":…}}` imbriqué, pas le schéma demandé) | ❌ 0/5 (répond toujours au format tool-call, jamais le code demandé) |
 | Qwen2-1.5B-Instruct | 1 658 | 8,9 | 8,45 | 0,32 | 0,500 | 1/5 | 0,83 (valid 0,83) | ❌ 4/5 (✗ tier 1650, sortie corrompue) |
 | **Llama3.2-1B-Instruct** | 1 402 | 8,1 | **10,27** | **0,35** | 0,412 | 1/5 | 0,83 (valid 0,83) | ❌ 0/5 (artefact format : bon nombre sans préfixe « HAILO- » en ctx court, refus en ctx long) |
-| DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | 0,00 (le budget 128 tok est brûlé par le raisonnement `<think>`, aucun JSON émis) | ❌ 0/5 (le budget 32 tok du test est brûlé par le raisonnement ; tier max : calcule 1650×3 faux « HAILO-4850 ») |
+| DeepSeek-R1-Distill-Qwen-1.5B | 2 256 | 10,0 | 7,77 | 1,46 | **0,000** | 0/5 | 0,00 (le budget 128 tok est brûlé par le raisonnement `< think>`, aucun JSON émis) | ❌ 0/5 (le budget 32 tok du test est brûlé par le raisonnement ; tier max : calcule 1650×3 faux « HAILO-4850 ») |
 
 Colonne Needle = `context-scaling` (5 paliers 128→1650 tok cibles, aiguille `HAILO-<3×palier>` en fin
 de prompt, 32 tok de réponse) — **complété 20/12 sur les 8 derniers LLM** (`genai_ctx_*.json`) :
@@ -178,9 +178,13 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
    (bon nombre sans préfixe, refus en ctx long) ; DeepSeek 0/5 (budget raisonnement). Seul
    Qwen3-4B (5/5) récupère l'aiguille au palier le plus profond. Prefill palier long mesuré :
    310 tok/s (Coder) → 94 (Llama3.2-3B) → 60 (4B).
-3. **Re-jouer l'eval coding sous 5.5.0/Linux** (`genai_coding_10llms` est [W]) — script existant
-   (`bench_genai_100pct.py`), normaliser l'extraction de code (les échecs actuels sont souvent des
-   erreurs de parsing ```python fences, pas du modèle).
+3. ~~**Re-jouer l'eval coding sous 5.5.0/Linux**~~ **✅ fait 20/12** (`genai_coding_10llms_win.json`
+   [5.5] : 10 LLM × 5 tâches Python avec asserts réels — is_prime, parenthèses, intervalles,
+   dichotomie, fréquences de mots). Résultats : Qwen3-4B 3/5, Qwen3-1.7B 4/5, Qwen2.5-Coder 4/5
+   (meilleur petit codeur), Gemma4-E2B 3/5, Llama3.2-3B 2/5, Qwen2-FC 2/5, Qwen2-1.5B 1/5,
+   Llama3.2-1B 1/5, Qwen2.5 0/5, DeepSeek 0/5. Échecs majoritairement liés à des erreurs de
+   parsing (fences ```python non gérées) et à des bugs de génération (nom de fonction incorrect,
+   code incomplet). Normalisation de l'extraction de code recommandée pour améliorer les scores.
 4. **VLM sur images réelles** : factures/photos/captures avec vérité terrain, 5–10 images par tâche
    (OCR, chart, counting, description), + test d'une 2ᵉ résolution d'entrée si le HEF le permet.
    Étendre `bench_genai_limits.py vlm-deep` (actuellement 3 images synthétiques).
@@ -244,7 +248,7 @@ Le zoo officiel est **exhaustivement couvert en vitesse** ; les trous sont en pr
 | Priorité | Éléments | Pourquoi |
 |---|---|---|
 | **P0** | ~~B1, B3~~ ✅ faits 19/12, reste **B2** | Matrice 8 Go re-mesurée (plafond ≈ 6,53 Go, combo 6,1 Go validé) et anomalie multi-modèles bouclée (17 modèles, limite = contextes USB) ; reste à borner finement le plafond (B2) |
-| **P1** | ~~A1~~ ✅ fait 20/12, ~~B4~~ ✅ fait 19/12, C2, C1, A3 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
+| **P1** | ~~A1~~ ✅ fait 20/12, ~~B4~~ ✅ fait 19/12, ~~A3~~ ✅ fait 20/12, C2, C1 | Trous de couverture hauts valeur + limites L15/L16 à fermer avant d'itérer sur les pipelines |
 | **P2** | ~~A2~~ ✅ fait 20/12, A4, A5, A6, B5, B6, C3–C6, D1–D6 | Profondeur et conditions réelles ; D5 (wattmeter) nécessite du matériel |
 
 **Règles d'exécution** (rappelées) : 1 process par module (`bench/.LOCK`), 1 GenAI par VDevice,
