@@ -29,7 +29,7 @@ from hailo_platform.genai import VLM
 def detect_objects(vd, image_path: Path):
     """Détecte les objets dans l'image avec yolov8s."""
     # Charger yolov8s
-    yolov8s = vd.create_infer_model(str(ROOT / "models" / "zoo_bench" / "yolov8s.hef"))
+    yolov8s = vd.create_infer_model(str(ROOT / "models" / "zoo_bench" / "yolov8n.hef"))
     yolov8s.input().set_format_type(FormatType.FLOAT32)
     yolov8s.output().set_format_type(FormatType.FLOAT32)
     cm = yolov8s.configure()
