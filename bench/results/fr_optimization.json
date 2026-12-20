@@ -1,0 +1,154 @@
+{
+  "Whisper-Small_no_vad_rep1.0": {
+    "model": "Whisper-Small",
+    "vad": "none",
+    "repetition_penalty": 1.0,
+    "total_s": 56.25,
+    "x_realtime": 2.99,
+    "wer": 29.9,
+    "hyp_head": "... Bonjour à tout et merci d'être présente pour la revue de projet de ce jour. Pendant les 3 dernières semaines, elle équipe d'éingénierie atteste la nouvelle "
+  },
+  "Whisper-Small_no_vad_rep1.2": {
+    "model": "Whisper-Small",
+    "vad": "none",
+    "repetition_penalty": 1.2,
+    "total_s": 55.92,
+    "x_realtime": 3.01,
+    "wer": 31.1,
+    "hyp_head": "... Bonjour à tout et merci d'être présente pour la revue de projet de ce jour. les trois dernières semaines, elle équipe d'engeneries atteste la nouvelle carte"
+  },
+  "Whisper-Small_no_vad_rep1.4": {
+    "model": "Whisper-Small",
+    "vad": "none",
+    "repetition_penalty": 1.4,
+    "total_s": 51.42,
+    "x_realtime": 3.27,
+    "wer": 33.0,
+    "hyp_head": "... Bonjour à tout et merci d'être présente pour la revue de projet. Pendant les 3 dernières semaines, la nouvelle carte de capteurs et les résultats sont encou"
+  },
+  "Whisper-Small_no_vad_rep1.6": {
+    "model": "Whisper-Small",
+    "vad": "none",
+    "repetition_penalty": 1.6,
+    "total_s": 46.98,
+    "x_realtime": 3.58,
+    "wer": 38.5,
+    "hyp_head": "... Bonjour à tout et merci d'être présente pour la revue de projet. Pendant les 3 dernières semaines, la nouvelle carte de capteurs et les résultats sont encou"
+  },
+  "Whisper-Small_vad_thr-42.0": {
+    "model": "Whisper-Small",
+    "vad": "energy_thr-42.0",
+    "repetition_penalty": 1.2,
+    "total_s": 49.75,
+    "x_realtime": 3.38,
+    "wer": 27.1,
+    "segments": 17,
+    "hyp_head": "Bonjour à tout et merci d'être présente pour la revue de projet de ce jour. Pendant les trois dernières semaines, elle équipe d'éngénierie atteste la nouvelle c"
+  },
+  "Whisper-Small_vad_thr-45.0": {
+    "model": "Whisper-Small",
+    "vad": "energy_thr-45.0",
+    "repetition_penalty": 1.2,
+    "total_s": 50.95,
+    "x_realtime": 3.3,
+    "wer": 25.6,
+    "segments": 17,
+    "hyp_head": "Bonjour à tout et merci d'être présent pour la revue de projet de ce jour. Pendant les 3 dernières semaines, elle équipe d'éingénieries attest la nouvelle carte"
+  },
+  "Whisper-Small_vad_thr-48.0": {
+    "model": "Whisper-Small",
+    "vad": "energy_thr-48.0",
+    "repetition_penalty": 1.2,
+    "total_s": 52.23,
+    "x_realtime": 3.22,
+    "wer": 25.4,
+    "segments": 17,
+    "hyp_head": "Bonjour à tout et merci d'être présente pour la revue de projet de ce jour. Pendant les 3 dernières semaines, elle équipe d'éingénieries attest la nouvelle cart"
+  },
+  "Whisper-Small_vad_thr-51.0": {
+    "model": "Whisper-Small",
+    "vad": "energy_thr-51.0",
+    "repetition_penalty": 1.2,
+    "total_s": 49.36,
+    "x_realtime": 3.4,
+    "wer": 28.2,
+    "segments": 17,
+    "hyp_head": "Bonjour à tout et merci d'être présente pour la revue de projet de ce jour. Pendant les 3 dernières semaines, elle équipe d'éingénieries attest la nouvelle cart"
+  },
+  "Whisper-Medium_no_vad_rep1.0": {
+    "model": "Whisper-Medium",
+    "vad": "none",
+    "repetition_penalty": 1.0,
+    "total_s": 129.0,
+    "x_realtime": 1.3,
+    "wer": 14.0,
+    "hyp_head": "... Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouve"
+  },
+  "Whisper-Medium_no_vad_rep1.2": {
+    "model": "Whisper-Medium",
+    "vad": "none",
+    "repetition_penalty": 1.2,
+    "total_s": 129.03,
+    "x_realtime": 1.3,
+    "wer": 14.5,
+    "hyp_head": "... Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouve"
+  },
+  "Whisper-Medium_no_vad_rep1.4": {
+    "model": "Whisper-Medium",
+    "vad": "none",
+    "repetition_penalty": 1.4,
+    "total_s": 130.47,
+    "x_realtime": 1.29,
+    "wer": 16.2,
+    "hyp_head": "... Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des ingénieries atteste la nouve"
+  },
+  "Whisper-Medium_no_vad_rep1.6": {
+    "model": "Whisper-Medium",
+    "vad": "none",
+    "repetition_penalty": 1.6,
+    "total_s": 119.28,
+    "x_realtime": 1.41,
+    "wer": 19.9,
+    "hyp_head": "... Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des ingénieries atteste la nouve"
+  },
+  "Whisper-Medium_vad_thr-42.0": {
+    "model": "Whisper-Medium",
+    "vad": "energy_thr-42.0",
+    "repetition_penalty": 1.2,
+    "total_s": 111.8,
+    "x_realtime": 1.5,
+    "wer": 15.7,
+    "segments": 17,
+    "hyp_head": "Bonjour à tous et merci d'être présente pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouvelle c"
+  },
+  "Whisper-Medium_vad_thr-45.0": {
+    "model": "Whisper-Medium",
+    "vad": "energy_thr-45.0",
+    "repetition_penalty": 1.2,
+    "total_s": 116.32,
+    "x_realtime": 1.44,
+    "wer": 14.8,
+    "segments": 17,
+    "hyp_head": "Bonjour à tous et merci d'être présente pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouvelle c"
+  },
+  "Whisper-Medium_vad_thr-48.0": {
+    "model": "Whisper-Medium",
+    "vad": "energy_thr-48.0",
+    "repetition_penalty": 1.2,
+    "total_s": 114.41,
+    "x_realtime": 1.47,
+    "wer": 14.0,
+    "segments": 17,
+    "hyp_head": "Bonjour à tous et merci d'être présente pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouvelle c"
+  },
+  "Whisper-Medium_vad_thr-51.0": {
+    "model": "Whisper-Medium",
+    "vad": "energy_thr-51.0",
+    "repetition_penalty": 1.2,
+    "total_s": 116.87,
+    "x_realtime": 1.44,
+    "wer": 13.7,
+    "segments": 17,
+    "hyp_head": "Bonjour à tous et merci d'être présente pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingenieries atteste la nouvelle c"
+  }
+}
