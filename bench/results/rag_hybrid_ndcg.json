@@ -1,66 +1,66 @@
 {
-  "chunks": 317,
+  "chunks": 367,
   "questions": 20,
   "dropped_questions": [],
   "index_s": {
-    "bm25": 0.011,
-    "minilm_npu": 4.6,
-    "e5_npu": 19.28
+    "bm25": 0.012,
+    "minilm_npu": 5.39,
+    "e5_npu": 22.15
   },
   "summary": {
     "bm25": {
-      "recall5": 0.422,
-      "hit5": 0.75,
-      "mrr10": 0.585,
-      "ndcg5": 0.474,
-      "latency_ms_mean": 1.0
+      "recall5": 0.421,
+      "hit5": 0.8,
+      "mrr10": 0.617,
+      "ndcg5": 0.499,
+      "latency_ms_mean": 1.5
     },
     "minilm_npu": {
-      "recall5": 0.145,
-      "hit5": 0.35,
+      "recall5": 0.137,
+      "hit5": 0.4,
       "mrr10": 0.327,
-      "ndcg5": 0.204,
+      "ndcg5": 0.191,
       "latency_ms_mean": 16.7
     },
     "e5_npu": {
-      "recall5": 0.286,
-      "hit5": 0.7,
-      "mrr10": 0.591,
-      "ndcg5": 0.375,
+      "recall5": 0.216,
+      "hit5": 0.65,
+      "mrr10": 0.579,
+      "ndcg5": 0.342,
       "latency_ms_mean": 62.1
     },
     "rrf_bm25_e5": {
-      "recall5": 0.378,
+      "recall5": 0.328,
       "hit5": 0.7,
-      "mrr10": 0.601,
-      "ndcg5": 0.448,
-      "latency_ms_mean": 63.1
+      "mrr10": 0.641,
+      "ndcg5": 0.422,
+      "latency_ms_mean": 63.6
     },
     "rrf_bm25_e5_minilm": {
-      "recall5": 0.203,
-      "hit5": 0.5,
-      "mrr10": 0.452,
-      "ndcg5": 0.28,
-      "latency_ms_mean": 79.8
+      "recall5": 0.181,
+      "hit5": 0.55,
+      "mrr10": 0.503,
+      "ndcg5": 0.276,
+      "latency_ms_mean": 80.4
     },
     "rrf+rerank_top20": {
-      "recall5": 0.241,
+      "recall5": 0.217,
       "hit5": 0.55,
-      "mrr10": 0.457,
-      "ndcg5": 0.313,
-      "latency_ms_mean": 804.1
+      "mrr10": 0.501,
+      "ndcg5": 0.315,
+      "latency_ms_mean": 797.3
     }
   },
   "per_question_ndcg5": [
     {
       "q": "Combien de modèles hétérogènes peuvent résider simultanément sur un seul VDevice ?",
       "n_rel": 6,
-      "bm25": 0.854,
-      "minilm_npu": 0.699,
+      "bm25": 0.869,
+      "minilm_npu": 0.485,
       "e5_npu": 0.869,
       "rrf_bm25_e5": 0.869,
-      "rrf_bm25_e5_minilm": 0.723,
-      "rrf+rerank_top20": 0.869
+      "rrf_bm25_e5_minilm": 0.553,
+      "rrf+rerank_top20": 0.723
     },
     {
       "q": "Quelle est la latence de l'encodeur Whisper large-v3-turbo 32 couches par fenêtre de 10 s ?",
@@ -68,69 +68,69 @@
       "bm25": 0.307,
       "minilm_npu": 0.0,
       "e5_npu": 0.0,
-      "rrf_bm25_e5": 0.264,
+      "rrf_bm25_e5": 0.0,
       "rrf_bm25_e5_minilm": 0.0,
-      "rrf+rerank_top20": 0.237
+      "rrf+rerank_top20": 0.0
     },
     {
       "q": "Quelle est la vitesse et le WER anglais de Parakeet TDT (fluid-speech-pro) sur le module ?",
       "n_rel": 1,
       "bm25": 0.0,
       "minilm_npu": 0.0,
-      "e5_npu": 0.5,
-      "rrf_bm25_e5": 1.0,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.0,
       "rrf_bm25_e5_minilm": 0.0,
       "rrf+rerank_top20": 0.0
     },
     {
       "q": "Quelle similarité cosinus obtient la recompilation custom de all-MiniLM-L6-v2 ?",
       "n_rel": 4,
-      "bm25": 0.414,
+      "bm25": 0.346,
       "minilm_npu": 0.586,
-      "e5_npu": 0.586,
-      "rrf_bm25_e5": 0.637,
+      "e5_npu": 0.39,
+      "rrf_bm25_e5": 0.541,
       "rrf_bm25_e5_minilm": 0.559,
       "rrf+rerank_top20": 0.637
     },
     {
       "q": "Pourquoi le bloc 20 de Whisper turbo détruit-il la quantification INT8 ?",
-      "n_rel": 6,
-      "bm25": 0.83,
+      "n_rel": 10,
+      "bm25": 0.854,
       "minilm_npu": 0.0,
       "e5_npu": 0.485,
-      "rrf_bm25_e5": 0.699,
-      "rrf_bm25_e5_minilm": 0.723,
-      "rrf+rerank_top20": 0.47
+      "rrf_bm25_e5": 0.786,
+      "rrf_bm25_e5_minilm": 0.684,
+      "rrf+rerank_top20": 0.684
     },
     {
       "q": "Quel réglage d'alimentation USB provoquait les crashs du module ?",
-      "n_rel": 5,
-      "bm25": 0.36,
+      "n_rel": 6,
+      "bm25": 0.509,
       "minilm_npu": 0.214,
-      "e5_npu": 0.0,
+      "e5_npu": 0.146,
       "rrf_bm25_e5": 0.339,
       "rrf_bm25_e5_minilm": 0.339,
-      "rrf+rerank_top20": 0.345
+      "rrf+rerank_top20": 0.485
     },
     {
       "q": "Combien de contextes ou frame sets la table de context-switch USB accepte-t-elle ?",
       "n_rel": 13,
       "bm25": 1.0,
       "minilm_npu": 0.339,
-      "e5_npu": 0.83,
-      "rrf_bm25_e5": 0.869,
-      "rrf_bm25_e5_minilm": 0.723,
-      "rrf+rerank_top20": 0.616
+      "e5_npu": 0.485,
+      "rrf_bm25_e5": 0.83,
+      "rrf_bm25_e5_minilm": 0.553,
+      "rrf+rerank_top20": 0.509
     },
     {
       "q": "Combien de tokens de contexte maximum pour les LLM GenAI officiels ?",
       "n_rel": 25,
-      "bm25": 0.723,
-      "minilm_npu": 0.723,
-      "e5_npu": 0.699,
-      "rrf_bm25_e5": 0.854,
-      "rrf_bm25_e5_minilm": 0.723,
-      "rrf+rerank_top20": 0.83
+      "bm25": 0.553,
+      "minilm_npu": 0.553,
+      "e5_npu": 0.723,
+      "rrf_bm25_e5": 0.684,
+      "rrf_bm25_e5_minilm": 0.553,
+      "rrf+rerank_top20": 0.553
     },
     {
       "q": "Quelle est la mémoire occupée par Qwen3-VL-4B sur le module ?",
@@ -144,29 +144,29 @@
     },
     {
       "q": "Quel est le dernier firmware officiel ASUS pour l'UGen300 ?",
-      "n_rel": 6,
-      "bm25": 0.723,
+      "n_rel": 7,
+      "bm25": 0.869,
       "minilm_npu": 0.0,
-      "e5_npu": 0.214,
-      "rrf_bm25_e5": 0.64,
-      "rrf_bm25_e5_minilm": 0.345,
-      "rrf+rerank_top20": 0.301
+      "e5_npu": 0.384,
+      "rrf_bm25_e5": 0.684,
+      "rrf_bm25_e5_minilm": 0.509,
+      "rrf+rerank_top20": 0.786
     },
     {
       "q": "De combien QuaRot améliore-t-il la similarité du bloc 20 de Whisper turbo ?",
       "n_rel": 2,
-      "bm25": 0.264,
+      "bm25": 0.307,
       "minilm_npu": 0.0,
       "e5_npu": 0.613,
       "rrf_bm25_e5": 0.613,
       "rrf_bm25_e5_minilm": 0.0,
-      "rrf+rerank_top20": 0.613
+      "rrf+rerank_top20": 0.387
     },
     {
       "q": "Quelle est la consommation électrique typique du module Hailo-10H ?",
-      "n_rel": 9,
+      "n_rel": 11,
       "bm25": 0.214,
-      "minilm_npu": 0.0,
+      "minilm_npu": 0.131,
       "e5_npu": 0.553,
       "rrf_bm25_e5": 0.0,
       "rrf_bm25_e5_minilm": 0.0,
@@ -174,7 +174,7 @@
     },
     {
       "q": "What is the fastest object detector measured on the UGen300?",
-      "n_rel": 8,
+      "n_rel": 9,
       "bm25": 0.0,
       "minilm_npu": 0.0,
       "e5_npu": 0.0,
@@ -188,8 +188,8 @@
       "bm25": 0.613,
       "minilm_npu": 0.0,
       "e5_npu": 0.0,
-      "rrf_bm25_e5": 0.0,
-      "rrf_bm25_e5_minilm": 0.307,
+      "rrf_bm25_e5": 0.237,
+      "rrf_bm25_e5_minilm": 0.387,
       "rrf+rerank_top20": 0.0
     },
     {
@@ -198,7 +198,7 @@
       "bm25": 0.0,
       "minilm_npu": 0.0,
       "e5_npu": 0.469,
-      "rrf_bm25_e5": 0.296,
+      "rrf_bm25_e5": 0.469,
       "rrf_bm25_e5_minilm": 0.0,
       "rrf+rerank_top20": 0.0
     },
@@ -208,7 +208,7 @@
       "bm25": 1.0,
       "minilm_npu": 0.0,
       "e5_npu": 0.0,
-      "rrf_bm25_e5": 0.5,
+      "rrf_bm25_e5": 0.631,
       "rrf_bm25_e5_minilm": 0.0,
       "rrf+rerank_top20": 0.0
     },
@@ -225,7 +225,7 @@
     {
       "q": "Que se passe-t-il quand on charge un VLM et un LLM sur le même VDevice ?",
       "n_rel": 1,
-      "bm25": 0.5,
+      "bm25": 0.631,
       "minilm_npu": 0.0,
       "e5_npu": 0.0,
       "rrf_bm25_e5": 0.0,
@@ -234,23 +234,23 @@
     },
     {
       "q": "Combien de contextes au total pour les 4 chunks de l'encodeur turbo ?",
-      "n_rel": 5,
-      "bm25": 0.684,
+      "n_rel": 4,
+      "bm25": 0.788,
       "minilm_npu": 0.0,
-      "e5_npu": 0.131,
-      "rrf_bm25_e5": 0.384,
+      "e5_npu": 0.0,
+      "rrf_bm25_e5": 0.414,
       "rrf_bm25_e5_minilm": 0.0,
-      "rrf+rerank_top20": 0.339
+      "rrf+rerank_top20": 0.39
     },
     {
       "q": "Quel débit atteint SqueezeNet en batch ou pipeline sur le module ?",
-      "n_rel": 5,
-      "bm25": 0.0,
+      "n_rel": 7,
+      "bm25": 0.131,
       "minilm_npu": 0.0,
-      "e5_npu": 0.339,
-      "rrf_bm25_e5": 0.0,
-      "rrf_bm25_e5_minilm": 0.0,
-      "rrf+rerank_top20": 0.0
+      "e5_npu": 0.509,
+      "rrf_bm25_e5": 0.339,
+      "rrf_bm25_e5_minilm": 0.214,
+      "rrf+rerank_top20": 0.146
     }
   ]
 }
