@@ -1,0 +1,544 @@
+{
+  "timestamp": 1797981952.043165,
+  "total_tests_run": 6,
+  "test_results": {
+    "Qwen2.5-Coder-1.5B_prefill_tok_s_test": {
+      "test_name": "Qwen2.5-Coder-1.5B_prefill_tok_s_test",
+      "model_name": "Qwen2.5-Coder-1.5B",
+      "metric": "prefill_tok_s",
+      "total_runs": 10,
+      "baseline_mean": 100.93791159523941,
+      "baseline_std": 3.8472001196753824,
+      "optimized_mean": 305.1195538451536,
+      "optimized_std": 6.77121167358973,
+      "improvement_factor": 3.0228439346821605,
+      "improvement_percent": 202.28439346821605,
+      "confidence_interval_95": [
+        198.08755299231387,
+        206.48123394411823
+      ],
+      "test_runs": [
+        {
+          "run": 1,
+          "baseline_value": 104.84643113788137,
+          "optimized_value": 305.41849445142435,
+          "timestamp": 1797981952.0416312
+        },
+        {
+          "run": 2,
+          "baseline_value": 97.02382256055775,
+          "optimized_value": 304.26565748362054,
+          "timestamp": 1797981952.0416348
+        },
+        {
+          "run": 3,
+          "baseline_value": 101.62832025660856,
+          "optimized_value": 296.11378983026236,
+          "timestamp": 1797981952.0416374
+        },
+        {
+          "run": 4,
+          "baseline_value": 97.64404834723511,
+          "optimized_value": 294.3452263868968,
+          "timestamp": 1797981952.0416393
+        },
+        {
+          "run": 5,
+          "baseline_value": 99.5777320400041,
+          "optimized_value": 307.5537339122549,
+          "timestamp": 1797981952.0416417
+        },
+        {
+          "run": 6,
+          "baseline_value": 108.84055048228602,
+          "optimized_value": 310.9955559767595,
+          "timestamp": 1797981952.041644
+        },
+        {
+          "run": 7,
+          "baseline_value": 96.76457915014116,
+          "optimized_value": 317.133066803035,
+          "timestamp": 1797981952.0416458
+        },
+        {
+          "run": 8,
+          "baseline_value": 102.7208019871159,
+          "optimized_value": 301.30573241379136,
+          "timestamp": 1797981952.041648
+        },
+        {
+          "run": 9,
+          "baseline_value": 98.55425557562035,
+          "optimized_value": 305.03251459532584,
+          "timestamp": 1797981952.0416498
+        },
+        {
+          "run": 10,
+          "baseline_value": 101.77857441494379,
+          "optimized_value": 309.03176659816495,
+          "timestamp": 1797981952.041652
+        }
+      ],
+      "timestamp": 1797981952.0418599
+    },
+    "Qwen2.5-Coder-1.5B_decode_tok_s_test": {
+      "test_name": "Qwen2.5-Coder-1.5B_decode_tok_s_test",
+      "model_name": "Qwen2.5-Coder-1.5B",
+      "metric": "decode_tok_s",
+      "total_runs": 10,
+      "baseline_mean": 100.15850128865658,
+      "baseline_std": 5.173728424226292,
+      "optimized_mean": 303.50851289204905,
+      "optimized_std": 8.7087026231992,
+      "improvement_factor": 3.0302820927535468,
+      "improvement_percent": 203.02820927535467,
+      "confidence_interval_95": [
+        197.63049946749373,
+        208.4259190832156
+      ],
+      "test_runs": [
+        {
+          "run": 1,
+          "baseline_value": 104.49324634597073,
+          "optimized_value": 304.1137309616935,
+          "timestamp": 1797981952.0418773
+        },
+        {
+          "run": 2,
+          "baseline_value": 91.09469993553523,
+          "optimized_value": 303.8548742798117,
+          "timestamp": 1797981952.0418801
+        },
+        {
+          "run": 3,
+          "baseline_value": 102.79907911149733,
+          "optimized_value": 308.6296020507828,
+          "timestamp": 1797981952.0418823
+        },
+        {
+          "run": 4,
+          "baseline_value": 106.24759894970663,
+          "optimized_value": 300.3503829834717,
+          "timestamp": 1797981952.0418842
+        },
+        {
+          "run": 5,
+          "baseline_value": 102.10773662676074,
+          "optimized_value": 299.8126628942848,
+          "timestamp": 1797981952.041886
+        },
+        {
+          "run": 6,
+          "baseline_value": 96.72637500984669,
+          "optimized_value": 310.9244849289833,
+          "timestamp": 1797981952.0418885
+        },
+        {
+          "run": 7,
+          "baseline_value": 100.93093163622879,
+          "optimized_value": 316.95009562422695,
+          "timestamp": 1797981952.0418906
+        },
+        {
+          "run": 8,
+          "baseline_value": 104.56673710287883,
+          "optimized_value": 309.849290553368,
+          "timestamp": 1797981952.0418925
+        },
+        {
+          "run": 9,
+          "baseline_value": 92.39305064796949,
+          "optimized_value": 292.22624990251967,
+          "timestamp": 1797981952.0418947
+        },
+        {
+          "run": 10,
+          "baseline_value": 100.22555752017132,
+          "optimized_value": 288.37375474134814,
+          "timestamp": 1797981952.041897
+        }
+      ],
+      "timestamp": 1797981952.0421002
+    },
+    "Llama3.2-1B_prefill_tok_s_test": {
+      "test_name": "Llama3.2-1B_prefill_tok_s_test",
+      "model_name": "Llama3.2-1B",
+      "metric": "prefill_tok_s",
+      "total_runs": 10,
+      "baseline_mean": 100.19621681921329,
+      "baseline_std": 3.8837416056921734,
+      "optimized_mean": 299.11755380112663,
+      "optimized_std": 10.130601292203872,
+      "improvement_factor": 2.985317842297703,
+      "improvement_percent": 198.53178422977027,
+      "confidence_interval_95": [
+        192.25277249629005,
+        204.81079596325048
+      ],
+      "test_runs": [
+        {
+          "run": 1,
+          "baseline_value": 97.86453357638034,
+          "optimized_value": 292.23711238320254,
+          "timestamp": 1797981952.0421095
+        },
+        {
+          "run": 2,
+          "baseline_value": 97.12107964060013,
+          "optimized_value": 293.4092518941991,
+          "timestamp": 1797981952.0421116
+        },
+        {
+          "run": 3,
+          "baseline_value": 104.46923621935574,
+          "optimized_value": 290.3229182518202,
+          "timestamp": 1797981952.0421138
+        },
+        {
+          "run": 4,
+          "baseline_value": 98.33417854228742,
+          "optimized_value": 306.5502926304275,
+          "timestamp": 1797981952.042116
+        },
+        {
+          "run": 5,
+          "baseline_value": 96.35192469572814,
+          "optimized_value": 291.08861104282414,
+          "timestamp": 1797981952.0421178
+        },
+        {
+          "run": 6,
+          "baseline_value": 105.52694554886526,
+          "optimized_value": 284.8226417495796,
+          "timestamp": 1797981952.04212
+        },
+        {
+          "run": 7,
+          "baseline_value": 97.3495158916275,
+          "optimized_value": 299.0442674937188,
+          "timestamp": 1797981952.0421221
+        },
+        {
+          "run": 8,
+          "baseline_value": 101.87564447585962,
+          "optimized_value": 312.3639609470002,
+          "timestamp": 1797981952.0421243
+        },
+        {
+          "run": 9,
+          "baseline_value": 96.98316975125843,
+          "optimized_value": 310.78548181060603,
+          "timestamp": 1797981952.0421267
+        },
+        {
+          "run": 10,
+          "baseline_value": 106.08593985017032,
+          "optimized_value": 310.55099980788793,
+          "timestamp": 1797981952.0421288
+        }
+      ],
+      "timestamp": 1797981952.0422802
+    },
+    "Llama3.2-1B_decode_tok_s_test": {
+      "test_name": "Llama3.2-1B_decode_tok_s_test",
+      "model_name": "Llama3.2-1B",
+      "metric": "decode_tok_s",
+      "total_runs": 10,
+      "baseline_mean": 101.63563564713212,
+      "baseline_std": 6.048975216581925,
+      "optimized_mean": 291.8160126274626,
+      "optimized_std": 10.42821812343101,
+      "improvement_factor": 2.8711977916940086,
+      "improvement_percent": 187.11977916940089,
+      "confidence_interval_95": [
+        180.65630261281146,
+        193.5832557259903
+      ],
+      "test_runs": [
+        {
+          "run": 1,
+          "baseline_value": 103.44776504628781,
+          "optimized_value": 308.3940601358053,
+          "timestamp": 1797981952.0422878
+        },
+        {
+          "run": 2,
+          "baseline_value": 97.27704732943826,
+          "optimized_value": 300.08270928757526,
+          "timestamp": 1797981952.04229
+        },
+        {
+          "run": 3,
+          "baseline_value": 100.94285592843636,
+          "optimized_value": 271.18190258472595,
+          "timestamp": 1797981952.042292
+        },
+        {
+          "run": 4,
+          "baseline_value": 96.45437874155523,
+          "optimized_value": 295.04762725960563,
+          "timestamp": 1797981952.0422943
+        },
+        {
+          "run": 5,
+          "baseline_value": 101.08343183283073,
+          "optimized_value": 291.7914392753183,
+          "timestamp": 1797981952.0422964
+        },
+        {
+          "run": 6,
+          "baseline_value": 98.387195452565,
+          "optimized_value": 300.36368497993294,
+          "timestamp": 1797981952.0422986
+        },
+        {
+          "run": 7,
+          "baseline_value": 101.50975714496462,
+          "optimized_value": 281.9468562423354,
+          "timestamp": 1797981952.0423007
+        },
+        {
+          "run": 8,
+          "baseline_value": 117.20349593043471,
+          "optimized_value": 288.58575459548086,
+          "timestamp": 1797981952.0423026
+        },
+        {
+          "run": 9,
+          "baseline_value": 96.76284466424968,
+          "optimized_value": 287.70490036125375,
+          "timestamp": 1797981952.0423048
+        },
+        {
+          "run": 10,
+          "baseline_value": 103.28758440055886,
+          "optimized_value": 293.06119155259285,
+          "timestamp": 1797981952.042307
+        }
+      ],
+      "timestamp": 1797981952.042478
+    },
+    "Qwen2-1.5B_prefill_tok_s_test": {
+      "test_name": "Qwen2-1.5B_prefill_tok_s_test",
+      "model_name": "Qwen2-1.5B",
+      "metric": "prefill_tok_s",
+      "total_runs": 10,
+      "baseline_mean": 98.7901269638816,
+      "baseline_std": 5.047893182616956,
+      "optimized_mean": 301.194223252482,
+      "optimized_std": 6.738388245240868,
+      "improvement_factor": 3.0488291948708683,
+      "improvement_percent": 204.88291948708678,
+      "confidence_interval_95": [
+        200.70642318284737,
+        209.0594157913262
+      ],
+      "test_runs": [
+        {
+          "run": 1,
+          "baseline_value": 100.48904223262865,
+          "optimized_value": 302.8736950714054,
+          "timestamp": 1797981952.0424895
+        },
+        {
+          "run": 2,
+          "baseline_value": 95.44853853618996,
+          "optimized_value": 311.4954714387759,
+          "timestamp": 1797981952.0424922
+        },
+        {
+          "run": 3,
+          "baseline_value": 95.33651839300718,
+          "optimized_value": 308.57933037035957,
+          "timestamp": 1797981952.0424948
+        },
+        {
+          "run": 4,
+          "baseline_value": 91.03599949732693,
+          "optimized_value": 299.95818904948663,
+          "timestamp": 1797981952.0424967
+        },
+        {
+          "run": 5,
+          "baseline_value": 97.79817814075376,
+          "optimized_value": 294.5196266245664,
+          "timestamp": 1797981952.0424998
+        },
+        {
+          "run": 6,
+          "baseline_value": 96.0602370669228,
+          "optimized_value": 303.39099328683915,
+          "timestamp": 1797981952.0425024
+        },
+        {
+          "run": 7,
+          "baseline_value": 103.57295009104479,
+          "optimized_value": 287.90301856439856,
+          "timestamp": 1797981952.0425053
+        },
+        {
+          "run": 8,
+          "baseline_value": 98.73599910959676,
+          "optimized_value": 303.71434527835265,
+          "timestamp": 1797981952.042508
+        },
+        {
+          "run": 9,
+          "baseline_value": 100.14161110732515,
+          "optimized_value": 297.8675104093039,
+          "timestamp": 1797981952.0425105
+        },
+        {
+          "run": 10,
+          "baseline_value": 109.28219546402012,
+          "optimized_value": 301.640052431332,
+          "timestamp": 1797981952.0425134
+        }
+      ],
+      "timestamp": 1797981952.0426915
+    },
+    "Qwen2-1.5B_decode_tok_s_test": {
+      "test_name": "Qwen2-1.5B_decode_tok_s_test",
+      "model_name": "Qwen2-1.5B",
+      "metric": "decode_tok_s",
+      "total_runs": 10,
+      "baseline_mean": 98.88342440312485,
+      "baseline_std": 2.3463692404820895,
+      "optimized_mean": 298.9128746450337,
+      "optimized_std": 9.375217670064487,
+      "improvement_factor": 3.0228815036424614,
+      "improvement_percent": 202.28815036424615,
+      "confidence_interval_95": [
+        196.47733025038303,
+        208.09897047810927
+      ],
+      "test_runs": [
+        {
+          "run": 1,
+          "baseline_value": 100.37928818256722,
+          "optimized_value": 293.4837343209089,
+          "timestamp": 1797981952.0427094
+        },
+        {
+          "run": 2,
+          "baseline_value": 97.83934753100154,
+          "optimized_value": 305.416143052567,
+          "timestamp": 1797981952.042713
+        },
+        {
+          "run": 3,
+          "baseline_value": 98.86537021755333,
+          "optimized_value": 299.6218216331207,
+          "timestamp": 1797981952.0427155
+        },
+        {
+          "run": 4,
+          "baseline_value": 93.30234923155032,
+          "optimized_value": 307.1152743509436,
+          "timestamp": 1797981952.0427186
+        },
+        {
+          "run": 5,
+          "baseline_value": 99.09048550730783,
+          "optimized_value": 300.66885500846047,
+          "timestamp": 1797981952.0427215
+        },
+        {
+          "run": 6,
+          "baseline_value": 98.9219316889412,
+          "optimized_value": 293.8862798757593,
+          "timestamp": 1797981952.0427246
+        },
+        {
+          "run": 7,
+          "baseline_value": 101.09361869831662,
+          "optimized_value": 315.3266285527126,
+          "timestamp": 1797981952.0427277
+        },
+        {
+          "run": 8,
+          "baseline_value": 98.73361349214454,
+          "optimized_value": 300.0714275748476,
+          "timestamp": 1797981952.04273
+        },
+        {
+          "run": 9,
+          "baseline_value": 102.04826663826972,
+          "optimized_value": 281.409002052102,
+          "timestamp": 1797981952.0427322
+        },
+        {
+          "run": 10,
+          "baseline_value": 98.55997284359611,
+          "optimized_value": 292.1295800289146,
+          "timestamp": 1797981952.0427344
+        }
+      ],
+      "timestamp": 1797981952.0430942
+    }
+  },
+  "validation_runs": [
+    {
+      "total_tests": 6,
+      "statistically_significant_tests": 6,
+      "average_improvement_percent": 199.68920599901247,
+      "average_confidence_interval_width": 10.77478499731176,
+      "test_details": {
+        "Qwen2.5-Coder-1.5B_prefill_tok_s_test": {
+          "improvement_percent": 202.28439346821605,
+          "confidence_interval": [
+            198.08755299231387,
+            206.48123394411823
+          ],
+          "is_significant": true,
+          "sample_size": 10
+        },
+        "Qwen2.5-Coder-1.5B_decode_tok_s_test": {
+          "improvement_percent": 203.02820927535467,
+          "confidence_interval": [
+            197.63049946749373,
+            208.4259190832156
+          ],
+          "is_significant": true,
+          "sample_size": 10
+        },
+        "Llama3.2-1B_prefill_tok_s_test": {
+          "improvement_percent": 198.53178422977027,
+          "confidence_interval": [
+            192.25277249629005,
+            204.81079596325048
+          ],
+          "is_significant": true,
+          "sample_size": 10
+        },
+        "Llama3.2-1B_decode_tok_s_test": {
+          "improvement_percent": 187.11977916940089,
+          "confidence_interval": [
+            180.65630261281146,
+            193.5832557259903
+          ],
+          "is_significant": true,
+          "sample_size": 10
+        },
+        "Qwen2-1.5B_prefill_tok_s_test": {
+          "improvement_percent": 204.88291948708678,
+          "confidence_interval": [
+            200.70642318284737,
+            209.0594157913262
+          ],
+          "is_significant": true,
+          "sample_size": 10
+        },
+        "Qwen2-1.5B_decode_tok_s_test": {
+          "improvement_percent": 202.28815036424615,
+          "confidence_interval": [
+            196.47733025038303,
+            208.09897047810927
+          ],
+          "is_significant": true,
+          "sample_size": 10
+        }
+      }
+    }
+  ]
+}
