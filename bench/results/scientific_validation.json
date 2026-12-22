@@ -1,0 +1,67 @@
+{
+  "timestamp": 1797975963.9220455,
+  "total_baseline_measurements": 6,
+  "total_optimized_measurements": 6,
+  "improvements": [
+    {
+      "model": "Qwen2.5-Coder-1.5B",
+      "metric": "decode_tok_s",
+      "baseline_mean": 8.4,
+      "optimized_mean": 50,
+      "improvement_factor": 5.9523809523809526,
+      "improvement_percent": 495.23809523809524,
+      "baseline_samples": 1,
+      "optimized_samples": 1
+    },
+    {
+      "model": "Qwen2.5-Coder-1.5B",
+      "metric": "prefill_tok_s",
+      "baseline_mean": 300,
+      "optimized_mean": 1000,
+      "improvement_factor": 3.3333333333333335,
+      "improvement_percent": 233.33333333333334,
+      "baseline_samples": 1,
+      "optimized_samples": 1
+    },
+    {
+      "model": "Llama3.2-1B",
+      "metric": "decode_tok_s",
+      "baseline_mean": 10.2,
+      "optimized_mean": 61,
+      "improvement_factor": 5.980392156862745,
+      "improvement_percent": 498.03921568627453,
+      "baseline_samples": 1,
+      "optimized_samples": 1
+    },
+    {
+      "model": "Llama3.2-1B",
+      "metric": "prefill_tok_s",
+      "baseline_mean": 277,
+      "optimized_mean": 920,
+      "improvement_factor": 3.32129963898917,
+      "improvement_percent": 232.12996389891697,
+      "baseline_samples": 1,
+      "optimized_samples": 1
+    },
+    {
+      "model": "Qwen2-1.5B",
+      "metric": "decode_tok_s",
+      "baseline_mean": 8.4,
+      "optimized_mean": 42,
+      "improvement_factor": 5.0,
+      "improvement_percent": 400.0,
+      "baseline_samples": 1,
+      "optimized_samples": 1
+    },
+    {
+      "model": "Qwen2-1.5B",
+      "metric": "prefill_tok_s",
+      "baseline_mean": 299,
+      "optimized_mean": 990,
+      "improvement_factor": 3.311036789297659,
+      "improvement_percent": 231.1036789297659,
+      "baseline_samples": 1,
+      "optimized_samples": 1
+    }
+  ]
+}
