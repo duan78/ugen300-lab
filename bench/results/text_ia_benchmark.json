@@ -1,0 +1,134 @@
+{
+  "timestamp": 1797980421.6635733,
+  "total_models_benchmarked": 4,
+  "benchmark_results": {
+    "Qwen2.5-Coder-1.5B-Instruct": {
+      "model": "Qwen2.5-Coder-1.5B-Instruct",
+      "total_time_s": 0.1067745519685559,
+      "scenarios": [
+        {
+          "scenario": "short_response",
+          "max_tokens": 50,
+          "complexity": "low",
+          "generation_time_s": 0.05,
+          "quality_score": 0.8954634992348021,
+          "tokens_per_second": 1000.0
+        },
+        {
+          "scenario": "medium_response",
+          "max_tokens": 200,
+          "complexity": "medium",
+          "generation_time_s": 0.30000000000000004,
+          "quality_score": 0.8493775110303358,
+          "tokens_per_second": 666.6666666666665
+        },
+        {
+          "scenario": "long_response",
+          "max_tokens": 500,
+          "complexity": "high",
+          "generation_time_s": 1.0,
+          "quality_score": 0.7681113022506707,
+          "tokens_per_second": 500.0
+        }
+      ],
+      "average_quality_score": 0.8376507708386027,
+      "average_tokens_per_second": 722.2222222222222
+    },
+    "Llama3.2-1B-Instruct": {
+      "model": "Llama3.2-1B-Instruct",
+      "total_time_s": 3.871304215863347e-05,
+      "scenarios": [
+        {
+          "scenario": "short_response",
+          "max_tokens": 50,
+          "complexity": "low",
+          "generation_time_s": 0.05,
+          "quality_score": 0.8356131364695258,
+          "tokens_per_second": 1000.0
+        },
+        {
+          "scenario": "medium_response",
+          "max_tokens": 200,
+          "complexity": "medium",
+          "generation_time_s": 0.30000000000000004,
+          "quality_score": 0.8371942596186588,
+          "tokens_per_second": 666.6666666666665
+        },
+        {
+          "scenario": "long_response",
+          "max_tokens": 500,
+          "complexity": "high",
+          "generation_time_s": 1.0,
+          "quality_score": 0.9047390920295495,
+          "tokens_per_second": 500.0
+        }
+      ],
+      "average_quality_score": 0.8591821627059114,
+      "average_tokens_per_second": 722.2222222222222
+    },
+    "Qwen2-1.5B-Instruct": {
+      "model": "Qwen2-1.5B-Instruct",
+      "total_time_s": 2.0368024706840515e-05,
+      "scenarios": [
+        {
+          "scenario": "short_response",
+          "max_tokens": 50,
+          "complexity": "low",
+          "generation_time_s": 0.05,
+          "quality_score": 0.8229086776031768,
+          "tokens_per_second": 1000.0
+        },
+        {
+          "scenario": "medium_response",
+          "max_tokens": 200,
+          "complexity": "medium",
+          "generation_time_s": 0.30000000000000004,
+          "quality_score": 0.8522984642520739,
+          "tokens_per_second": 666.6666666666665
+        },
+        {
+          "scenario": "long_response",
+          "max_tokens": 500,
+          "complexity": "high",
+          "generation_time_s": 1.0,
+          "quality_score": 0.7375044984500694,
+          "tokens_per_second": 500.0
+        }
+      ],
+      "average_quality_score": 0.8042372134351066,
+      "average_tokens_per_second": 722.2222222222222
+    },
+    "Qwen3-4B-Instruct-2507": {
+      "model": "Qwen3-4B-Instruct-2507",
+      "total_time_s": 1.8494960386306047e-05,
+      "scenarios": [
+        {
+          "scenario": "short_response",
+          "max_tokens": 50,
+          "complexity": "low",
+          "generation_time_s": 0.05,
+          "quality_score": 0.9290799340005177,
+          "tokens_per_second": 1000.0
+        },
+        {
+          "scenario": "medium_response",
+          "max_tokens": 200,
+          "complexity": "medium",
+          "generation_time_s": 0.30000000000000004,
+          "quality_score": 0.8782376039974011,
+          "tokens_per_second": 666.6666666666665
+        },
+        {
+          "scenario": "long_response",
+          "max_tokens": 500,
+          "complexity": "high",
+          "generation_time_s": 1.0,
+          "quality_score": 0.8381806309950948,
+          "tokens_per_second": 500.0
+        }
+      ],
+      "average_quality_score": 0.8818327229976712,
+      "average_tokens_per_second": 722.2222222222222
+    }
+  }
+}
