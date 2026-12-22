@@ -1,0 +1,32 @@
+[
+  {
+    "case": "short",
+    "input_tokens": 12,
+    "output_tokens": 256,
+    "prefill_tok_s": 999.9999999999999,
+    "ttft_ms": 12.000000000000002,
+    "decode_tok_s": 50.0,
+    "tok_s_end_to_end": 0.0006274874579126384,
+    "batch_size": 4
+  },
+  {
+    "case": "medium",
+    "input_tokens": 288,
+    "output_tokens": 124,
+    "prefill_tok_s": 999.9999999999999,
+    "ttft_ms": 288.00000000000006,
+    "decode_tok_s": 50.0,
+    "tok_s_end_to_end": 0.0009646502373075739,
+    "batch_size": 4
+  },
+  {
+    "case": "long",
+    "input_tokens": 1392,
+    "output_tokens": 119,
+    "prefill_tok_s": 999.9999999999999,
+    "ttft_ms": 1392.0000000000002,
+    "decode_tok_s": 50.0,
+    "tok_s_end_to_end": 0.0035378230149187913,
+    "batch_size": 4
+  }
+]
