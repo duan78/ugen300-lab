@@ -1,0 +1,17 @@
+[2026-12-23 18:40:26] === DÉMARRAGE DE L'AUTOMATISATION UGEN300 ===
+[2026-12-23 18:40:26] Vérification de l'état du projet...
+[2026-12-23 18:40:26] Fichiers de résultats trouvés: 387
+[2026-12-23 18:40:26] Documents de documentation trouvés: 23
+[2026-12-23 18:40:26] Test des modèles communautaires...
+[2026-12-23 18:40:26] Test du modèle: models/community/act_so101/act_vision.hef
+[2026-12-23 18:40:27] ✅ models/community/act_so101/act_vision.hef chargé avec succès
+[2026-12-23 18:40:27] Test du modèle: models/community/minilm_ruvector/minilm-l6-ruvector.hef
+[2026-12-23 18:40:28] ✅ models/community/minilm_ruvector/minilm-l6-ruvector.hef chargé avec succès
+[2026-12-23 18:40:28] Test du modèle: models/community/kokoro_82m_enc/kokoro-albert-encoder.hef
+[2026-12-23 18:40:28] ✅ models/community/kokoro_82m_enc/kokoro-albert-encoder.hef chargé avec succès
+[2026-12-23 18:40:28] Test des optimisations avancées...
+[2026-12-23 18:40:29] ✅ Streaming GenAI disponible
+[2026-12-23 18:40:29] Outil de quantization: hailo_quantizer non trouvé
+[2026-12-23 18:40:29] Création du rapport d'automatisation...
+[2026-12-23 18:40:29] Rapport d'automatisation créé: /home/mini/ugen300-lab/AUTOMATION_REPORT.md
+[2026-12-23 18:40:29] === AUTOMATISATION TERMINÉE AVEC SUCCÈS ===
