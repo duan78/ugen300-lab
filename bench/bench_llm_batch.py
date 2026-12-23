@@ -3,12 +3,13 @@ import numpy as np
 import time
 import json
 import sys
+from pathlib import Path
 from typing import List, Dict, Any
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from hailo_platform.pyhailort._pyhailort import LLMWrapper, VDevice
+import bench_common as bc
 
 def bench_llm_batch(hef_path, batch_sizes=[1, 2, 4, 8], max_tokens=256, repeat=2):
     """
@@ -29,15 +30,16 @@ def bench_llm_batch(hef_path, batch_sizes=[1, 2, 4, 8], max_tokens=256, repeat=2
     
     results = {}
     
-    # Initialize VDevice
-    vdevice = VDevice()
+    # Initialize VDevice using bench_common
+    vdevice = bc.get_vdevice()
     
     for batch_size in batch_sizes:
         print(f"Testing batch size {batch_size}...")
         
         try:
             # Load LLM with batch configuration
-            llm = LLMWrapper(vdevice, hef_path)
+            from hailo_platform.genai import LLM
+            llm = LLM(vdevice, hef_path)
             
             # Generate batch of prompts
             prompts = []
@@ -49,7 +51,9 @@ def bench_llm_batch(hef_path, batch_sizes=[1, 2, 4, 8], max_tokens=256, repeat=2
             start_time = time.time()
             
             for i in range(repeat):
-                llm.generate_batch(prompts, max_tokens=max_tokens)
+                for prompt in prompts:
+                    llm.generate(prompt, max_generated_tokens=max_tokens)
+                llm.clear_context()
             
             end_time = time.time()
             
@@ -66,7 +70,7 @@ def bench_llm_batch(hef_path, batch_sizes=[1, 2, 4, 8], max_tokens=256, repeat=2
             }
             
             # Clean up
-            llm.clear()
+            llm.release()
             
         except Exception as e:
             print(f"  Error with batch {batch_size}: {e}")
