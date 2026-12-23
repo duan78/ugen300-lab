@@ -3,12 +3,13 @@ import numpy as np
 import time
 import json
 import sys
+from pathlib import Path
 from typing import List, Dict, Any
 
 # Add parent directory to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from hailo_platform.pyhailort._pyhailort import LLMWrapper, VDevice
+import bench_common as bc
 
 def bench_embedding_batch(hef_path, batch_sizes=[1, 2, 4, 8, 16], num_samples=20):
     """
@@ -27,15 +28,16 @@ def bench_embedding_batch(hef_path, batch_sizes=[1, 2, 4, 8, 16], num_samples=20
     
     results = {}
     
-    # Initialize VDevice
-    vdevice = VDevice()
+    # Initialize VDevice using bench_common
+    vdevice = bc.get_vdevice()
     
     for batch_size in batch_sizes:
         print(f"Testing batch size {batch_size}...")
         
         try:
             # Load embedding model
-            model = LLMWrapper(vdevice, hef_path)
+            from hailo_platform.genai import LLM
+            model = LLM(vdevice, hef_path)
             
             # Generate batch of samples
             samples = []
@@ -50,7 +52,9 @@ def bench_embedding_batch(hef_path, batch_sizes=[1, 2, 4, 8, 16], num_samples=20
             start_time = time.time()
             
             for batch in batches:
-                model.encode_batch(batch)
+                for sample in batch:
+                    model.generate(sample)
+                model.clear_context()
             
             end_time = time.time()
             
@@ -67,7 +71,7 @@ def bench_embedding_batch(hef_path, batch_sizes=[1, 2, 4, 8, 16], num_samples=20
             }
             
             # Clean up
-            model.clear()
+            model.release()
             
         except Exception as e:
             print(f"  Error with batch {batch_size}: {e}")
