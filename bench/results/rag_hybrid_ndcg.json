@@ -3,9 +3,9 @@
   "questions": 20,
   "dropped_questions": [],
   "index_s": {
-    "bm25": 0.035,
-    "minilm_npu": 18.94,
-    "e5_npu": 30.73
+    "bm25": 0.034,
+    "minilm_npu": 21.8,
+    "e5_npu": 34.61
   },
   "summary": {
     "bm25": {
@@ -13,42 +13,42 @@
       "hit5": 0.8,
       "mrr10": 0.617,
       "ndcg5": 0.499,
-      "latency_ms_mean": 6.0
+      "latency_ms_mean": 2.1
     },
     "minilm_npu": {
       "recall5": 0.137,
       "hit5": 0.4,
       "mrr10": 0.327,
       "ndcg5": 0.191,
-      "latency_ms_mean": 61.8
+      "latency_ms_mean": 44.7
     },
     "e5_npu": {
       "recall5": 0.216,
       "hit5": 0.65,
       "mrr10": 0.579,
       "ndcg5": 0.342,
-      "latency_ms_mean": 94.4
+      "latency_ms_mean": 88.0
     },
     "rrf_bm25_e5": {
       "recall5": 0.328,
       "hit5": 0.7,
       "mrr10": 0.641,
       "ndcg5": 0.422,
-      "latency_ms_mean": 100.4
+      "latency_ms_mean": 90.1
     },
     "rrf_bm25_e5_minilm": {
       "recall5": 0.181,
       "hit5": 0.55,
       "mrr10": 0.503,
       "ndcg5": 0.276,
-      "latency_ms_mean": 162.2
+      "latency_ms_mean": 134.8
     },
     "rrf+rerank_top20": {
       "recall5": 0.217,
       "hit5": 0.55,
       "mrr10": 0.501,
       "ndcg5": 0.315,
-      "latency_ms_mean": 1688.7
+      "latency_ms_mean": 1463.5
     }
   },
   "per_question_ndcg5": [
