@@ -3,28 +3,37 @@
     "model": "Qwen2-1.5B-Instruct",
     "status": "ok",
     "size_mb": 1657.6,
-    "load_s": 8.948085580996121,
+    "load_s": 6.983680210018065,
     "max_context": 2048,
-    "max_generated_tokens": 256,
+    "max_generated_tokens": 128,
     "cases": [
       {
         "case": "short",
         "input_tokens": 12.0,
-        "output_tokens": 257.0,
-        "ttft_s": 0.32143971500045154,
-        "prefill_tok_s": 37.332039072966275,
-        "total_s": 30.610775802007993,
-        "decode_tok_s": 8.451819454365985,
-        "tok_s_end_to_end": 8.395736248642919,
+        "output_tokens": 129.0,
+        "ttft_s": 0.32828453299589455,
+        "prefill_tok_s": 36.56747034507353,
+        "total_s": 15.827151692996267,
+        "decode_tok_s": 8.258677973105767,
+        "tok_s_end_to_end": 8.150568242102558,
         "runs": [
           {
             "input_tokens": 12,
-            "output_tokens": 257,
-            "ttft_s": 0.32143971500045154,
-            "prefill_tok_s": 37.332039072966275,
-            "total_s": 30.610775802007993,
-            "decode_tok_s": 8.451819454365985,
-            "tok_s_end_to_end": 8.395736248642919
+            "output_tokens": 129,
+            "ttft_s": 0.32190391403855756,
+            "prefill_tok_s": 37.278204696084074,
+            "total_s": 15.803835957020056,
+            "decode_tok_s": 8.267701966695228,
+            "tok_s_end_to_end": 8.162575234950998
+          },
+          {
+            "input_tokens": 12,
+            "output_tokens": 129,
+            "ttft_s": 0.33466515195323154,
+            "prefill_tok_s": 35.856735994062994,
+            "total_s": 15.850467428972479,
+            "decode_tok_s": 8.249653979516307,
+            "tok_s_end_to_end": 8.13856124925412
           }
         ]
       },
@@ -32,20 +41,29 @@
         "case": "medium",
         "input_tokens": 288.0,
         "output_tokens": 114.0,
-        "ttft_s": 1.2464618569938466,
-        "prefill_tok_s": 231.05400168007048,
-        "total_s": 14.6740628839907,
-        "decode_tok_s": 8.415501754394395,
-        "tok_s_end_to_end": 7.768809558828673,
+        "ttft_s": 1.2537509090034291,
+        "prefill_tok_s": 229.71073104211206,
+        "total_s": 14.970599432010204,
+        "decode_tok_s": 8.238077520593437,
+        "tok_s_end_to_end": 7.614952512878335,
         "runs": [
           {
             "input_tokens": 288,
             "output_tokens": 114,
-            "ttft_s": 1.2464618569938466,
-            "prefill_tok_s": 231.05400168007048,
-            "total_s": 14.6740628839907,
-            "decode_tok_s": 8.415501754394395,
-            "tok_s_end_to_end": 7.768809558828673
+            "ttft_s": 1.2532963829580694,
+            "prefill_tok_s": 229.7940087565348,
+            "total_s": 14.942425346001983,
+            "decode_tok_s": 8.254725359448534,
+            "tok_s_end_to_end": 7.6292835574046896
+          },
+          {
+            "input_tokens": 288,
+            "output_tokens": 114,
+            "ttft_s": 1.2542054350487888,
+            "prefill_tok_s": 229.6274533276893,
+            "total_s": 14.998773518018425,
+            "decode_tok_s": 8.221429681738341,
+            "tok_s_end_to_end": 7.600621468351981
           }
         ]
       },
@@ -53,20 +71,29 @@
         "case": "long",
         "input_tokens": 1392.0,
         "output_tokens": 41.0,
-        "ttft_s": 4.660338336994755,
-        "prefill_tok_s": 298.690760057056,
-        "total_s": 9.42044053999416,
-        "decode_tok_s": 8.403180918005384,
-        "tok_s_end_to_end": 4.35223807484755,
+        "ttft_s": 4.679365218500607,
+        "prefill_tok_s": 297.47633656541166,
+        "total_s": 9.542728319007438,
+        "decode_tok_s": 8.224808656558245,
+        "tok_s_end_to_end": 4.296469098834919,
         "runs": [
           {
             "input_tokens": 1392,
             "output_tokens": 41,
-            "ttft_s": 4.660338336994755,
-            "prefill_tok_s": 298.690760057056,
-            "total_s": 9.42044053999416,
-            "decode_tok_s": 8.403180918005384,
-            "tok_s_end_to_end": 4.35223807484755
+            "ttft_s": 4.681943666015286,
+            "prefill_tok_s": 297.3124196482921,
+            "total_s": 9.533621336042415,
+            "decode_tok_s": 8.244570789834917,
+            "tok_s_end_to_end": 4.300569380178453
+          },
+          {
+            "input_tokens": 1392,
+            "output_tokens": 41,
+            "ttft_s": 4.676786770985927,
+            "prefill_tok_s": 297.6402534825312,
+            "total_s": 9.55183530197246,
+            "decode_tok_s": 8.205046523281576,
+            "tok_s_end_to_end": 4.292368817491385
           }
         ]
       }

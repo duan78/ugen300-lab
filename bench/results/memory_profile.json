@@ -1,0 +1,229 @@
+{
+  "peak_memory": {
+    "peak_rss_mb": 26.48828125,
+    "peak_vms_mb": 697.04296875,
+    "total_samples": 20
+  },
+  "timeline": [
+    {
+      "time_s": 0.10008142702281475,
+      "label": "Model load 1",
+      "rss_mb": 26.4765625,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.1502610919997096,
+      "label": "Inference 1",
+      "rss_mb": 26.4765625,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.2504105970147066,
+      "label": "Model load 2",
+      "rss_mb": 26.4765625,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.3005626309895888,
+      "label": "Inference 2",
+      "rss_mb": 26.4765625,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.4007266540429555,
+      "label": "Model load 3",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.45088882598793134,
+      "label": "Inference 3",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.5510330810211599,
+      "label": "Model load 4",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.6011643960373476,
+      "label": "Inference 4",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.7012972889933735,
+      "label": "Model load 5",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.751421800989192,
+      "label": "Inference 5",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.8515369220403954,
+      "label": "Model load 6",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 0.9016696489998139,
+      "label": "Inference 6",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.0017795400344767,
+      "label": "Model load 7",
+      "rss_mb": 26.48046875,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.0519029489951208,
+      "label": "Inference 7",
+      "rss_mb": 26.484375,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.1520204140106216,
+      "label": "Model load 8",
+      "rss_mb": 26.484375,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.2021367000415921,
+      "label": "Inference 8",
+      "rss_mb": 26.484375,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.3022767080110498,
+      "label": "Model load 9",
+      "rss_mb": 26.484375,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.3524175100028515,
+      "label": "Inference 9",
+      "rss_mb": 26.484375,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.4525395139935426,
+      "label": "Model load 10",
+      "rss_mb": 26.48828125,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    },
+    {
+      "time_s": 1.5026763179921545,
+      "label": "Inference 10",
+      "rss_mb": 26.48828125,
+      "vms_mb": 697.04296875,
+      "shared_mb": 12.16796875,
+      "text_mb": 2.87890625,
+      "lib_mb": 0.0,
+      "data_mb": 647.6796875,
+      "dirty_mb": 0.0
+    }
+  ]
+}
