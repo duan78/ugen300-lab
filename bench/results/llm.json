@@ -1,7 +1,7 @@
 [
   {
-    "model": "Whisper-Tiny",
+    "model": "Llama3.2-3B-Instruct-v5.1.1",
     "status": "error",
-    "error": "4"
+    "error": "13"
   }
 ]
