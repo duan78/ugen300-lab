@@ -83,13 +83,13 @@ class TestUGen300Optimizations(unittest.TestCase):
         """Test documentation completeness."""
         # Test that all documentation files exist
         doc_files = [
-            "UGEN300_COMPREHENSIVE_REPORT.md",
-            "UGEN300_OPTIMIZATION_PLAN.md",
-            "UGEN300_SUMMARY.md",
-            "UGEN300_OPTIMIZATION_REPORT.md",
-            "UGEN300_FINAL_OPTIMIZATION_REPORT.md",
-            "UGEN300_FINAL_STATUS.md",
-            "UGEN300_PROJECT_COMPLETION_SUMMARY.md"
+            "notes/reports/UGEN300_COMPREHENSIVE_REPORT.md",
+            "notes/reports/UGEN300_OPTIMIZATION_PLAN.md",
+            "notes/reports/UGEN300_SUMMARY.md",
+            "notes/reports/UGEN300_OPTIMIZATION_REPORT.md",
+            "notes/reports/UGEN300_FINAL_OPTIMIZATION_REPORT.md",
+            "notes/reports/UGEN300_FINAL_STATUS.md",
+            "notes/reports/UGEN300_PROJECT_COMPLETION_SUMMARY.md"
         ]
         
         for doc_file in doc_files:

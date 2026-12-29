@@ -1,0 +1,116 @@
+# Roadmap — tirer le maximum de l'UGen300
+
+Priorités pour compléter ce repo. Chaque item est marqué :
+
+- **🖥️ sans carte** : faisable maintenant (device USB absent, rebranchement
+  = Arnaud uniquement) ;
+- **🔌 carte requise** : attend le retour de l'UGen300, inférence mesurée
+  seulement.
+
+Source des avenues externes : [`docs/EXTERNAL_RESOURCES.md`](EXTERNAL_RESOURCES.md).
+
+---
+
+## P0 — Fiabilité (le problème n°1)
+
+### 1. Intégrer le pattern watchdog (🔌 carte requise pour valider)
+Adapter `a96020183/ugen300-watchdog` à nos scripts : inférence dans un
+sous-processus isolé, budget par appel, fallback CPU, redémarrage de la puce
+en arrière-plan. Cible : `bench/bench_vision.py`, `apps/voice_qa.py` et tout
+script qui fait des appels soutenus. **Objectif mesurable** : 0 appel perdu
+sur une session de 1 h (l'auteur obtient 687 622 appels / 0 perdu).
+Sans watchdog, chaque crash USB tue le processus appelant — c'est ce qu'on a
+observé deux fois.
+
+### 2. Monitoring `ugentop` (🔌 carte requise)
+Installer et lancer `realzombiegeek/ugentop` (stdlib uniquement) dès le
+retour de la carte : corréler les crashs avec température, erreurs, lien
+USB/PCIe, programme fautif. Lister les lectures typiques dans
+`docs/UBUNTU.md` (section « si la carte décroche »).
+
+### 3. `hailo_doctor` au premier crash (🔌 carte requise)
+Lancer le diagnostic lecture seule et archiver la sortie dans
+`notes/logs/` plutôt que de spéculer sur la cause.
+
+### 4. Alimentation USB (physique — Arnaud)
+Vérifier que le port utilisé délivre **3 A** et non 1,5 A (cas documenté
+par `ugen300-watchdog` : mode dégradé / déconnexions). Hub alimenté en
+repli. À tester avant de conclure sur la fiabilité de la carte.
+
+---
+
+## P1 — Compléter la couverture mesurée
+
+### 5. Tester les 2 modèles téléchargés mais jamais mesurés (🔌 carte requise)
+- `models/community/yolo11s_kitti.hef` — détection KITTI (véhicules/pedestres) ;
+- `models/community/big_512p.hef` — identifier le modèle et le bench.
+Résultats → `bench/results/`, entrée dans la table du README.
+
+### 6. Valider les frameworks « advanced » ou les retirer (🖥️ audit + 🔌 test)
+`bench/advanced_cache.py`, `bench/advanced_optimizer.py`,
+`bench/batch_processor.py` n'ont **aucun fichier résultat** : soit les
+valider sur la carte (bench mesuré), soit les marquer *expérimental* dans
+le README, soit les supprimer. Pas de code « aspirational » présenté comme
+fonctionnel.
+
+### 7. LLM compiler : pousser la comparaison (🖥️ doc + 🔌 compile)
+- Relire `l-nmch/hailo-10h-llm-compiler` (DFC 5.3.0, TinyStories) contre
+  notre dissection DFC 5.5.0 (`custom_models/llm_compiler/DISSECTION_REPORT.md`)
+  et documenter les écarts dans ce dossier ;
+- 🔌 Compiler un modèle plus gros que SmolLM2-135M (ex. SmolLM2-360M /
+  Qwen2-0.5B) et mesurer cos/MAE vs HF FP32. La limite de 2 048 tokens est
+  logicielle (`cache_size` dans `duplicate_llm_to_network_groups.py`) :
+  tester un `cache_size` supérieur si le DRAM le permet.
+
+---
+
+## P2 — Avenues externes à éprouver
+
+### 8. Frigate + UGen300 USB (🔌 + conteneur — question ouverte)
+Les add-ons Frigate + Hailo-10H existants visent **PCIe/AI HAT+**
+(`/dev/hailo0`, `hailo1x_pci`). Investiguer si un plugin détecteur Frigate
+peut tourner contre un UGen300 USB (HailoRT 5.5.0 USB dans le conteneur).
+**Hypothèse, pas un résultat** : à tester en laboratoire, jamais à annoncer
+comme fonctionnel avant mesure. Si échec, documenter pourquoi.
+
+### 9. Détecteur animaux custom via `yolo2hef` (🔌 + DFC)
+Pipeline `eulercodes/yolo2hef-detect` (alpha, non validé sur matériel) :
+entraîner un YOLOv8/YOLO11 finement ciblé animaux (chat/chien/oiseau) plutôt
+que COCO. Valider de bout en bout avant usage ; comparer mAP et latence à
+`yolov8n`/`yolo26n`.
+
+### 10. Croiser `tracebrief` (🖥️ lecture)
+Lire `livejiaquan/tracebrief/docs/HARDWARE_PLAN.md` et `FACTS.md` :
+croiser leurs mesures (modèles, latence, consommation) avec les nôtres et
+documenter les écarts dans `notes/reports/`.
+
+### 11. `hailocs/hailo-whisper` (🔌 carte requise)
+Comparer les HEF Whisper tiny/base de ce repo à notre pipeline hybride
+NPU+CPU (WER FR 11–21 % à 3,4–4,9× RT). Ne garder que si supérieur.
+
+---
+
+## P3 — Hygiène du repo
+
+- [x] Détacher les fichiers générés (`automation_log.txt`, `summary.html`,
+  `AUTOMATION_REPORT.md`) et les ignorer — fait 29/12.
+- [x] Archiver les rapports datés `UGEN300_*.md` dans `notes/reports/` —
+  fait 29/12 (23 fichiers, chemins des tests corrigés).
+- [x] Ranger les scripts de test racine dans `bench/` — fait 29/12.
+- [ ] Ajouter une section « Ressources externes » au README pointant vers
+  `docs/EXTERNAL_RESOURCES.md` et cette roadmap.
+- [ ] Revue des 84 scripts `bench/` : supprimer les doublons non maintenus,
+  documenter les scripts non testés comme *expérimentaux*.
+- [ ] Une seule source de vérité pour les chiffres : la table du README
+  doit rester synchronisée avec `bench/results/` (audit de cohérence).
+
+---
+
+## Ce qu'on ne fera pas
+
+- **Aucune génération d'image** : structurellement impossible sur le
+  Hailo-10H (vérifié, voir `notes/reports/` et le README).
+- **Aucune promesse d'autonomie** : tant que le watchdog n'est pas validé,
+  toute détection continue peut s'arrêter sur un drop USB.
+- **Aucun fine-tune sur le CPU de la machine** : les compilations LLM se
+  font sur le V100 / DFC, pas sur le NUC.

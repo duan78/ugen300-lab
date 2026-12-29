@@ -182,10 +182,14 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 
 ## Roadmap
 
+- **Reliability first**: adopt the `ugen300-watchdog` pattern (child-process isolation + CPU fallback) — the UGen300 drops USB under sustained load, measured 29 kills/h by the community; monitor with `ugentop`. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Whisper-Small FR fine-tune on Common Voice FR → target WER < 19 % at > 1× RT, then chunked HEF compile
 - Hailo forum post: Whisper large-v3-turbo / ministral-3 3B .hef + constrained decoding
 - Cloud GPU for DFC level 2/3 (custom accuracy ≥ 95 %)
 - ASUS demos under Python 3.12 · wattmeter (img/s/W) · watch MODELS.rst / HailoRT / ASUS releases
+- Test the two downloaded-but-unmeasured models (`yolo11s_kitti`, `big_512p`); open question: Frigate detector plugin against a USB UGen300 (existing add-ons are PCIe/AI HAT+ only).
+
+External resources surveyed 29/12/2026 (what is proven vs open, with links): [`docs/EXTERNAL_RESOURCES.md`](docs/EXTERNAL_RESOURCES.md) · full plan: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 Full details: [AUDIT_APPROFONDI.md](AUDIT_APPROFONDI.md) (19 sourced challenges) · [AMELIORATIONS.md](AMELIORATIONS.md) (16 tracks) · [JOURNAL.md](JOURNAL.md) · [MODEL_INVENTORY.md](MODEL_INVENTORY.md).
 
