@@ -100,8 +100,8 @@ NPU+CPU (WER FR 11–21 % à 3,4–4,9× RT). Ne garder que si supérieur.
 - [x] Ranger les scripts de test racine dans `bench/` — fait 29/12.
 - [x] Ajouter une section « Ressources externes » au README pointant vers
   `docs/EXTERNAL_RESOURCES.md` et cette roadmap — fait 30/12.
-- [ ] Revue des 84 scripts `bench/` : supprimer les doublons non maintenus,
-  documenter les scripts non testés comme *expérimentaux*.
+- [x] Revue des 88 scripts `bench/` : inventaire classé dans `bench/SCRIPTS.md` (aucun doublon supprimé : les scripts de campagne ont produit les 393 JSON),
+  frameworks non mesurés marqués *expérimental* — fait 30/12.
 - [ ] Une seule source de vérité pour les chiffres : la table du README
   doit rester synchronisée avec `bench/results/` (audit de cohérence).
 
