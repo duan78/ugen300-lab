@@ -76,18 +76,6 @@ python3 scripts/download_zoo_suite.py        # zoo complet
 
 ## 5. Piège connu : le module se « wedge » (HAILO_OUT_OF_PHYSICAL_DEVICES)
 
-Symptôme : `hailortcli scan` ne trouve plus rien, les benches enchaînées échouent avec
-l'erreur 74. C'est le pendant Linux du `pnputil` restart de `watchdog.py` (Windows).
-
-Récupération :
-
-```bash
-sudo scripts/linux/recover_ugen300.sh    # reset USB logiciel (usbreset)
-# si le dongle a disparu du bus : rebranchement physique + pkexec hailo_usb_loader fw-update
-```
-
-## 5. Piège connu : le module se « wedge » (HAILO_OUT_OF_PHYSICAL_DEVICES)
-
 Symptôme : les benches échouent avec l'erreur 74 (`HAILO_OUT_OF_PHYSICAL_DEVICES`).
 Constat validé (déc. 2025) : **le wedge n'est pas lié à la version de compilation des HEF**
 (des HEF vision/zoo compilés en 5.5.0 tournent parfaitement sous HailoRT 5.3.0), ni à la
@@ -117,6 +105,29 @@ tourner en totale autonomie, installer la règle fournie (portée limitée au bi
 pkexec cp scripts/linux/50-ugen300.rules /etc/polkit-1/rules.d/50-ugen300.rules
 # polkitd recharge les règles automatiquement ; à retirer si on veut rétablir le mot de passe
 ```
+
+### Diagnostic au premier crash (lecture seule, avant toute récupération)
+
+Avant de flasher, capturer l'état pour savoir *pourquoi* la carte est tombée
+(règle de la roadmap P0 : pas de spéculation sur la cause). Préparé le
+30/12, **non encore validé sur le métal** (carte absente) :
+
+```bash
+mkdir -p notes/logs
+hailortcli scan                          > notes/logs/$(date +%F_%H%M)_scan.txt 2>&1
+hailortcli fw-control identify           > notes/logs/$(date +%F_%H%M)_identify.txt 2>&1
+timeout 15 hailortcli monitor            > notes/logs/$(date +%F_%H%M)_monitor.txt 2>&1
+hailortcli logs                          > notes/logs/$(date +%F_%H%M)_device_logs.txt 2>&1
+lsusb -t                                 > notes/logs/$(date +%F_%H%M)_lsusb.txt 2>&1
+```
+
+`hailortcli monitor` donne les stats de santé/performance H10
+(température, lien USB, réseaux actifs) ; `hailortcli logs` les logs
+firmware. Pour un suivi continu, `ugentop` (stdlib uniquement,
+`realzombiegeek/ugentop` : un seul script de 34 Ko) affiche température,
+erreurs et lien USB en temps réel — à lancer dès le retour de la carte
+et à corréler avec les crashs. Règle : **archiver la sortie, puis
+récupérer** (`scripts/linux/recover_ugen300.sh`, sinon `fw-update`).
 
 ## 6. Rejouer tous les benchmarks (parité Windows)
 
