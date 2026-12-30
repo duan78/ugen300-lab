@@ -98,8 +98,8 @@ NPU+CPU (WER FR 11–21 % à 3,4–4,9× RT). Ne garder que si supérieur.
 - [x] Archiver les rapports datés `UGEN300_*.md` dans `notes/reports/` —
   fait 29/12 (23 fichiers, chemins des tests corrigés).
 - [x] Ranger les scripts de test racine dans `bench/` — fait 29/12.
-- [ ] Ajouter une section « Ressources externes » au README pointant vers
-  `docs/EXTERNAL_RESOURCES.md` et cette roadmap.
+- [x] Ajouter une section « Ressources externes » au README pointant vers
+  `docs/EXTERNAL_RESOURCES.md` et cette roadmap — fait 30/12.
 - [ ] Revue des 84 scripts `bench/` : supprimer les doublons non maintenus,
   documenter les scripts non testés comme *expérimentaux*.
 - [ ] Une seule source de vérité pour les chiffres : la table du README
