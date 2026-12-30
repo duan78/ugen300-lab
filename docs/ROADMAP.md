@@ -81,10 +81,11 @@ entraîner un YOLOv8/YOLO11 finement ciblé animaux (chat/chien/oiseau) plutôt
 que COCO. Valider de bout en bout avant usage ; comparer mAP et latence à
 `yolov8n`/`yolo26n`.
 
-### 10. Croiser `tracebrief` (🖥️ lecture)
-Lire `livejiaquan/tracebrief/docs/HARDWARE_PLAN.md` et `FACTS.md` :
-croiser leurs mesures (modèles, latence, consommation) avec les nôtres et
-documenter les écarts dans `notes/reports/`.
+### 10. Croiser `tracebrief` — ✅ fait 30/12
+`notes/reports/CROSSCHECK_tracebrief.md` : convergence sur nos règles
+(mono-process, 1 GenAI, pas de parallélisme), preuve directe pour
+l'alim 3 A (0,9 A = mode dégradé), et technique
+`compiler_optimization_level=max` (5 → 3 contextes, +31/39 %).
 
 ### 11. `hailocs/hailo-whisper` (🔌 carte requise)
 Comparer les HEF Whisper tiny/base de ce repo à notre pipeline hybride
