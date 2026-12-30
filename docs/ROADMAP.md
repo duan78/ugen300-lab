@@ -102,8 +102,9 @@ NPU+CPU (WER FR 11–21 % à 3,4–4,9× RT). Ne garder que si supérieur.
   `docs/EXTERNAL_RESOURCES.md` et cette roadmap — fait 30/12.
 - [x] Revue des 88 scripts `bench/` : inventaire classé dans `bench/SCRIPTS.md` (aucun doublon supprimé : les scripts de campagne ont produit les 393 JSON),
   frameworks non mesurés marqués *expérimental* — fait 30/12.
-- [ ] Une seule source de vérité pour les chiffres : la table du README
-  doit rester synchronisée avec `bench/results/` (audit de cohérence).
+- [x] Une seule source de vérité pour les chiffres : `bench/check_readme_numbers.py`
+  recalcule les valeurs canoniques depuis `bench/results/` et vérifie le README
+  (11/11 OK au 30/12) — audit initial fait 30/12.
 
 ---
 
