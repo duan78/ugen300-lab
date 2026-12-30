@@ -55,9 +55,10 @@ résultat mesuré** dans `bench/results/`. Décision : marqués
 comme fonctionnel) ; validation sur carte = chantier ultérieur.
 
 ### 7. LLM compiler : pousser la comparaison (🖥️ doc + 🔌 compile)
-- Relire `l-nmch/hailo-10h-llm-compiler` (DFC 5.3.0, TinyStories) contre
-  notre dissection DFC 5.5.0 (`custom_models/llm_compiler/DISSECTION_REPORT.md`)
-  et documenter les écarts dans ce dossier ;
+- ✅ Relire `l-nmch/hailo-10h-llm-compiler` (DFC 5.3.0, TinyStories) contre
+  notre dissection DFC 5.5.0 — fait 30/12 : écarts documentés dans
+  `custom_models/llm_compiler/COMPARISON_l-nmch.md` (bug softmax SDK,
+  recette Finding 7, layout KV-cache, seuil hidden≥576, …) ;
 - 🔌 Compiler un modèle plus gros que SmolLM2-135M (ex. SmolLM2-360M /
   Qwen2-0.5B) et mesurer cos/MAE vs HF FP32. La limite de 2 048 tokens est
   logicielle (`cache_size` dans `duplicate_llm_to_network_groups.py`) :
