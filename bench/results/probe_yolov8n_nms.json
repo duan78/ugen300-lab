@@ -1,0 +1,42 @@
+{
+  "model": "yolov8n",
+  "probe": "probe_yolov8n_nms",
+  "status": "ok",
+  "date": "2026-12-29",
+  "size_mb": 7.0,
+  "hef": "models/zoo_bench/yolov8n.hef",
+  "hailort": "5.5.0",
+  "device": "HAILO10H (UGen300, usb/007)",
+  "input": {
+    "name": "yolov8n/input_layer1",
+    "shape": [640, 640, 3],
+    "format": "UINT8 NHWC",
+    "note": "uint8 0-255, HWC; jamais float32 normalise"
+  },
+  "output": {
+    "name": "yolov8n/yolov8_nms_postprocess",
+    "shape": [40080],
+    "format": "FLOAT32",
+    "type": "HAILO NMS BY CLASS",
+    "classes": 80,
+    "max_bboxes_per_class": 100,
+    "score_threshold": 0.2,
+    "iou_threshold": 0.7,
+    "layout": "count-prefixed per class (c=0..79), each section: [count, n x (y_min, x_min, y_max, x_max, confidence)], coords normalized [0,1]; 80 x (1+100*5) = 40080",
+    "nms_on_device": true,
+    "note": "NE PAS refaire de NMS en logiciel. Parser valide: bench/probe_yolov8n_nms.py + nest-detection/detector.py::parse_nms_by_class (source: eulercodes/yolo2hef-detect post.py)"
+  },
+  "probe_run": {
+    "image": "bench/assets/zidane.jpg",
+    "load_s": 0.26,
+    "inference_ms": 29.0,
+    "detections": [
+      {"class_id": 0, "label": "person", "confidence": 0.818, "box_norm": [0.578, 0.038, 0.907, 1.0]},
+      {"class_id": 0, "label": "person", "confidence": 0.751, "box_norm": [0.097, 0.281, 0.548, 1.0]},
+      {"class_id": 0, "label": "person", "confidence": 0.379, "box_norm": [0.122, 0.280, 0.877, 1.001]},
+      {"class_id": 27, "label": "tie", "confidence": 0.331, "box_norm": [0.340, 0.597, 0.464, 1.015]},
+      {"class_id": 27, "label": "tie", "confidence": 0.247, "box_norm": [0.307, 0.605, 0.410, 1.009]}
+    ],
+    "sanity_checks": "conf>=0.2, x_min<x_max, y_min<y_max, coords in [0,1.05], classes 0..79 : OK"
+  }
+}

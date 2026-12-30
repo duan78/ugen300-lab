@@ -187,7 +187,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 - Hailo forum post: Whisper large-v3-turbo / ministral-3 3B .hef + constrained decoding
 - Cloud GPU for DFC level 2/3 (custom accuracy ≥ 95 %)
 - ASUS demos under Python 3.12 · wattmeter (img/s/W) · watch MODELS.rst / HailoRT / ASUS releases
-- Test the two downloaded-but-unmeasured models (`yolo11s_kitti`, `big_512p`); open question: Frigate detector plugin against a USB UGen300 (existing add-ons are PCIe/AI HAT+ only).
+- `big_512p` measured 29/12 (9.5 ms, grayscale/enhancement transform, corr 0.977 with input luminance); `yolo11s_kitti` is Hailo-8/8L-only — incompatible with the UGen300 (HAILO10H). Open question: Frigate detector plugin against a USB UGen300 (existing add-ons are PCIe/AI HAT+ only).
 
 External resources surveyed 29/12/2026 (what is proven vs open, with links): [`docs/EXTERNAL_RESOURCES.md`](docs/EXTERNAL_RESOURCES.md) · full plan: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 

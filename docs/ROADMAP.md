@@ -41,10 +41,10 @@ repli. À tester avant de conclure sur la fiabilité de la carte.
 
 ## P1 — Compléter la couverture mesurée
 
-### 5. Tester les 2 modèles téléchargés mais jamais mesurés (🔌 carte requise)
-- `models/community/yolo11s_kitti.hef` — détection KITTI (véhicules/pedestres) ;
-- `models/community/big_512p.hef` — identifier le modèle et le bench.
-Résultats → `bench/results/`, entrée dans la table du README.
+### 5. Tester les 2 modèles téléchargés mais jamais mesurés (🔌 carte requise) — ✅ fait 29/12
+- `models/community/yolo11s_kitti.hef` — **INCOMPATIBLE** : `parse-hef` = HAILO8L/HAILO8 uniquement, jamais chargeable sur HAILO10H. Ce n'est pas un oubli, c'est un mismatch d'architecture. Fermé.
+- `models/community/big_512p.hef` — **mesuré** (`bench/results/probe_big_512p.json`) : 512×512×4 → 512×512×1, 9,5 ms, transforme grayscale/amélioration (corr 0,977 avec la luminance). Finalité exacte non documentée.
+- Bonus : format de sortie NMS de `yolov8n` déterminé et validé sur la carte (`bench/results/probe_yolov8n_nms.json`) — count-préfixé par classe, champs bruts [y_min, x_min, y_max, x_max, conf].
 
 ### 6. Valider les frameworks « advanced » ou les retirer (🖥️ audit + 🔌 test)
 `bench/advanced_cache.py`, `bench/advanced_optimizer.py`,
