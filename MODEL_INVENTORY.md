@@ -36,7 +36,7 @@
 Le tag HF `hailo-10h` ne contient que les 4 premiers — le reste a été trouvé par recherche
 libre (`search=hailo`, `ugen300`). Aucun LLM 7B/8B .hef publié à ce jour.
 
-## 4. Host-only (sans NPU) — `HOST_ONLY.md`
+## 4. Host-only (sans NPU) — `notes/HOST_ONLY.md`
 
 faster-whisper small/medium int8 CPU, SmolLM2-135M (15–24 tok/s), MiniLM-L6 CPU,
 `voice_qa.py --host-only` (2,7× RT E2E) — `bench/results/host_only_{full,weak4}.json`.

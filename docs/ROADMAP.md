@@ -46,12 +46,13 @@ repli. À tester avant de conclure sur la fiabilité de la carte.
 - `models/community/big_512p.hef` — **mesuré** (`bench/results/probe_big_512p.json`) : 512×512×4 → 512×512×1, 9,5 ms, transforme grayscale/amélioration (corr 0,977 avec la luminance). Finalité exacte non documentée.
 - Bonus : format de sortie NMS de `yolov8n` déterminé et validé sur la carte (`bench/results/probe_yolov8n_nms.json`) — count-préfixé par classe, champs bruts [y_min, x_min, y_max, x_max, conf].
 
-### 6. Valider les frameworks « advanced » ou les retirer (🖥️ audit + 🔌 test)
+### 6. Frameworks « advanced » — ✅ marqués expérimentaux (29/12)
 `bench/advanced_cache.py`, `bench/advanced_optimizer.py`,
-`bench/batch_processor.py` n'ont **aucun fichier résultat** : soit les
-valider sur la carte (bench mesuré), soit les marquer *expérimental* dans
-le README, soit les supprimer. Pas de code « aspirational » présenté comme
-fonctionnel.
+`bench/batch_processor.py`, `bench/performance_monitor.py`,
+`bench/hardware_optimizer.py` : tests unitaires présents mais **aucun
+résultat mesuré** dans `bench/results/`. Décision : marqués
+*expérimental* dans le README (pas de code « aspirational » présenté
+comme fonctionnel) ; validation sur carte = chantier ultérieur.
 
 ### 7. LLM compiler : pousser la comparaison (🖥️ doc + 🔌 compile)
 - Relire `l-nmch/hailo-10h-llm-compiler` (DFC 5.3.0, TinyStories) contre

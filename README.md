@@ -55,12 +55,17 @@ ugen300-lab/
 │                     # chunked Whisper turbo (hybrid + QuaRot blocked-proof)
 ├── scripts/          # watchdog.py (auto-restart wedged module), …
 ├── repos/            # cloned ASUS ugen300-demos
-├── HOST_ONLY.md      # everything measured WITHOUT the NPU (weak host fallback)
+├── notes/            # archives : status docs (HOST_ONLY, AUDIT_APPROFONDI,
+│                     # AMELIORATIONS, GENAI_BENCHMARK_STATUS) + reports/
 ├── MODEL_INVENTORY.md# full inventory incl. broken / hailo-8-only community HEFs
-├── AUDIT_APPROFONDI.md   # 19 sourced challenges & web research
-├── AMELIORATIONS.md      # 16 prioritized improvement tracks
 └── JOURNAL.md            # full timeline of experiments
 ```
+
+> **Experimental, not measured**: `bench/advanced_cache.py`,
+> `bench/advanced_optimizer.py`, `bench/batch_processor.py`,
+> `bench/performance_monitor.py`, `bench/hardware_optimizer.py` have unit
+> tests but **no measured results** in `bench/results/` — treat as
+> aspirational until benchmarked on the module.
 
 ## Quick start (Windows, module plugged in)
 
@@ -75,7 +80,7 @@ set PATH=C:\Program Files\HailoRT\bin;%PATH%
 `run_all.py` options: `--only vision|llm|vlm|stt`, `--model <name>`, `--quick`.
 Results land in `bench/results/` (one JSON per model + aggregated reports).
 
-**No NPU / weak host?** Everything measurable without the module is in [HOST_ONLY.md](HOST_ONLY.md)
+**No NPU / weak host?** Everything measurable without the module is in [HOST_ONLY.md](notes/HOST_ONLY.md)
 (faster-whisper CPU 2.3–4.7× RT · SmolLM2-135M 15–24 tok/s · BM25+MiniLM RAG).
 
 ## Quick start (Ubuntu 24.04 / Linux, module plugged in)
@@ -191,7 +196,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 
 External resources surveyed 29/12/2026 (what is proven vs open, with links): [`docs/EXTERNAL_RESOURCES.md`](docs/EXTERNAL_RESOURCES.md) · full plan: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-Full details: [AUDIT_APPROFONDI.md](AUDIT_APPROFONDI.md) (19 sourced challenges) · [AMELIORATIONS.md](AMELIORATIONS.md) (16 tracks) · [JOURNAL.md](JOURNAL.md) · [MODEL_INVENTORY.md](MODEL_INVENTORY.md).
+Full details: [AUDIT_APPROFONDI.md](notes/AUDIT_APPROFONDI.md) (19 sourced challenges) · [AMELIORATIONS.md](notes/AMELIORATIONS.md) (16 tracks) · [JOURNAL.md](JOURNAL.md) · [MODEL_INVENTORY.md](MODEL_INVENTORY.md).
 
 ---
 
