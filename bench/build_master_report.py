@@ -71,6 +71,12 @@ def load_json(name: str) -> Any:
     return json.loads((RES / name).read_text(encoding="utf-8"))
 
 
+def load_json_opt(name: str) -> Any:
+    """Optional result file: missing -> {} instead of aborting the whole report build."""
+    p = RES / name
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
 def load_vision_records(catalog: dict[str, list[dict[str, str]]]) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict[str, Any]]], list[str]]:
     name_to_cat: dict[str, list[str]] = defaultdict(list)
     for cat, items in catalog.items():
@@ -132,8 +138,10 @@ def render_vision_table(rows: list[dict[str, Any]], cat_lookup: dict[str, list[s
 
 def build() -> str:
     catalog = json.loads(CAT_PATH.read_text(encoding="utf-8"))
-    host = load_json("host.json")
+    host = load_json_opt("host.json")
     vision_rows, by_cat, unmapped = load_vision_records(catalog)
+    # stem -> zoo categories, for render_vision_table's fallback lookup
+    stem_cats = {r["_stem"]: r.get("_categories", []) for r in vision_rows.values()}
 
     covered_cats = [c for c, rows in by_cat.items() if rows]
     missing_cats = [c for c, rows in by_cat.items() if not rows]
@@ -141,7 +149,10 @@ def build() -> str:
     # Collect LLMs + FR scores
     llms = []
     for p in sorted(RES.glob("llm_*.json")):
-        d = json.loads(p.read_text(encoding="utf-8"))[0]
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        d = raw[0] if isinstance(raw, list) else raw
+        if not isinstance(d, dict) or "cases" not in d:
+            continue  # probe JSONs (footprint, concurrent-generate) carry no per-case rows
         fr_path = RES / f"fr_{d['model']}.json"
         fr_d = json.loads(fr_path.read_text(encoding="utf-8"))[0] if fr_path.exists() else {}
         short_c = next((c for c in d["cases"] if c["case"] == "short"), d["cases"][0])
@@ -164,6 +175,8 @@ def build() -> str:
     for p in sorted(RES.glob("vlm_*.json")):
         raw = json.loads(p.read_text(encoding="utf-8"))
         d = raw[0] if isinstance(raw, list) else raw
+        if not isinstance(d, dict) or "cases" not in d:
+            continue  # probe/audit JSONs carry no per-case rows
         c0 = d["cases"][0]
         vlms.append({
             "model": d["model"],
@@ -200,9 +213,6 @@ def build() -> str:
     _c10 = load_json("genai_coding_10llms.json")
     _c10 = _c10 if isinstance(_c10, list) else [_c10]
     coding10 = {r["model"].removesuffix(".hef"): r for r in _c10 if isinstance(r, dict) and "model" in r}
-    _v3 = load_json("genai_vlm_3models_deep.json")
-    _v3 = _v3 if isinstance(_v3, list) else [_v3]
-    vlm_deep3 = {r["model"].removesuffix(".hef"): r for r in _v3 if isinstance(r, dict) and "model" in r}
 
     # Stress & Custom JSONs
     limits = load_json("multimodel_limits.json")
@@ -249,6 +259,10 @@ def build() -> str:
         "genai_llms_benchmarked": len(llms),
         "genai_vlms_benchmarked": len(vlms),
         "genai_stts_benchmarked": len(stts),
+        # keep in sync with the custom-compilation list in the prose below and the
+        # custom rows of section 4 (mobilenetv4(_l1), minilm_l6_v2_fixed, multilingual_e5_small,
+        # ms_marco_reranker, smollm2_135m_4L, convnext_tiny v2, wturbo_b20 raw+quarot,
+        # wturbo_enc_b08_15, whisper-large-v3-turbo)
         "custom_hefs_verified": 9 + (1 if c_modnet else 0),
     }
     (RES / "master_summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -256,8 +270,11 @@ def build() -> str:
     # Build Markdown
     md: list[str] = []
     md.append("# ASUS UGen300 (Hailo-10H) — Benchmark Global Complet (Zoo v5.5.0 + Modèles Custom .hef)\n")
+    if host:
+        md.append(
+            f"**Hôte de mesure** : `{host['cpu']}` ({host['ram_gb']} GB RAM, {host['os']}, Python `{host['python']}`, HailoRT `{host['hailort_python']}`).  \n"
+        )
     md.append(
-        f"**Hôte de mesure** : `{host['cpu']}` ({host['ram_gb']} GB RAM, {host['os']}, Python `{host['python']}`, HailoRT `{host['hailort_python']}`).  \n"
         f"**Couverture Model Zoo Hailo-10H v5.5.0** : **{len(covered_cats)}/{len(catalog)} catégories couvertes**, "
         f"**{zoo_vis_count} modèles Vision/NLP/Audio .hef du Zoo** benchmarkés (sur {sum(len(v) for v in catalog.values())} URLs du Zoo ; `efficientformer_l1` lève `HAILO_COMMUNICATION_CLOSED(62)`), "
         f"plus **{len(llms)} LLMs**, **{len(vlms)} VLMs**, **{len(stts)} Whispers officiels** (soit **{zoo_vis_count + len(llms) + len(vlms) + len(stts)} HEF officiels** mesurés sur silicium), "
@@ -288,7 +305,7 @@ def build() -> str:
                     seen.add(r["_stem"])
                     grp_rows.append(r)
         md.append(f"### {title} ({len(grp_rows)} modèles)\n")
-        md.extend(render_vision_table(grp_rows, {k: v for k, v in []}))
+        md.extend(render_vision_table(grp_rows, stem_cats))
         md.append("")
 
     md.append("### Vérification Fonctionnelle des Modèles du Zoo sur Silicium\n")
@@ -313,7 +330,7 @@ def build() -> str:
     md.append(
         f"- **Context Scaling (`Qwen3-4B`)** : `needle_found=True` jusqu'à `{ctx_q3['rows'][-1]['target_tokens']}` tokens demandés (`{ctx_q3['rows'][-1]['actual_prompt_tokens']}` tokens réels : prefill `{ctx_q3['rows'][-1]['prefill_tok_s']} tok/s`, decode `{ctx_q3['rows'][-1]['decode_tok_s']} tok/s`, TTFT `{ctx_q3['rows'][-1]['ttft_s']}s`). `Qwen2.5-1.5B` trouve l'aiguille jusqu'à `1200` tokens (`{ctx_q25['rows'][3]['actual_prompt_tokens']}` réels, prefill `{ctx_q25['rows'][3]['prefill_tok_s']} tok/s`, decode `{ctx_q25['rows'][3]['decode_tok_s']} tok/s`) et sature à `1650` (`generated_tokens=1`).\n"
         f"- **JSON / Tool-Calling Strict (6 scénarios)** : `Qwen3-4B` = **{json_q3['valid_json_rate']*100:.0f}% valid / {json_q3['schema_match_rate']*100:.0f}% schema** ; `Gemma4-E2B` = **{json_g4['valid_json_rate']*100:.1f}% valid / {json_g4['schema_match_rate']*100:.1f}% schema** ; `Llama3.2-3B` = **{json_l32['valid_json_rate']*100:.1f}% valid / {json_l32['schema_match_rate']*100:.1f}% schema**.\n"
-        f"- **DeepSeek-R1-Distill-Qwen-1.5B à 512 tokens** : **3/3** `finished_think=True` (`{', '.join(str(r['time_s'])+'s' for r in r1_512['rows'])}`) — les échecs initiaux à 256 tokens venaient uniquement de la troncature du bloc `<think>`.\n"
+        f"- **DeepSeek-R1-Distill-Qwen-1.5B à 512 tokens** : **3/3** `finished_think=True` (`{', '.join('TTFT '+str(r['ttft_s'])+'s' for r in r1_512['rows'])}`) — les échecs initiaux à 256 tokens venaient uniquement de la troncature du bloc `<think>`.\n"
     )
 
     md.append("### 3.3 Vision-Language Models (VLMs)\n")
@@ -334,17 +351,20 @@ def build() -> str:
     md.append("|---|---:|---:|---:|---:|---:|---:|")
     for s in stts:
         md.append(f"| `{s['model']}` | {s['size_mb']:.1f} | {s['load_s']:.2f} | {s['en_rt']:.2f}x | {s['en_wer']*100:.1f}% | {s['fr_rt']:.2f}x | {s['fr_wer']*100:.1f}% |")
-    th_en = next(r for r in turbo_hyb["results"] if r["audio"] == "en_30s")
-    th_fr = next(r for r in turbo_hyb["results"] if r["audio"] == "fr_30s")
-    tp_en = next(r for r in turbo_pure["results"] if r["audio"] == "en_30s")
-    tp_fr = next(r for r in turbo_pure["results"] if r["audio"] == "fr_30s")
-    md.append(f"| `whisper-large-v3-turbo (Hybrid NPU+CPU)` | - | {turbo_hyb['encoder_npu_load_s']:.2f} | {th_en['speed_x_realtime']:.2f}x | {th_en['wer']*100:.1f}% | {th_fr['speed_x_realtime']:.2f}x | {th_fr['wer']*100:.1f}% |")
-    md.append(f"| `whisper-large-v3-turbo (100% .hef)` | - | {turbo_pure['dec_hef_load_s']:.2f} | {tp_en['speed_x_realtime']:.2f}x | {tp_en['wer']*100:.1f}% | {tp_fr['speed_x_realtime']:.2f}x | {tp_fr['wer']*100:.1f}% |")
+    th_en = next((r for r in turbo_hyb["results"] if r["audio"] == "en_30s"), None)
+    th_fr = next((r for r in turbo_hyb["results"] if r["audio"] == "fr_30s"), None)
+    tp_en = next((r for r in turbo_pure["results"] if r["audio"] == "en_30s"), None)
+    tp_fr = next((r for r in turbo_pure["results"] if r["audio"] == "fr_30s"), None)
+    if th_en and th_fr:
+        md.append(f"| `whisper-large-v3-turbo (Hybrid NPU+CPU)` | - | {turbo_hyb['encoder_npu_load_s']:.2f} | {th_en['speed_x_realtime']:.2f}x | {th_en['wer']*100:.1f}% | {th_fr['speed_x_realtime']:.2f}x | {th_fr['wer']*100:.1f}% |")
+    if tp_en and tp_fr:
+        md.append(f"| `whisper-large-v3-turbo (100% .hef)` | - | {turbo_pure['dec_hef_load_s']:.2f} | {tp_en['speed_x_realtime']:.2f}x | {tp_en['wer']*100:.1f}% | {tp_fr['speed_x_realtime']:.2f}x | {tp_fr['wer']*100:.1f}% |")
     c_en = next((c for c in turbo_cpu["clips"] if "en_30s" in c["audio"]), None)
     c_fr = next((c for c in turbo_cpu["clips"] if "fr_30s" in c["audio"]), None)
-    pk_en = next(r for r in parakeet["results"] if r["audio"] == "en_30s")
-    pk_fr = next(r for r in parakeet["results"] if r["audio"] == "fr_30s")
-    md.append(f"| `fluid-speech-pro (Parakeet TDT 0.6B v3, 6 HEFs)` | {parakeet['total_hef_mb']:.1f} | {parakeet['load_s']:.2f} | **{pk_en['speed_x_realtime']:.2f}x** | **{pk_en['wer']*100:.1f}%** | **{pk_fr['speed_x_realtime']:.2f}x** | {pk_fr['wer']*100:.1f}% |")
+    pk_en = next((r for r in parakeet["results"] if r["audio"] == "en_30s"), None)
+    pk_fr = next((r for r in parakeet["results"] if r["audio"] == "fr_30s"), None)
+    if pk_en and pk_fr:
+        md.append(f"| `fluid-speech-pro (Parakeet TDT 0.6B v3, 6 HEFs)` | {parakeet['total_hef_mb']:.1f} | {parakeet['load_s']:.2f} | **{pk_en['speed_x_realtime']:.2f}x** | **{pk_en['wer']*100:.1f}%** | **{pk_fr['speed_x_realtime']:.2f}x** | {pk_fr['wer']*100:.1f}% |")
     if c_en and c_fr:
         md.append(f"| `whisper-large-v3-turbo (CPU INT8 ref)` | - | - | {c_en['realtime_factor']:.2f}x | {c_en['wer']:.1f}% | {c_fr['realtime_factor']:.2f}x | {c_fr['wer']:.1f}% |")
     md.append("")
@@ -412,7 +432,7 @@ def build() -> str:
         "1. **Vision, Audio & Pipelines Temps Réel (Point fort majeur)** : CNN et détecteurs ultra-rapides (`yamnet` 1.36 ms / 2121 batch-8 fps, `mobilenetv4_conv_small` 2.82 ms, `yolov5s` 13.45 ms / 181.6 b8 fps, `yolov8n` 15.78 ms, `yolov11n` 16.45 ms). En batch-8 asynchrone, la saturation dépasse 1 000–2 100 FPS sur petits backbones, tout en pouvant résider jusqu'à **17 modèles hétérogènes simultanés** sur un unique `VDevice`.\n"
         f"2. **CNN vs Vision Transformers sur Hailo-10H** : Les CNN (`resnet_v1_50` {vision_rows['resnet_v1_50']['latency_ms']['mean']:.2f} ms, `regnetx_1.6gf` {vision_rows['regnetx_1.6gf']['latency_ms']['mean']:.2f} ms) sont ~2–5x plus rapides que les ViT (`vit_tiny` {vision_rows['vit_tiny']['latency_ms']['mean']:.2f} ms, `vit_base` {vision_rows['vit_base']['latency_ms']['mean']:.2f} ms, `swin_tiny` {vision_rows['swin_tiny']['latency_ms']['mean']:.2f} ms). Toutefois `clip_vit_b_32` ({vision_rows['clip_vit_b_32_image_encoder']['latency_ms']['mean']:.2f} ms image + {vision_rows['clip_vit_b_32_text_encoder']['latency_ms']['mean']:.2f} ms texte, cosine `0.907`/`0.909`) et `depth_anything_v2_vits` ({vision_rows['depth_anything_v2_vits']['latency_ms']['mean']:.2f} ms) restent très performants en NPU.\n"
         "3. **Adaptation Custom vers `.hef` (DFC 5.5.0)** : Les encodeurs Transformer non auto-régressifs (`multilingual_e5_small` `r=0.9886`, `ms_marco_reranker` `r=0.9986`, `smollm2_135m_4L` `cos=0.9305`) se compilent fidèlement si l'on supprime `equalization` sur LayerNorm et les masques `-1e9` (`-30.0`). Même `ConvNeXt-Tiny` (qui chutait à `cos=0.0217` en v1) passe à **`cos=0.7827` / Top-1 `11/16` / Top-5 `16/16`** sur silicium grâce à `layer_norm_decomposition(..., uniform_precision)` + `ew_add_fusing=disabled` + `negative_exponent(rank=0)` + `optimization_level=1`. Quant aux blocs Transformer à activations extrêmes (`+-249` sur Whisper Turbo blk 20), **QuaRot** restaure le cosine de `0.7463` à **`0.9903`** (`+0.244`, MAE divisée par 8.5x) sans aucun surcoût de latence (`46.76 ms`).\n"
-        "4. **GenAI Auto-Régressif (Contrainte 8 GB LPDDR4 + USB + Compilateur Fermé)** : Tous les HEF GenAI sont limités à **2 048 tokens**. En qualité/JSON strict, `Qwen3-4B` atteint **100%** (mais à `~2.1–2.4 tok/s`), tandis que `Qwen2.5-1.5B` / `Qwen3-1.7B` offrent un compromis réactif (`~7.4 tok/s`). En VLM, `Qwen3-VL-4B` est exact sur OCR/graphiques mais consomme **6 523.9 MB**, interdisant tout autre gros modèle concurrent sur les 8 GB du module.\n"
+        "4. **GenAI Auto-Régressif (Contrainte 8 GB LPDDR4 + USB + Compilateur Fermé)** : Tous les HEF GenAI sont limités à **2 048 tokens**. En qualité/JSON strict, `Qwen3-4B` atteint **100%** (mais à `~2.1–2.4 tok/s`), tandis que `Qwen2.5-1.5B` / `Qwen3-1.7B` offrent un compromis réactif (`~4.9 tok/s` mesuré, `unlock_qwen3_think.json`). En VLM, `Qwen3-VL-4B` est exact sur OCR/graphiques mais consomme **6 523.9 MB**, interdisant tout autre gros modèle concurrent sur les 8 GB du module.\n"
     )
     return "\n".join(md)
 

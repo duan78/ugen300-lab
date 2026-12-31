@@ -11,6 +11,7 @@ and the number of hallucinated characters outside speech.
 """
 from __future__ import annotations
 
+import collections
 import json
 import re
 import sys
@@ -31,10 +32,11 @@ SR = 16000
 
 
 def load_wav(p: Path) -> np.ndarray:
-    w = wave.open(str(p), "rb")
-    a = np.frombuffer(w.readframes(-1), dtype=np.int16).astype(np.float32) / 32768.0
-    if w.getnchannels() > 1:
-        a = a.reshape(-1, w.getnchannels()).mean(1)
+    with wave.open(str(p), "rb") as w:
+        a = np.frombuffer(w.readframes(-1), dtype=np.int16).astype(np.float32) / 32768.0
+        nch = w.getnchannels()
+    if nch > 1:
+        a = a.reshape(-1, nch).mean(1)
     return a
 
 
@@ -84,11 +86,14 @@ def energy_vad(x: np.ndarray, frame=320, thr_db=-42.0, min_speech=0.3, hang=0.4)
     n = len(x) // frame
     e = 10 * np.log10((x[: n * frame].reshape(n, frame) ** 2).mean(1) + 1e-12)
     rel = e - np.percentile(e, 99)
-    on = rel > thr_db
-    return mask_to_segments(on, frame, min_speech, hang)
+    # absolute floor too: on a constant-level track (pure silence, steady hum) the relative
+    # test alone marks every frame "active"; true silence sits far below -60 dBFS
+    on = (rel > thr_db) & (e > -60.0)
+    return mask_to_segments(on, frame, min_speech, hang, total=len(x))
 
 
-def mask_to_segments(on: np.ndarray, hop: int, min_speech: float, hang: float, pad: float = 0.25):
+def mask_to_segments(on: np.ndarray, hop: int, min_speech: float, hang: float, pad: float = 0.25,
+                     total: int | None = None):
     segs, start, last = [], None, -1
     hang_f = int(hang * SR / hop)
     for i, v in enumerate(on):
@@ -104,7 +109,8 @@ def mask_to_segments(on: np.ndarray, hop: int, min_speech: float, hang: float, p
     out = []
     for s, e in segs:
         if (e - s) * hop / SR >= min_speech:
-            out.append((max(0, int(s * hop - pad * SR)), int(e * hop + pad * SR)))
+            end = int(e * hop + pad * SR)
+            out.append((max(0, int(s * hop - pad * SR)), min(end, total) if total else end))
     merged = []
     for s, e in out:
         if merged and s <= merged[-1][1]:
@@ -139,20 +145,47 @@ class YamnetVAD:
         lm = self.logmel(x)
         hop = 48
         n = max(0, (len(lm) - 96) // hop + 1)
-        out = np.empty(self.m.output().shape, np.float32)
-        b = self.cm.create_bindings(output_buffers={self.m.output().name: out})
         flags, n_calls = [], 0
-        for k in range(n):
-            patch = np.ascontiguousarray(lm[k * hop: k * hop + 96].reshape(self.m.input().shape))
-            b.input().set_buffer(patch)
-            self.cm.run([b], 10000)
-            n_calls += 1
-            s = out.ravel()
-            # speech if a speech class is the argmax or the 'Speech' logit is positive
-            # (silence puts Speech 2nd in its top-3, so a top-k rule over-triggers)
-            flags.append(int(np.argmax(s)) in self.SPEECH or float(s[0]) > 0.0)
+        if n:
+            # sliding-window async: ASYNC_DEPTH patches in flight on per-slot bindings;
+            # a slot is reused only after its previous job has been waited (DMA safety),
+            # and async failures are captured via completion_info.exception
+            depth = 8
+            slots = []
+            for _ in range(depth):
+                out = np.empty(self.m.output().shape, np.float32)
+                slots.append((self.cm.create_bindings(output_buffers={self.m.output().name: out}), out))
+            jobs = collections.deque()
+            errs: list[Exception] = []
+
+            def cb(completion_info):
+                if completion_info is not None and completion_info.exception is not None:
+                    errs.append(completion_info.exception)
+
+            for k in range(n):
+                patch = np.ascontiguousarray(lm[k * hop: k * hop + 96].reshape(self.m.input().shape))
+                slot, out = slots[n_calls % depth]
+                slot.input().set_buffer(patch)
+                self.cm.wait_for_async_ready(timeout_ms=10000)
+                jobs.append((slot, out, self.cm.run_async([slot], cb)))
+                n_calls += 1
+                while len(jobs) >= depth:
+                    _, out_j, job = jobs.popleft()
+                    job.wait(10000)
+                    if errs:
+                        raise RuntimeError(f"yamnet async failed: {errs[0]}")
+                    s = out_j.ravel()
+                    flags.append(int(np.argmax(s)) in self.SPEECH or float(s[0]) > 0.0)
+            while jobs:
+                _, out_j, job = jobs.popleft()
+                job.wait(10000)
+                if errs:
+                    raise RuntimeError(f"yamnet async failed: {errs[0]}")
+                s = out_j.ravel()
+                flags.append(int(np.argmax(s)) in self.SPEECH or float(s[0]) > 0.0)
         # one flag per 0.48 s hop -> frame mask at hop 0.48 s (7680 samples)
-        segs = mask_to_segments(np.array(flags, bool), hop * 160, min_speech=0.5, hang=0.5, pad=0.3)
+        segs = mask_to_segments(np.array(flags, bool), hop * 160, min_speech=0.5, hang=0.5, pad=0.3,
+                                total=len(x))
         return segs, n_calls
 
 

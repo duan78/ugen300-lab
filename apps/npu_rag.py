@@ -15,8 +15,6 @@ import time
 from pathlib import Path
 
 import numpy as np
-import torch
-from transformers import AutoModel, AutoTokenizer
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "bench"))
@@ -36,63 +34,48 @@ def chunk_markdown(paths, chunk_chars=550, overlap=80):
             else:
                 if buf:
                     chunks.append({"source": p.name, "text": buf})
-                buf = para[:chunk_chars]
+                    tail = buf[-overlap:] if overlap > 0 else ""
+                else:
+                    tail = ""
+                buf = (tail + "\n\n" + para).strip() if tail else para[:chunk_chars]
+                if len(buf) > chunk_chars:
+                    buf = buf[:chunk_chars]
         if buf:
             chunks.append({"source": p.name, "text": buf})
     return chunks
 
 
 class NpuMiniLMEmbedder:
-    def __init__(self, vd, hef_path, bc):
-        from hailo_platform import FormatType
+    """Zero-PyTorch embedder (ugen300.embeddings.NpuEmbedder). The torch/transformers
+    reference check is optional (--torch-ref): transformers is imported lazily so the
+    default run has no torch dependency at all."""
 
-        self.tok = AutoTokenizer.from_pretrained("sentence-transformers/all-MiniLM-L6-v2")
-        self.pt_model = AutoModel.from_pretrained("sentence-transformers/all-MiniLM-L6-v2").eval()
-        self.emb_layer = self.pt_model.embeddings
+    def __init__(self, vd, hef_path, bc, tables_npz=None, tokenizer_json=None):
+        from ugen300.embeddings import NpuEmbedder
 
+        tables_npz = tables_npz or ROOT / "custom_models/embed_tables/minilm_l6_v2_tables.npz"
+        tokenizer_json = tokenizer_json or ROOT / "custom_models/embed_tables/minilm_l6_v2_tokenizer.json"
         t0 = time.perf_counter()
-        self.im = vd.create_infer_model(str(Path(hef_path).resolve()))
-        for nm in self.im.input_names:
-            self.im.input(nm).set_format_type(FormatType.FLOAT32)
-        for nm in self.im.output_names:
-            self.im.output(nm).set_format_type(FormatType.FLOAT32)
-        self.cfg = self.im.configure()
-        bc.keep(self.im, self.cfg)
-        self.b = self.cfg.create_bindings()
-        self.in_emb = [nm for nm in self.im.input_names if 384 in self.im.input(nm).shape][0]
-        self.in_msk = [nm for nm in self.im.input_names if nm != self.in_emb][0]
-        self.out_nm = self.im.output_names[0]
-        self.out_buf = np.empty(self.im.output(self.out_nm).shape, dtype=np.float32)
-        self.b.output(self.out_nm).set_buffer(self.out_buf)
-        self.heads = 12
+        self.eng = NpuEmbedder(hef_path, tables_npz=tables_npz, tokenizer_json=tokenizer_json,
+                               device=bc.get_device() if hasattr(bc, "get_device") else None)
         self.load_s = time.perf_counter() - t0
 
     def embed_one(self, text: str):
-        enc = self.tok(text, padding="max_length", truncation=True, max_length=128, return_tensors="pt")
-        with torch.no_grad():
-            e = self.emb_layer(input_ids=enc["input_ids"], token_type_ids=enc.get("token_type_ids")).numpy()  # [1, 128, 384]
-        mask_1d = enc["attention_mask"].numpy()[0].astype(np.float32)  # [128]
-        # 2D additive mask bounded at -30.0 (avoids INT8 range crush); reshape to match HEF input shape
-        mask_2d = np.where(mask_1d[None, :] > 0.5, 0.0, -30.0).astype(np.float32)
-        msk_shape = tuple(int(d) for d in self.im.input(self.in_msk).shape)
-        if int(np.prod(msk_shape)) == 128 * self.heads * 128:
-            mask_arr = np.broadcast_to(mask_2d[None, :, None, :], (1, 128, self.heads, 128)).reshape(msk_shape)
-        else:
-            mask_arr = np.broadcast_to(mask_2d, (128, 128)).reshape(msk_shape)
-        self.b.input(self.in_emb).set_buffer(np.ascontiguousarray(e.reshape(self.im.input(self.in_emb).shape), dtype=np.float32))
-        self.b.input(self.in_msk).set_buffer(np.ascontiguousarray(mask_arr, dtype=np.float32))
-        self.cfg.run([self.b], 10000)
-        hidden = self.out_buf.reshape(128, 384)
-        # Mean pooling over valid tokens + L2 norm
-        denom = max(1.0, float(mask_1d.sum()))
-        pooled = (hidden * mask_1d[:, None]).sum(axis=0) / denom
-        norm = float(np.linalg.norm(pooled)) + 1e-12
-        return pooled / norm
+        return self.eng.embed([text])[0]
+
+    def embed_many(self, texts, depth=8):
+        return self.eng.embed_async(texts, depth=depth)
 
     def embed_one_pytorch(self, text: str):
-        enc = self.tok(text, padding="max_length", truncation=True, max_length=128, return_tensors="pt")
+        import torch  # lazy: only for the optional --torch-ref fidelity check
+        from transformers import AutoModel, AutoTokenizer
+
+        if not hasattr(self, "_ref"):
+            self._tok = AutoTokenizer.from_pretrained("sentence-transformers/all-MiniLM-L6-v2")
+            self._ref = AutoModel.from_pretrained("sentence-transformers/all-MiniLM-L6-v2").eval()
+        enc = self._tok(text, padding="max_length", truncation=True, max_length=128, return_tensors="pt")
         with torch.no_grad():
-            out = self.pt_model(**enc).last_hidden_state[0].numpy()
+            out = self._ref(**enc).last_hidden_state[0].numpy()
         mask_1d = enc["attention_mask"].numpy()[0].astype(np.float32)
         pooled = (out * mask_1d[:, None]).sum(axis=0) / max(1.0, float(mask_1d.sum()))
         return pooled / (float(np.linalg.norm(pooled)) + 1e-12)
@@ -105,6 +88,8 @@ def main():
     if not default_emb.exists():
         default_emb = ROOT / "models/vision/all_minilm_l6_v2_v2a.hef"
     ap.add_argument("--emb-hef", default=str(default_emb))
+    ap.add_argument("--torch-ref", action="store_true",
+                    help="also run the torch/transformers reference to report a cosine fidelity")
     ap.add_argument("--save", default=str(ROOT / "bench/results/npu_rag_benchmark.json"))
     a = ap.parse_args()
 
@@ -135,13 +120,16 @@ def main():
     idx_s = time.perf_counter() - t_idx0
     docs_per_s = len(chunks) / idx_s
 
-    # Check NPU vs PyTorch embedding cosine similarity on first 5 chunks
-    cos_checks = []
-    for i in range(min(5, len(chunks))):
-        pt_v = embedder.embed_one_pytorch(chunks[i]["text"])
-        cos_checks.append(float(np.dot(vecs[i], pt_v)))
-    mean_emb_cos = float(np.mean(cos_checks))
-    print(f"[rag] Indexed {len(chunks)} chunks on NPU in {idx_s:.2f}s ({docs_per_s:.1f} chunks/s) | vs PyTorch cos={mean_emb_cos:.4f}", flush=True)
+    # Check NPU vs PyTorch embedding cosine similarity on first 5 chunks (optional, --torch-ref)
+    mean_emb_cos = None
+    if a.torch_ref:
+        cos_checks = []
+        for i in range(min(5, len(chunks))):
+            pt_v = embedder.embed_one_pytorch(chunks[i]["text"])
+            cos_checks.append(float(np.dot(vecs[i], pt_v)))
+        mean_emb_cos = float(np.mean(cos_checks))
+    print(f"[rag] Indexed {len(chunks)} chunks on NPU in {idx_s:.2f}s ({docs_per_s:.1f} chunks/s)"
+          + (f" | vs PyTorch cos={mean_emb_cos:.4f}" if mean_emb_cos is not None else " (zéro torch)"), flush=True)
 
     # 2. Answer 5 real technical questions end-to-end (retrieve on NPU -> generate on NPU)
     questions = [
@@ -188,7 +176,7 @@ def main():
         "chunks_indexed": len(chunks),
         "index_time_s": round(idx_s, 2),
         "embed_throughput_chunks_per_s": round(docs_per_s, 1),
-        "embed_cosine_sim_vs_pytorch": round(mean_emb_cos, 4),
+        "embed_cosine_sim_vs_pytorch": round(mean_emb_cos, 4) if mean_emb_cos is not None else None,
         "qa_results": qa_rows,
     }
     Path(a.save).write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")

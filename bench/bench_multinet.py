@@ -53,6 +53,13 @@ def sync_rate(fn, n=200):
     return n / (time.perf_counter() - t)
 
 
+def pick_depth(sync_fps: float, target_inflight_s: float = 0.2, cap: int = 32) -> int:
+    """Per-model async depth: keep ~target_inflight_s of frames in flight, clamped [1, cap]."""
+    if not sync_fps or sync_fps <= 0:
+        return 8
+    return max(1, min(cap, round(target_inflight_s * sync_fps)))
+
+
 def async_rate(cms_binds, depth=8, n=400):
     q = collections.deque()
     t = time.perf_counter()
@@ -82,10 +89,16 @@ def main():
             "single_alone_sync_fps": round(sync_rate(lambda: cm1.run([b1[0]], 10000)), 1),
             "joined_sync_pairs_per_s": round(sync_rate(lambda: cmj.run([bj[0]], 10000)), 1),
             "two_hefs_alternating_sync_pairs_per_s": round(sync_rate(lambda: (cm1.run([b1[0]], 10000), cm2.run([b2[0]], 10000))), 1),
-            "joined_async8_pairs_per_s": round(async_rate([(cmj, bj)]), 1),
-            "two_hefs_async8_pairs_per_s": round(async_rate([(cm1, b1), (cm2, b2)]), 1),
-            "single_alone_async8_fps": round(async_rate([(cm1, b1)]), 1),
         }
+        # per-model async depth instead of a fixed 8: each config is measured at its own
+        # saturation point (~200 ms of frames in flight, derived from its sync rate)
+        dj = pick_depth(res["joined_sync_pairs_per_s"])
+        d2 = pick_depth(res["two_hefs_alternating_sync_pairs_per_s"])
+        d1 = pick_depth(res["single_alone_sync_fps"])
+        res[f"joined_async{dj}_pairs_per_s"] = round(async_rate([(cmj, bj)], depth=dj), 1)
+        res[f"two_hefs_async{d2}_pairs_per_s"] = round(async_rate([(cm1, b1), (cm2, b2)], depth=d2), 1)
+        res[f"single_alone_async{d1}_fps"] = round(async_rate([(cm1, b1)], depth=d1), 1)
+        res["async_depths"] = {"joined": dj, "two_hefs": d2, "single_alone": d1}
         print(json.dumps(res, indent=2), flush=True)
         (ROOT / "bench" / "results" / "multinet_joined_vs_separate.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     except Exception:  # noqa: BLE001

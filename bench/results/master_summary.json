@@ -7,9 +7,10 @@
   "custom_vision_hef_benchmarked": 3,
   "total_vision_json_files": 250,
   "unmapped_vision_files": [
-    "chibifire_efficientnet_lite0"
+    "chibifire_efficientnet_lite0",
+    "vlm_pipeline"
   ],
-  "genai_llms_benchmarked": 10,
+  "genai_llms_benchmarked": 12,
   "genai_vlms_benchmarked": 3,
   "genai_stts_benchmarked": 4,
   "custom_hefs_verified": 9
