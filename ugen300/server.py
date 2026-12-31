@@ -546,6 +546,45 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
     return {"task": "detect", "hef": hef_stem, "detections": dets}
 
 
+def _extract_vision_request(messages: list[dict]) -> tuple[str, Optional[str]]:
+    """V2: pull the first image_url (data URL) out of OpenAI-style messages.
+
+    Returns (text_question, image_b64 | None): the text parts are joined into the
+    question (default "Describe the image."), the image is returned as bare base64.
+    """
+    texts: list[str] = []
+    image_b64: Optional[str] = None
+    for m in messages or []:
+        content = m.get("content")
+        if not isinstance(content, list):
+            continue
+        for part in content:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "text":
+                texts.append(str(part.get("text", "")))
+            elif part.get("type") == "image_url" and image_b64 is None:
+                url = str((part.get("image_url") or {}).get("url", ""))
+                if "base64," in url:
+                    image_b64 = url.split("base64,", 1)[1]
+    return (" ".join(t for t in texts if t).strip() or "Describe the image.", image_b64)
+
+
+def _vision_chat_answer(sup: "WorkerSupervisor", body: dict, question: str,
+                        image_b64: str) -> dict:
+    """V2: answer a chat request carrying an image through the resident VLM.
+
+    Hot-swaps when body["model"] names a -vl HEF; raises ModelNotFoundError /
+    RuntimeError (wrong_engine_resident) with the same ladder as /v1/vlm/analyze.
+    """
+    requested = body.get("model")
+    if requested:
+        target = sup.require_model_path(str(requested))
+        if target != sup.active_path and str(requested) != sup.active_model:
+            sup.swap_model(target)
+    return sup.vlm_analyze(image_b64, question)
+
+
 def _worker_main(
     model_path: str,
     kv_dir: Optional[str] = None,
@@ -1719,6 +1758,53 @@ def create_server(
                 cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
                 created = int(time.time())
                 model_id = body.get("model") or sup.active_model or "ugen300"
+
+                # V2: an image in the messages routes to the resident VLM (chat-completions
+                # answer shape), with the same 404/409 ladder as /v1/vlm/analyze
+                question, image_b64 = _extract_vision_request(body.get("messages") or [])
+                if image_b64 is not None:
+                    try:
+                        res = _vision_chat_answer(sup, body, question, image_b64)
+                    except ModelNotFoundError as e:
+                        self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                        return
+                    except RuntimeError as e:
+                        if "no VLM resident" in str(e):
+                            self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
+                        else:
+                            self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
+                        return
+                    except Exception as e:  # noqa: BLE001
+                        self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                        return
+                    answer = str(res.get("answer", ""))
+                    finish = str(res.get("finish_reason", "stop"))
+                    if stream:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Cache-Control", "no-cache")
+                        self._cors_headers()
+                        self.end_headers()
+                        pkt = {"id": cid, "object": "chat.completion.chunk", "created": created,
+                               "model": model_id,
+                               "choices": [{"index": 0, "delta": {"content": answer}, "finish_reason": None}]}
+                        self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                        end_pkt = {"id": cid, "object": "chat.completion.chunk", "created": created,
+                                   "model": model_id,
+                                   "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}
+                        self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
+                        self.wfile.flush()
+                        return
+                    self._send_json(200, {
+                        "id": cid, "object": "chat.completion", "created": created,
+                        "model": model_id,
+                        "choices": [{"index": 0, "message": {"role": "assistant", "content": answer},
+                                     "finish_reason": finish}],
+                        "usage": {"completion_tokens": int(res.get("output_tokens") or 0)},
+                        "ugen300_vlm": {k: v for k, v in res.items()
+                                        if k in ("model", "ttft_ms", "total_ms")},
+                    })
+                    return
 
                 try:
                     if stream:

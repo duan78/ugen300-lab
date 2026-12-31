@@ -873,3 +873,109 @@ class TestAbort(unittest.TestCase):
         self.assertFalse(eng.abort())  # no in-flight stream
         list(eng.stream([{"role": "user", "content": "hi"}], max_tokens=2))
         self.assertFalse(eng.abort())  # stream closed already
+
+
+class TestImageUrlChat(unittest.TestCase):
+    """V2 (NEXT_WORKSTREAMS): image_url in /v1/chat/completions routes to the resident VLM;
+    LLM resident -> 409 wrong_engine_resident; model=-vl hot-swaps."""
+
+    @staticmethod
+    def _data_url():
+        import base64 as _b64
+        import io as _io
+        from PIL import Image
+        buf = _io.BytesIO()
+        Image.new("RGB", (32, 32), "white").save(buf, format="PNG")
+        return "data:image/png;base64," + _b64.b64encode(buf.getvalue()).decode()
+
+    def _chat(self, port, urllib, json_, model, image=True):
+        content = [{"type": "text", "text": "What is in this image?"}]
+        if image:
+            content.append({"type": "image_url", "image_url": {"url": self._data_url()}})
+        body = {"model": model, "stream": False,
+                "messages": [{"role": "user", "content": content}]}
+        from urllib.error import HTTPError
+        req = urllib.Request(f"http://127.0.0.1:{port}/v1/chat/completions",
+                             data=json_.dumps(body).encode(),
+                             headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.urlopen(req, timeout=120) as r:
+                return r.status, json_.loads(r.read())
+        except HTTPError as e:
+            return e.code, json_.loads(e.read())
+
+    def test_vlm_resident_answers(self):
+        import json as _json
+        import threading
+        import urllib.request
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-vlm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            code, d = self._chat(port, urllib.request, _json, "mock-vlm.hef")
+            self.assertEqual(code, 200)
+            self.assertIn("Image analyzed", d["choices"][0]["message"]["content"])
+            self.assertIn("ugen300_vlm", d)
+        finally:
+            sup.shutdown()
+            server.shutdown()
+
+    def test_llm_resident_409(self):
+        import json as _json
+        import threading
+        import urllib.request
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            code, d = self._chat(port, urllib.request, _json, "mock-llm.hef")
+            self.assertEqual(code, 409)
+            self.assertEqual(d["error"]["code"], "wrong_engine_resident")
+        finally:
+            sup.shutdown()
+            server.shutdown()
+
+    def test_model_swap_hot_swap(self):
+        import json as _json
+        import threading
+        import urllib.request
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            code, d = self._chat(port, urllib.request, _json, "mock-vlm.hef")
+            self.assertEqual(code, 200)
+            self.assertIn("Image analyzed", d["choices"][0]["message"]["content"])
+            self.assertEqual(sup.active_engine_type if hasattr(sup, "active_engine_type")
+                             else sup.telemetry().get("engine_type"), None)  # shape free
+        finally:
+            sup.shutdown()
+            server.shutdown()
+
+    def test_text_only_messages_unaffected(self):
+        import json as _json
+        import threading
+        import urllib.request
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            body = {"model": "mock-llm.hef", "stream": False,
+                    "messages": [{"role": "user", "content": "plain text"}]}
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/chat/completions",
+                                         data=_json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = _json.loads(r.read())
+            self.assertIn("mock", d["choices"][0]["message"]["content"])
+        finally:
+            sup.shutdown()
+            server.shutdown()

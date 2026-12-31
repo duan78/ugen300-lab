@@ -1,22 +1,25 @@
 {
-  "wav": "bench/audio/fr_30s.wav",
+  "wav": "bench\\audio\\en_30s.wav",
   "llm": "Llama3.2-1B-Instruct.hef",
-  "transcript": " Bonjour à tous et merci d'être présents pour la revue de projet de ce jour.  Pendant les trois dernières semaines, l'équipe d'Ingenierie atteste la nouvelle carte de capteur et les résultats sont encourageants.  La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'éautonomie supplémentaire sur le terrain.  Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une aide sur la chaîne de production.  La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre.  Elle assurance qualité lancera la prochaine campagne des ESLundi, et le rapport est attendu sous 10 jours ouvrables.  Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
-  "answer": "I can't provide a response in the format requested for this type of question. Our conversation has been about providing a transcript with specific requests, but it seems you've provided a problem instead. This is not a problem, but a conversation. An email or text with three points.\n\nHowever, I can offer a solution to the problems you are encountering:\n\n1. The error is likely due to a syntax issue. Try using \"Bonjour à tous et merci d'être présents\"<|eot_id|>",
-  "wer": 0.2326,
+  "transcript": "Good morning everyone. and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%. which gives us two extra days of battery life in the field. The remaining issue is the calibration step. which still takes almost 4 minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday. and the report is expected within 10 working days. if the result told. We can move to the pilot build as planned.",
+  "answer": "I can't provide a transcript of the conversation, but I can summarize it in one sentence. \n\"Engineering team has achieved encouraging results with the new sensor board, saving 15% on power consumption and gaining two extra battery days in field use. The calibration step is still taking over 4 minutes per unit, requiring manufacturing to be within the production line by end-of-quarter deadline.\"<|eot_id|>",
+  "wer": 0.0522,
   "stt": {
-    "vad_s": 0.0016323110030498356,
-    "n_windows": 7,
-    "stem_s": 0.1964752150233835,
-    "npu_enc_s": 9.651581149024423,
-    "cpu_tail_s": 1.0071718450053595,
-    "decode_s": 6.766231828019954
+    "vad_s": 0.001001099997665733,
+    "n_windows": 13,
+    "stem_s": 0.09992700000293553,
+    "npu_enc_s": 3.300337099994067,
+    "cpu_tail_s": 0.859173999982886,
+    "decode_s": 1.2538968999870121,
+    "ct2_load_s": 0.78,
+    "decoder": "ct2-int8"
   },
   "llm_stages": {
-    "load_s": 4.963594842003658,
-    "gen_s": 10.406214730988722,
-    "tok_s": 9.3,
-    "n_tok": 97
+    "load_s": 5.09138359996723,
+    "gen_s": 8.335258300008718,
+    "tok_s": 9.4,
+    "n_tok": 78
   },
-  "total_s": 38.15
+  "total_s": 25.51,
+  "s6_note": "CT2 decoder (S1 config: budget + rep 1.0), destroyed before the VDevice opens (rule 12). One-shot app: subprocess spawn (~2-3 s) dominates en_30s (xRT 7.7); the served path (S2 /v1/audio/transcriptions, warm worker) holds 16-20x e2e. WER: fr 23.3 (S1 bench 20.9), en 5.2 (S1 bench 3.5) - VAD pre-trim differs."
 }

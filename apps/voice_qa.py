@@ -77,11 +77,13 @@ def stt_hybrid(wav_path: Path, hf_model_dir: str, tmp: Path):
     vad_s = time.perf_counter() - t_vad
     if not speech:  # fallback: tout l'audio
         speech = [(0, len(audio))]
-    # découpe en fenêtres 10 s
-    wins = []
+    # découpe en fenêtres <=10 s sur silences (on garde la durée de parole réelle
+    # de chaque fenêtre pour le budget de tokens du décodeur — pipeline S1)
+    wins, win_speech = [], []
     for s, e in speech:
         seg = audio[s:e]
         for w in split_audio_smart(seg, max_sec=10.0):
+            win_speech.append(len(w) / 16000.0)
             wins.append(np.pad(w, (0, max(0, 160000 - len(w))))[:160000])
 
     X0 = []
@@ -107,17 +109,34 @@ def stt_hybrid(wav_path: Path, hf_model_dir: str, tmp: Path):
     enc_out = enc.layer_norm(torch.from_numpy(Y)).numpy()
     cpu_tail_s = time.perf_counter() - t0
 
-    from transformers.modeling_outputs import BaseModelOutput
+    # S6: CTranslate2 INT8 decode (the S1 winner) instead of HF greedy — ~6x faster at
+    # equal quality. The decoder lives ONLY here: this function must destroy it before
+    # llm_answer() opens the VDevice in-process (rule 12: CT2 + open VDevice = crash).
+    import gc as _gc
+    import sys as _sys
+
+    p = str(ROOT / "ugen300")
+    if p not in _sys.path:
+        _sys.path.insert(0, p)
+    from ugen300.stt import CTranslate2WhisperDecoder
+
+    ct2_dir = ROOT / "custom_models" / "_downloads" / "fw_small_ct2"
     t0 = time.perf_counter()
+    dec = CTranslate2WhisperDecoder(ct2_dir, compute_type="int8")
+    dec_load_s = time.perf_counter() - t0
     lang = wav_path.with_suffix(".lang").read_text().strip() if wav_path.with_suffix(".lang").exists() else "fr"
+    t0 = time.perf_counter()
     texts = []
     for i in range(len(wins)):
-        gen = hf.generate(encoder_outputs=BaseModelOutput(last_hidden_state=torch.from_numpy(enc_out[i:i + 1])),
-                          language=lang, task="transcribe", max_new_tokens=224)
-        texts.append(processor.batch_decode(gen, skip_special_tokens=True)[0])
+        budget = max(32, min(224, int(win_speech[i] * 13.0) + 8))
+        texts.append(dec.decode(enc_out[i:i + 1].astype(np.float32), language=lang,
+                                max_length=budget, repetition_penalty=1.0))
     dec_s = time.perf_counter() - t0
+    dec = None  # release the CT2 model BEFORE the VDevice opens (rule 12)
+    _gc.collect()
     return " ".join(texts), {"vad_s": vad_s, "n_windows": len(wins), "stem_s": stem_s,
-                             "npu_enc_s": npu_s, "cpu_tail_s": cpu_tail_s, "decode_s": dec_s}
+                             "npu_enc_s": npu_s, "cpu_tail_s": cpu_tail_s, "decode_s": dec_s,
+                             "ct2_load_s": round(dec_load_s, 2), "decoder": "ct2-int8"}
 
 
 def llm_answer(question: str, transcript: str, llm_hef: str, max_tokens: int = 96):

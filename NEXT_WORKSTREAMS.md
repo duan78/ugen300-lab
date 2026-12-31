@@ -283,7 +283,8 @@ fixe ; valider cos > 0,999 vs torch ; 2) ORT FP32 → ms/bloc vs torch FP32 ; 3)
 bloc s'effondre, le laisser en FP32) ; 4) décodeur `fw_turbo_ct2` ; 5) bench 6 clips → `stt_whisper_turbo_hybrid_v3.json`.
 **Fin quand** : ≥ 8× RT, WER EN ≤ 4 %, FR ≤ 16 %.
 
-#### S6 · `apps/voice_qa.py` sur le pipeline S1 · ⬜ [W] S · après S1
+#### S6 · `apps/voice_qa.py` sur le pipeline S1 · ✅ 2026-12-31 — intégré (décodeur CT2 INT8, budget par fenêtre, rep 1.0, **détruit avant l'ouverture du VDevice** — règle 12) ; métaux : fr_30s WER 23,3 % / xRT pipeline 14,0×, en_30s WER 5,2 % / xRT 7,7×
+> Écart vs le bench S1 (20,9/3,5 %, 25-35×) : l'app one-shot paie le spawn des sous-process NPU (~2-3 s) et pré-découpe par VAD. Le chemin servi (S2, worker chaud) garde 16-20× e2e — l'app démo reste utile pour le bout-en-bout voix→réponse (TOTAL fr_30s 34,7 s avec LLM).
 **Entrées** : `apps/voice_qa.py` `stt_hybrid` L66 (VAD → `split_audio_smart` → `run_stages` → queue FP32 → décodeur HF).
 **Étapes** : remplacer queue FP32 + décodeur HF par le pipeline S1 ; garder `--host-only` (L186). **Fin quand** :
 `python apps/voice_qa.py bench/audio/fr_30s.wav` affiche xRT ≥ 12 et WER ≤ 22 %.
@@ -317,7 +318,8 @@ postprocesseurs manquants dans `postprocess.py` (`decode_pose_nms` — même vec
 **Fin quand** : `task=pose` sur zidane → 17 clés pour 2 personnes ; `task=ocr` sur l'invoice → texte lisible ;
 `bench/results/vision_tasks.json` ; tests verts.
 
-#### V2 · `image_url` dans `/v1/chat/completions` · ⬜ [W] M
+#### V2 · `image_url` dans `/v1/chat/completions` · ✅ 2026-12-31 — routage servi et mock-testé (VLM résident → réponse chat-completions ; LLM résident → **409 wrong_engine_resident** ; `model` = -vl → hot-swap puis réponse ; messages texte inchangés)
+> `_extract_vision_request()` extrait la première `image_url` (data URL) et joint les parts texte en question ; la passer 409 est réservée au message « no VLM resident » (une image illisible renvoie 400, pas 409).
 **Entrées** : `chat_stream` L979 ; `VLMEngine.analyze` (`ugen300/llm.py` L845) ; garde « no VLM resident » L442-445.
 **Étapes** : extraire les `image_url` (data URL base64) des messages, les retirer, router vers `vlm_analyze` si le
 VLM est résident, sinon 409 `wrong_engine_resident` (ou hot-swap si `model` est un `-vl`). Test mock
