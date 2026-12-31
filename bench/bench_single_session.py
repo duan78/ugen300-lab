@@ -1,6 +1,15 @@
 """
-bench_single_session.py - the whole benchmark in ONE device session.
+bench_single_session.py - DEPRECATED: use run_all.py (one model per process).
 
+Superseded on 2026-12-31. The in-process release() flow this script relies on contradicts the
+"never release the VDevice" rule and it lagged behind the per-family benches (that is where the
+old temperature=0 / Llama-typed-content bugs lived — both fixed here 2026-12-31, but the script
+remains legacy). Schedulers (night_bench.ps1, on_replug.ps1) now call run_all.py, which also
+spawns one interpreter per model, records failures as JSONs, and enforces per-kind timeouts.
+
+Kept only as a fallback; new measurements must go through run_all.py.
+
+Original doc:
 On this host the UGen300 wedges whenever a HailoRT session is closed, so running one
 process per model needs a physical replug between models. Here the VDevice is opened
 once and never closed: every model is loaded, measured, then freed in-process
@@ -125,7 +134,8 @@ def stream_case(engine, prompt, frames=None):
     t_start = time.perf_counter()
     t_first = None
     chunks = []
-    kwargs = dict(prompt=prompt, max_generated_tokens=MAX_TOKENS, temperature=0.0, do_sample=False)
+    # HailoRT generate() rejects temperature=0: greedy decoding is expressed by do_sample=False alone.
+    kwargs = dict(prompt=prompt, max_generated_tokens=MAX_TOKENS, do_sample=False)
     if frames is not None:
         kwargs["frames"] = frames
     with engine.generate(**kwargs) as gen:
@@ -156,7 +166,12 @@ def bench_llm(hef):
     cases = []
     for case, text in CASES.items():
         n_in = len(engine.tokenize(text))
-        prompt = [{"role": "user", "content": [{"type": "text", "text": text}]}]
+        # Llama's chat template needs `content` as a plain string; the typed list
+        # [{"type":"text",...}] raises HAILO_INTERNAL_FAILURE(8) on it.
+        if "llama" in name.lower():
+            prompt = [{"role": "user", "content": text}]
+        else:
+            prompt = [{"role": "user", "content": [{"type": "text", "text": text}]}]
         runs = []
         for _ in range(REPEAT):
             r = stream_case(engine, prompt)

@@ -145,7 +145,7 @@ def build() -> str:
         fr_path = RES / f"fr_{d['model']}.json"
         fr_d = json.loads(fr_path.read_text(encoding="utf-8"))[0] if fr_path.exists() else {}
         short_c = next((c for c in d["cases"] if c["case"] == "short"), d["cases"][0])
-        med_c = next((c for c in d["cases"] if c["case"] == "medium_context"), d["cases"][-1])
+        med_c = next((c for c in d["cases"] if c["case"] == "medium"), d["cases"][-1])
         llms.append({
             "model": d["model"],
             "size_mb": d["size_mb"],

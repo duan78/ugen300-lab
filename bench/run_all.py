@@ -9,6 +9,7 @@ Results: bench/results/*.json and bench/results/REPORT.md.
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -38,13 +39,33 @@ def classify(path):
     return "llm"
 
 
-def run(script, hef, extra=()):
+# Per-kind wall-clock caps: a wedged configure() on a large GenAI HEF must not block the whole
+# suite and the device lock forever. On expiry the child is killed and an error row is recorded.
+BENCH_TIMEOUT_S = {
+    "vision": float(os.environ.get("UGEN_BENCH_TIMEOUT_VISION", "600")),
+    "stt": float(os.environ.get("UGEN_BENCH_TIMEOUT_STT", "1800")),
+    "vlm": float(os.environ.get("UGEN_BENCH_TIMEOUT_VLM", "2400")),
+    "llm": float(os.environ.get("UGEN_BENCH_TIMEOUT_LLM", "2400")),
+}
+
+
+def run(script, hef, extra=(), kind="llm"):
     cmd = [sys.executable, str(HERE / script), str(hef), *extra]
     print(f"\n>>> {' '.join(cmd)}", flush=True)
     t = time.time()
-    p = subprocess.run(cmd, cwd=str(HERE))
-    print(f"<<< exit={p.returncode} in {time.time() - t:.0f}s", flush=True)
-    return p.returncode
+    try:
+        p = subprocess.run(cmd, cwd=str(HERE), timeout=BENCH_TIMEOUT_S.get(kind, 1800.0))
+        rc = p.returncode
+    except subprocess.TimeoutExpired as e:
+        print(f"<<< TIMEOUT after {BENCH_TIMEOUT_S.get(kind, 1800.0):.0f}s — child killed", flush=True)
+        out = (e.stdout or b"") + b"\n" + (e.stderr or b"")
+        try:
+            bc.fail(kind, str(hef), f"timeout after {BENCH_TIMEOUT_S.get(kind, 1800.0):.0f}s")
+        except Exception:
+            pass
+        rc = -9
+    print(f"<<< exit={rc} in {time.time() - t:.0f}s", flush=True)
+    return rc
 
 
 def _load_result(f):
@@ -213,7 +234,7 @@ for t in targets:
         reset_device()
     script = "bench_whisper.py" if kind == "stt" else f"bench_{kind}.py"
     extra_args = extra.get(kind, []) + (["--isolated"] if a.isolated else [])
-    codes.append(run(script, t, extra_args))
+    codes.append(run(script, t, extra_args, kind=kind))
 
 build_report()
 sys.exit(max(codes) if codes else 0)

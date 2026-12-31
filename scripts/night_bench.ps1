@@ -64,7 +64,7 @@ function Bench-One([string]$kind, [string]$name) {
     Remove-Item "$bench\results\*_*.json" -ErrorAction SilentlyContinue
     Remove-Item "$bench\results\$kind.json" -ErrorAction SilentlyContinue
     Set-Location $bench
-    & cmd /c "$py bench_single_session.py --only $kind --model $name > run_one.log 2>&1"
+    & cmd /c "$py run_all.py --only $kind --model $name > run_one.log 2>&1"
     Copy-Item "$bench\run_one.log" "$logs\$stem.log" -Force
     Get-Content "$bench\run_one.log" | Where-Object { $_ -notmatch 'HailoRT\] \[error\]|not ready' } | Select-Object -First 25 | ForEach-Object { Write-Host "    | $_" }
     $f = Get-ChildItem "$bench\results" -Filter "*_$stem.json" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -105,7 +105,7 @@ if (Test-Path 'C:\Users\Arnaud\Desktop\ugen300\SERVICE') {
     Remove-Item "$bench\results\*.json" -ErrorAction SilentlyContinue
     Set-Location $bench
     Write-Host "=== bench: all models in one session  $(Get-Date -Format 'HH:mm:ss')"
-    & cmd /c "$py bench_single_session.py > run_full.log 2>&1"
+    & cmd /c "$py run_all.py > run_full.log 2>&1"
     Copy-Item "$bench\run_full.log" "$logs\single_session.log" -Force
     Get-Content "$bench\run_full.log" | Where-Object { $_ -notmatch 'HailoRT\] \[error\]|not ready' } | Select-Object -First 80 | ForEach-Object { Write-Host "    | $_" }
     & $py run_all.py --only report *> report_build.log
@@ -133,7 +133,7 @@ if ((Test-Path 'C:\Users\Arnaud\Desktop\ugen300\NOFLASH') -and (Test-Path 'C:\Us
     Remove-Item "$bench\results\*.json" -ErrorAction SilentlyContinue
     Set-Location $bench
     Write-Host "=== bench: all models in one session, no flash  $(Get-Date -Format 'HH:mm:ss')"
-    & cmd /c "$py bench_single_session.py > run_full.log 2>&1"
+    & cmd /c "$py run_all.py > run_full.log 2>&1"
     Copy-Item "$bench\run_full.log" "$logs\single_session.log" -Force
     Get-Content "$bench\run_full.log" | Where-Object { $_ -notmatch 'HailoRT\] \[error\]|not ready' } | Select-Object -First 80 | ForEach-Object { Write-Host "    | $_" }
     & $py run_all.py --only report *> report_build.log

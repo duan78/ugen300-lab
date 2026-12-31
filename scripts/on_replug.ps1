@@ -20,7 +20,7 @@ Get-Process python -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAct
 Remove-Item "$bench\results\*.json" -ErrorAction SilentlyContinue
 Set-Location $bench
 "bench start $(Get-Date -Format 'HH:mm:ss')"
-& cmd /c "`"$root\.venv\Scripts\python.exe`" bench_single_session.py > run_full.log 2>&1"
+& cmd /c "`"$root\.venv\Scripts\python.exe`" run_all.py > run_full.log 2>&1"
 "bench end $(Get-Date -Format 'HH:mm:ss')"
 & "$root\.venv\Scripts\python.exe" run_all.py --only report *> report_build.log
 Get-Content "$bench\run_full.log" | Where-Object { $_ -notmatch 'HailoRT\] \[error\]|not ready|Traceback|File |\^\^' } | Select-Object -First 60
