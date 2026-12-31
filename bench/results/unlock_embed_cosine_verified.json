@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "name": "minilm_l6_v2",
+      "pad_id": 0,
+      "pos_offset": 0,
+      "cos_mean": 0.95894,
+      "cos_min": 0.93567,
+      "cos_per_text": [
+        0.96445,
+        0.97135,
+        0.96431,
+        0.93567
+      ]
+    },
+    {
+      "name": "multilingual_e5_small",
+      "pad_id": 1,
+      "pos_offset": 2,
+      "cos_mean": 0.98758,
+      "cos_min": 0.98203,
+      "cos_per_text": [
+        0.98715,
+        0.98962,
+        0.98203,
+        0.99151
+      ]
+    }
+  ]
+}

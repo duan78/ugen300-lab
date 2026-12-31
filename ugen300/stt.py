@@ -79,8 +79,15 @@ class CTranslate2WhisperDecoder:
         tid = self.tokenizer.token_to_id(token)
         return int(tid) if tid is not None else default
 
-    def decode(self, encoder_output: np.ndarray, language: str = "fr", max_length: int = 224) -> str:
-        """Decode [1, T, D] or [T, D] float32 encoder output to text."""
+    def decode(
+        self,
+        encoder_output: np.ndarray,
+        language: str = "fr",
+        max_length: int = 128,
+        repetition_penalty: float = 1.15,
+        no_repeat_ngram_size: int = 3,
+    ) -> str:
+        """Decode [1, T, D] or [T, D] float32 encoder output to text (with anti-loop guards)."""
         import ctranslate2
 
         enc = np.ascontiguousarray(encoder_output, dtype=np.float32)
@@ -89,7 +96,14 @@ class CTranslate2WhisperDecoder:
         lang_id = self._tok_id(f"<|{language}|>", 50265)
         prompt = [self.sot_id, lang_id, self.transcribe_id, self.notimestamps_id]
         sv = ctranslate2.StorageView.from_array(enc)
-        res = self.model.generate(sv, [prompt], max_length=max_length, beam_size=1)
+        res = self.model.generate(
+            sv,
+            [prompt],
+            max_length=max_length,
+            beam_size=1,
+            repetition_penalty=repetition_penalty,
+            no_repeat_ngram_size=no_repeat_ngram_size,
+        )
         token_ids = res[0].sequences_ids[0]
         if self.tokenizer is not None:
             return self.tokenizer.decode(token_ids, skip_special_tokens=True).strip()

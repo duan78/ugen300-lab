@@ -1,0 +1,82 @@
+{
+  "results": [
+    {
+      "audio": "en_30s",
+      "lang": "en",
+      "dur_s": 41.9,
+      "total_s": 1.94,
+      "x_rt": 21.62,
+      "wer_pct": 19.1,
+      "stem_ms": 70.1,
+      "npu_ms": 246.1,
+      "tail_ms": 787.1,
+      "ct2_dec_ms": 834.9,
+      "hyp": "Good morning everyone, and thank you for joining the project review. Over the past three weeks The engineering team has been testing new sensor board And result"
+    },
+    {
+      "audio": "en_5s",
+      "lang": "en",
+      "dur_s": 5.76,
+      "total_s": 0.36,
+      "x_rt": 16.15,
+      "wer_pct": 0.0,
+      "stem_ms": 12.7,
+      "npu_ms": 48.5,
+      "tail_ms": 159.5,
+      "ct2_dec_ms": 136.3,
+      "hyp": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "audio": "en_60s",
+      "lang": "en",
+      "dur_s": 62.12,
+      "total_s": 3.14,
+      "x_rt": 19.76,
+      "wer_pct": 32.6,
+      "stem_ms": 96.6,
+      "npu_ms": 342.7,
+      "tail_ms": 1098.0,
+      "ct2_dec_ms": 1607.0,
+      "hyp": "Ladies and gentlemen, welcome to the lecture this evening on The History of the Railway. In 1804 the first steam locomotive pulled a load of iron along a track "
+    },
+    {
+      "audio": "fr_30s",
+      "lang": "fr",
+      "dur_s": 47.92,
+      "total_s": 2.15,
+      "x_rt": 22.28,
+      "wer_pct": 36.4,
+      "stem_ms": 64.1,
+      "npu_ms": 244.3,
+      "tail_ms": 777.0,
+      "ct2_dec_ms": 1065.9,
+      "hyp": "Bonjour à tous et merci d'être présentes pour la revue de projet de ce jour. Pendant les trois dernières semaines, l'équipe des Ingeniries atteste la nouvelle c"
+    },
+    {
+      "audio": "fr_5s",
+      "lang": "fr",
+      "dur_s": 6.58,
+      "total_s": 0.42,
+      "x_rt": 15.79,
+      "wer_pct": 16.7,
+      "stem_ms": 12.0,
+      "npu_ms": 49.1,
+      "tail_ms": 152.9,
+      "ct2_dec_ms": 202.9,
+      "hyp": "Le renares brun rapide saute par-dessus le chien paraît se pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "audio": "fr_60s",
+      "lang": "fr",
+      "dur_s": 68.54,
+      "total_s": 3.42,
+      "x_rt": 20.01,
+      "wer_pct": 40.9,
+      "stem_ms": 89.8,
+      "npu_ms": 341.3,
+      "tail_ms": 1081.9,
+      "ct2_dec_ms": 1911.8,
+      "hyp": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur « Elle Histoire du chemin de fer ». En 1804 , La première locomotive avapeure à vapeur a vaper a"
+    }
+  ]
+}

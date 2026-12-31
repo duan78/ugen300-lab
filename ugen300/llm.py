@@ -118,12 +118,13 @@ def parse_json_strict(text: str, required_keys: Optional[list[str]] = None) -> t
 
 
 class KVCacheStore:
-    """Bounded LRU RAM + optional disk cache for HailoRT GenAI `save_context()` blobs."""
+    """Bounded LRU RAM + optional zlib-compressed disk cache for HailoRT GenAI `save_context()` blobs."""
 
-    def __init__(self, max_items: int = 8, max_ram_mb: float = 512.0, disk_dir: Optional[Path] = None) -> None:
+    def __init__(self, max_items: int = 8, max_ram_mb: float = 512.0, disk_dir: Optional[Path] = None, compress_disk: bool = True) -> None:
         self.max_items = max(1, int(max_items))
         self.max_ram_bytes = int(max_ram_mb * 1024 * 1024)
         self.disk_dir = Path(disk_dir) if disk_dir else None
+        self.compress_disk = compress_disk
         if self.disk_dir:
             self.disk_dir.mkdir(parents=True, exist_ok=True)
         self._mem: OrderedDict[str, bytes] = OrderedDict()
@@ -137,6 +138,13 @@ class KVCacheStore:
             self.hits += 1
             return self._mem[key]
         if self.disk_dir:
+            fp_z = self.disk_dir / f"{key}.kvz"
+            if fp_z.exists():
+                import zlib
+                data = zlib.decompress(fp_z.read_bytes())
+                self._put_mem(key, data)
+                self.hits += 1
+                return data
             fp = self.disk_dir / f"{key}.kv"
             if fp.exists():
                 data = fp.read_bytes()
@@ -149,9 +157,15 @@ class KVCacheStore:
     def put(self, key: str, data: bytes) -> None:
         self._put_mem(key, data)
         if self.disk_dir:
-            fp = self.disk_dir / f"{key}.kv"
-            tmp = fp.with_suffix(".kv.tmp")
-            tmp.write_bytes(data)
+            if self.compress_disk:
+                import zlib
+                fp = self.disk_dir / f"{key}.kvz"
+                tmp = fp.with_suffix(".kvz.tmp")
+                tmp.write_bytes(zlib.compress(data, level=1))
+            else:
+                fp = self.disk_dir / f"{key}.kv"
+                tmp = fp.with_suffix(".kv.tmp")
+                tmp.write_bytes(data)
             tmp.replace(fp)
 
     def _put_mem(self, key: str, data: bytes) -> None:
@@ -412,7 +426,7 @@ class LLMEngine:
         with self._llm.generate(
             prompt=prompt,
             max_generated_tokens=max_tokens,
-            temperature=float(temperature) if do_sample else 0.0,
+            temperature=float(temperature) if do_sample else None,
             do_sample=do_sample,
         ) as gen:
             for chunk in gen:
@@ -614,7 +628,7 @@ class VLMEngine:
             prompt=prompt,
             frames=[frame],
             max_generated_tokens=max_tokens,
-            temperature=float(temperature) if do_sample else 0.0,
+            temperature=float(temperature) if do_sample else None,
             frequency_penalty=1.15 if do_sample else None,
             top_p=0.9 if do_sample else None,
             top_k=40 if do_sample else None,
@@ -647,7 +661,7 @@ class VLMEngine:
             prompt=prompt,
             frames=[],
             max_generated_tokens=max_tokens,
-            temperature=float(temperature) if do_sample else 0.0,
+            temperature=float(temperature) if do_sample else None,
             do_sample=do_sample,
         ) as gen:
             for c in gen:
