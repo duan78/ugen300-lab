@@ -37,6 +37,7 @@ CLIPS = ["en_5s", "en_30s", "en_60s", "fr_5s", "fr_30s", "fr_60s"]
 
 # rows in the existing result JSONs: (file, backend label, x_rt key, wer key, row key)
 SOURCES = [
+    ("stt_whisper_small_npu_ct2.json", "sm-npu-ct2", "x_rt", "wer_pct", "clips"),
     ("stt_Whisper-Small.json", "module-small", "speed_x_realtime", "wer", "results"),
     ("stt_Whisper-Medium.json", "module-medium", "speed_x_realtime", "wer", "results"),
     ("unlock_whisper_small_hybrid_v2.json", "hybrid-v2", "x_rt", "wer_pct", "results"),
@@ -75,7 +76,7 @@ def aggregate() -> dict:
         for r in rows:
             if not isinstance(r, dict):
                 continue
-            audio = _clip_key(r.get("audio", ""))
+            audio = _clip_key(r.get("clip") or r.get("audio") or "")
             rt = r.get(k_rt)
             wer = r.get(k_wer)
             if rt is None or wer is None:

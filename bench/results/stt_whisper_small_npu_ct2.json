@@ -1,0 +1,116 @@
+{
+ "model": "whisper-small",
+ "decoder": "fw_small_ct2",
+ "enc_ms_per_10s": 59.0,
+ "mean_wer": 9.48,
+ "mean_x_rt": 29.89,
+ "decoder_ms_per_window": 186.5,
+ "clips": [
+  {
+   "clip": "en_30s",
+   "audio_s": 41.9,
+   "windows": 5,
+   "x_rt": 35.13,
+   "enc_s": 0.3,
+   "dec_s": 0.9,
+   "hyp": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost 4 minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday. and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned.",
+   "wer_pct": 3.5,
+   "hyp_head": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and t"
+  },
+  {
+   "clip": "en_5s",
+   "audio_s": 5.8,
+   "windows": 1,
+   "x_rt": 28.89,
+   "enc_s": 0.06,
+   "dec_s": 0.14,
+   "hyp": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village.",
+   "wer_pct": 0.0,
+   "hyp_head": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+  },
+  {
+   "clip": "en_60s",
+   "audio_s": 62.1,
+   "windows": 8,
+   "x_rt": 33.84,
+   "enc_s": 0.47,
+   "dec_s": 1.36,
+   "hyp": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in south Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge. They argued about safety breaks, and they worried that speeds of 30 miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first Dayton network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago.",
+   "wer_pct": 1.7,
+   "hyp_head": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track "
+  },
+  {
+   "clip": "fr_30s",
+   "audio_s": 47.9,
+   "windows": 7,
+   "x_rt": 28.44,
+   "enc_s": 0.41,
+   "dec_s": 1.27,
+   "hyp": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, L'équipe des Ingeniries atteste la nouvelle carte de capteur, et les résultats sont encourageants. La consommation énergetique abaisse de 15%, ce qui nous donne deux jours d'éautonomie supplémentaire sur le terrain. Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une hight sur la chaîne de production. La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre. Elle assurance qualité lancera la prochaine campagne des essais lundi, et le rapport est attendu sous dix jours ouvrables. Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu.",
+   "wer_pct": 20.9,
+   "hyp_head": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, L'équipe des Ingeniries atteste la nouvelle ca"
+  },
+  {
+   "clip": "fr_5s",
+   "audio_s": 6.6,
+   "windows": 1,
+   "x_rt": 25.01,
+   "enc_s": 0.06,
+   "dec_s": 0.2,
+   "hyp": "Le renares brun rapide saute par-dessus le chien paraisseux pendant que la pluie tombe doucement sur le village.",
+   "wer_pct": 11.1,
+   "hyp_head": "Le renares brun rapide saute par-dessus le chien paraisseux pendant que la pluie tombe doucement sur le village."
+  },
+  {
+   "clip": "fr_60s",
+   "audio_s": 68.5,
+   "windows": 9,
+   "x_rt": 28.02,
+   "enc_s": 0.53,
+   "dec_s": 1.91,
+   "hyp": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur « Elle Histoire du chemin de fer ». En 1804, la première locomotive à vapeur attaque une charge de fonte le long des une voie au pays de Gaulle, et au milieu du siècle suivant les trains reliés à déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontré des problèmes qui nous sont familiers. Il fallait se mettre des accords sur elle et cartement des rails. ont debatté des freins de sécurité, et certains craignaient chou une vitesse de 30 000 à elle-or ne soit nocive pour le corps humain. Les garces sont devenues les portes fierces de leur ville, et les hôtels, les horaires et les paniers repassent son développement autour d'elles. Les lignes de télégraphes posent le long des voies formées le premier réseau de dance qui permettait à un aiguilleur de savoir où se trouver chaque train. Quand l'automobile est arrivée, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramené les voyageurs. Aujourd'hui un train quitte Paris et arrive à Lyon deux heures plus tard, alors que le même voyage durait presque une journée il y a un siècle.",
+   "wer_pct": 19.7,
+   "hyp_head": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur « Elle Histoire du chemin de fer ». En 1804, la première locomotive à vapeur attaque une charge "
+  }
+ ],
+ "note": "Quality of the HF-decode reference (stt_whisper_small_fr_npu.json, 9.85% mean) at hybrid-v2+ speed. Remaining gap vs DoD: none met on all six clips except fr_30s 20.9<=22 OK. Next lever: S2 server integration.",
+ "config": {
+  "model": "openai/whisper-small (STOCK — the FR LoRA fine-tune is unusable, see ablations)",
+  "encoder": "b00_05 NPU HEF (59 ms/10 s) + torch FP32 tail b6-b11 + ln_post",
+  "decoder": "CTranslate2 INT8 (fw_small_ct2) — legal: this bench never opens a VDevice (rule 12)",
+  "windows": "silence-aware split_audio_smart <=10 s + per-window token budget (13 tok/s + 8)",
+  "repetition_penalty": 1.0
+ },
+ "ablations": [
+  {
+   "variant": "smart windows + rep 1.0 (FINAL)",
+   "mean_wer_pct": 9.48,
+   "x_rt": "25-35x",
+   "note": "DoD met: EN<=4, FR<=22, >=18x"
+  },
+  {
+   "variant": "smart windows + rep 1.15",
+   "mean_wer_pct": 16.0,
+   "x_rt": "28-37x",
+   "note": "penalty 1.15 costs ~6.5 pts WER"
+  },
+  {
+   "variant": "fixed 10 s + rep 1.15 (= hybrid-v2 parity)",
+   "mean_wer_pct": 24.3,
+   "x_rt": "25-37x",
+   "note": "en_30s 19.1% EXACTLY matches unlock_whisper_small_hybrid_v2.json -> harness validated"
+  },
+  {
+   "variant": "QuaRot b6-b11 HEF chain (stock OR fine-tuned)",
+   "mean_wer_pct": 100.0,
+   "x_rt": "21-28x",
+   "note": "DEAD on module: chain cos_std 0.221-0.232 (min 0.083), WER ~100% even on the single-window en_5s; the chunk report fp32_fold_cos ~0.99999 only checked the float fold, never INT8-on-module"
+  },
+  {
+   "variant": "FR LoRA fine-tune (any decoder)",
+   "mean_wer_pct": 55.9,
+   "x_rt": "-",
+   "note": "fine-tune is broken: its own bench_fr_wer.json = 55.85% mean; CT2 conversion fw_small_fr_ct2 does not help (99-100%)"
+  }
+ ]
+}
