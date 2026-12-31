@@ -530,3 +530,30 @@ class TestVisionVlmEndpoints(unittest.TestCase):
         finally:
             server.shutdown()
             sup.shutdown()
+
+
+class TestNmsLayouts(unittest.TestCase):
+    def test_hailo_onchip_c_5_n_layout(self):
+        """Real yolov8n.hef layout: (C, 5, N) columns -> must decode like (C, N, 5)."""
+        import numpy as np
+        boxes = np.zeros((80, 5, 100), dtype=np.float32)
+        boxes[14, :, 0] = [0.1, 0.2, 0.5, 0.6, 0.9]   # class 14, one confident box
+        dets = decode_yolo_nms(boxes, img_hw=(480, 640), score_thresh=0.5)
+        self.assertEqual(len(dets), 1)
+        self.assertEqual(dets[0]["class_id"], 14)
+        self.assertEqual(dets[0]["bbox"], [128.0, 48.0, 384.0, 240.0])  # [x1,y1,x2,y2] pixel space
+
+
+class TestFlatHailoNms(unittest.TestCase):
+    def test_packed_501_layout(self):
+        import numpy as np
+        flat = np.zeros(80 * 501, dtype=np.float32)
+        rows = flat.reshape(80, 501)
+        rows[14, 0] = 1.0                       # count
+        rows[14, 1:6] = [0.1, 0.2, 0.5, 0.6, 0.9]   # y1,x1,y2,x2,score (ASUS order)
+        rows[0, 0] = 1.0
+        rows[0, 1:6] = [0.05, 0.05, 0.2, 0.2, 0.3]
+        dets = decode_yolo_nms({"nms": flat}, img_hw=(480, 640), score_thresh=0.5)
+        self.assertEqual(len(dets), 1)          # 0.3 dropped by the threshold
+        self.assertEqual(dets[0]["class_id"], 14)
+        self.assertEqual(dets[0]["bbox"], [128.0, 48.0, 384.0, 240.0])

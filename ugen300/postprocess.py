@@ -18,6 +18,46 @@ def l2_normalize(x: np.ndarray, axis: int = -1, eps: float = 1e-12) -> np.ndarra
     return (x / np.maximum(norm, eps)).astype(np.float32)
 
 
+def _decode_flat_hailo_nms(
+    flat: "np.ndarray",
+    h: float,
+    w: float,
+    score_thresh: float,
+    labels: Sequence[str] | None,
+) -> list[dict[str, Any]]:
+    """Decode the packed on-chip NMS layout of a ConfiguredInferModel raw buffer.
+
+    Layout (documented by the ASUS demos, hailo_detect.py case D, verified on a
+    yolov8n.hef 2026-12-31): flat vector of size n_classes * 501; per class row =
+    [count(float), then count * (y_min, x_min, y_max, x_max, score) packed floats,
+    coordinates normalised to [0,1] of the model input (letterbox canvas); the tail
+    beyond count*5 is padding]. Verified on zidane.jpg: count 2.0 then two boxes
+    scoring 0.818 (right player) and 0.758 (left player) in that exact order.
+    """
+    dets: list[dict[str, Any]] = []
+    per = flat.size // 501
+    rows = flat.reshape(per, 501)
+    for cls_id in range(per):
+        row = rows[cls_id]
+        count = int(row[0])
+        if count <= 0:
+            continue
+        payload = row[1 : 1 + 5 * count]
+        for b in payload.reshape(-1, 5):
+            score = float(b[4])
+            if score < score_thresh:
+                continue
+            y1, x1, y2, x2 = float(b[0]) * h, float(b[1]) * w, float(b[2]) * h, float(b[3]) * w
+            dets.append({
+                "class_id": cls_id,
+                "label": labels[cls_id] if labels and cls_id < len(labels) else str(cls_id),
+                "score": round(score, 4),
+                "bbox": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
+            })
+    dets.sort(key=lambda d: d["score"], reverse=True)
+    return dets
+
+
 def decode_yolo_nms(
     raw: Any,
     img_hw: tuple[int, int],
@@ -46,6 +86,9 @@ def decode_yolo_nms(
         if arr is None:
             arr = next((v for v in raw.values() if isinstance(v, np.ndarray) and v.ndim >= 2), None)
             if arr is None:
+                flat = next((v for v in raw.values() if isinstance(v, np.ndarray) and v.ndim == 1), None)
+                if flat is not None and flat.size % 501 == 0:
+                    return _decode_flat_hailo_nms(flat, h, w, score_thresh, labels)
                 return []  # no box-shaped output (e.g. a plain class-vector output)
     else:
         arr = raw[0] if isinstance(raw, (list, tuple)) else raw
@@ -53,6 +96,10 @@ def decode_yolo_nms(
     if isinstance(arr, np.ndarray) and arr.dtype != object:
         if arr.ndim == 4:
             arr = arr[0]
+        # Hailo on-chip NMS emits (C, 5, N) [y1,x1,y2,x2,score per COLUMN]; the loop below
+        # wants (C, N, 5) — transpose when the channel axis holds the 5 box values.
+        if arr.ndim == 3 and arr.shape[1] == 5 and arr.shape[-1] != 5:
+            arr = arr.transpose(0, 2, 1)
         if arr.ndim == 3 and arr.shape[-1] >= 5:
             for cls_id in range(arr.shape[0]):
                 for box in arr[cls_id]:

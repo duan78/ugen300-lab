@@ -402,24 +402,39 @@ def _worker_main(
             elif cmd == "vision_infer":
                 # non-GenAI vision HEF: several coexist alongside the resident GenAI model
                 try:
-                    import base64
-
                     import numpy as np
 
-                    from .vision import VisionEngine
+                    from .vision import NmsVStreamEngine, VisionEngine
 
                     hef_stem = str(req.get("hef") or "yolov8n")
                     eng = vision_engines.get(hef_stem)
                     if eng is None:
                         cand = hef_stem if dev.mock else _find_vision_hef(hef_stem)
+                        # vstreams (ConfigureParams+InferVStreams) is NOT supported on the USB
+                        # device (HAILO_NOT_IMPLEMENTED, verified; the ASUS demos switched to
+                        # InferModel for the same reason) -> ConfiguredInferModel raw buffers
+                        # + the flat 501-layout NMS parser (postprocess, ASUS-documented order)
                         eng = VisionEngine(cand, device=dev, pool_size=8, native_output=False)
                         vision_engines[hef_stem] = eng
                     img = _decode_image_b64(req.get("image_b64", ""))
-                    outs = eng.infer(eng.prepare_image(img))
+                    prep = eng.prepare_image(img)
+                    outs = eng.infer(prep)
                     from .postprocess import decode_yolo_nms
 
-                    dets = decode_yolo_nms(outs, img_hw=(img.shape[0], img.shape[1]),
+                    ih, iw = img.shape[0], img.shape[1]
+                    th, tw = prep.shape[:2]
+                    # NMS fractions are relative to the letterbox canvas: decode there, remap back
+                    dets = decode_yolo_nms(outs, img_hw=(th, tw),
                                            score_thresh=float(req.get("score_thresh", 0.25)))
+                    scale = min(tw / iw, th / ih)
+                    nh, nw = int(round(ih * scale)), int(round(iw * scale))
+                    pl, pt = (tw - nw) // 2, (th - nh) // 2
+                    for d in dets:
+                        x1, y1, x2, y2 = d["bbox"]
+                        d["bbox"] = [round(max(0, x1 - pl) * iw / max(1, nw), 1),
+                                     round(max(0, y1 - pt) * ih / max(1, nh), 1),
+                                     round(min(tw, x2 - pl) * iw / max(1, nw), 1),
+                                     round(min(th, y2 - pt) * ih / max(1, nh), 1)]
                     send({"event": "vision", "hef": hef_stem, "detections": dets})
                 except Exception as e:  # noqa: BLE001
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})

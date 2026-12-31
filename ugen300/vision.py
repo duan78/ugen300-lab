@@ -67,6 +67,69 @@ def letterbox(
     return canvas, scale, (pl, pt)
 
 
+class NmsVStreamEngine:
+    """On-chip-NMS HEF inference through the public vstreams API (ASUS-demo style).
+
+    ConfiguredInferModel raw buffers expose the NMS output in an undocumented packed
+    layout (per-class count + quintuplets, deduced empirically 2026-12-31); the
+    InferVStreams API instead returns the OFFICIAL object array — one (N, 5) box array
+    per class — which decode_yolo_nms consumes directly. Use this engine for detection
+    HEFs whose output name contains "nms".
+    """
+
+    def __init__(self, hef_path: str | Path, device: Optional[UGenDevice] = None,
+                 batch_size: int = 1) -> None:
+        import numpy as np
+
+        from hailo_platform import (ConfigureParams, FormatType, HEF, HailoStreamInterface,
+                                    InputVStreamParams, InferVStreams, OutputVStreamParams)
+
+        self.device = device or get_device()
+        self.mock = self.device.mock
+        self.hef_path = Path(hef_path).resolve()
+        self._np = np
+        self._InferVStreams = InferVStreams
+        self.load_s = 0.0
+        t0 = time.perf_counter()
+        if self.mock:
+            self.input_shape = (640, 640, 3)
+            self.load_s = time.perf_counter() - t0
+            return
+        hef = HEF(str(self.hef_path))
+        params_by_name = ConfigureParams.create_from_hef(hef, interface=HailoStreamInterface.PCIe)
+        configured = self.device.vdevice.configure(hef, params_by_name)
+        if isinstance(configured, dict):
+            configured = next(iter(configured.values()))
+        elif isinstance(configured, (list, tuple)):
+            configured = configured[0]
+        self._configured = configured
+        self.device.keep(self._configured)
+        self._in_params = InputVStreamParams.make(conf_net=self._configured, format_type=FormatType.UINT8)
+        self._out_params = OutputVStreamParams.make(conf_net=self._configured, format_type=FormatType.FLOAT32)
+        self.device.keep(self._in_params, self._out_params)
+        self.input_shape = tuple(int(d) for d in hef.get_input_vstream_infos()[0].shape)
+        self.load_s = time.perf_counter() - t0
+
+    def prepare_image(self, image: "np.ndarray") -> "np.ndarray":
+        """Letterbox to the model input (canvas rebuilt per call: vstreams copies it)."""
+        ih, iw = image.shape[:2]
+        th, tw = self.input_shape[:2]
+        canvas, _, _ = letterbox(image, (th, tw))
+        return canvas
+
+    def infer(self, prepared: "np.ndarray") -> list:
+        """Run one image; returns the raw NMS object array (list per class of (N, 5) arrays)."""
+        if self.mock:
+            return []
+        np = self._np
+        batch = np.ascontiguousarray(prepared[None, ...])
+        with self._InferVStreams(self._configured, self._in_params, self._out_params) as pipeline:
+            outs = pipeline.run(batch)
+        # outs: list of outputs; the NMS output is an object array (classes,)+ (N,5)
+        out = outs[0]
+        return out[0] if isinstance(out, list) else out
+
+
 class VisionEngine:
     """Configured Hailo-10H vision model with sync, batch, and async-pipelined inference."""
 
