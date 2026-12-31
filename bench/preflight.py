@@ -41,10 +41,15 @@ def ps(cmd: str, timeout=20) -> str:
 
 def powercfg_values(setting: str) -> dict:
     # /qh also shows hidden settings (USB 3 Link Power Management is hidden by default).
+    # powercfg writes in the OEM code page (CP850 here): decode it explicitly, otherwise a UTF-8
+    # default (PYTHONUTF8=1, Python 3.15+ on Windows) turns the NBSP before ':' into U+FFFD, the
+    # regex below silently misses and the check reports a false FAIL.
     out = subprocess.run(["powercfg", "/qh", "SCHEME_CURRENT", USB_SUBGROUP, setting],
-                         capture_output=True, text=True, timeout=15, errors="replace").stdout
-    ac = re.search(r"(?:AC Power Setting Index|courant alternatif)\s*:\s*0x([0-9a-fA-F]+)", out)
-    dc = re.search(r"(?:DC Power Setting Index|courant continu)\s*:\s*0x([0-9a-fA-F]+)", out)
+                         capture_output=True, text=True, timeout=15, errors="replace",
+                         encoding="oem" if os.name == "nt" else None).stdout
+    sep = r"[\s\ufffd]*"
+    ac = re.search(r"(?:AC Power Setting Index|courant alternatif)" + sep + r":" + sep + r"0x([0-9a-fA-F]+)", out)
+    dc = re.search(r"(?:DC Power Setting Index|courant continu)" + sep + r":" + sep + r"0x([0-9a-fA-F]+)", out)
     return {"ac": int(ac.group(1), 16) if ac else None, "dc": int(dc.group(1), 16) if dc else None}
 
 
