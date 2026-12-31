@@ -12,6 +12,7 @@ Covers:
 """
 import os
 import unittest
+from pathlib import Path
 
 os.environ.setdefault("MOCKUGEN", "1")
 
@@ -270,6 +271,9 @@ class TestBenchCommon(unittest.TestCase):
         r2 = subprocess.run([_sys.executable, "-c", code2], capture_output=True, text=True,
                             cwd=".", env={**_os.environ, "MOCKUGEN": "1"})
         self.assertEqual(r2.returncode, 1)  # fail() recorded -> 1
+        junk = Path("bench/results/vision_m.json")  # fail() wrote a result JSON: don't leave it
+        if junk.exists():
+            junk.unlink()
 
 
 class TestTranscriptionsEndpoint(unittest.TestCase):
