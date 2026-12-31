@@ -1,0 +1,24 @@
+# Diagnostic UGen300 — 2026-12-31_1150 (carte usb/009:006, HailoRT 5.5.0)
+## hailortcli scan
+Hailo Devices:
+[-] Device: usb/009:006
+
+## fw-control identify
+Executing on device: usb/009:006
+Identifying board
+Control Protocol Version: 2
+Firmware Version: 5.5.0 (release,app)
+Logger Version: 0
+Device Architecture: HAILO10H
+
+
+## hailo_doctor (lecture seule, a96020183/ugen300-watchdog)
+Found: chip hailo10h, driver 5.5.0, HailoRT 5.5.0, firmware 5.5.0, kernel 7.0.0-44-generic
+
+No problem found: the chip answers, and its driver, library and firmware fit together.
+
+Worth checking: hailo_platform is not visible to this Python
+  That only matters for Python programs that import it. A virtual environment does not see the
+  system packages by itself.
+     $ python3 -m venv --system-site-packages <new venv>      <- changes the system
+

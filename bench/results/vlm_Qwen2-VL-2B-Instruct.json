@@ -3,31 +3,31 @@
     "model": "Qwen2-VL-2B-Instruct",
     "status": "ok",
     "size_mb": 3132.8,
-    "load_s": 13.625067410001066,
+    "load_s": 10.246953949041199,
     "frame_shape": [
       336,
       336,
       3
     ],
-    "max_generated_tokens": 128,
+    "max_generated_tokens": 32,
     "cases": [
       {
         "case": "caption",
         "text_tokens": 6.0,
-        "output_tokens": 129.0,
-        "ttft_s": 1.0308841920050327,
-        "total_s": 19.093020931002684,
-        "decode_tok_s": 7.086647712263045,
-        "tok_s_end_to_end": 6.756395463356645,
+        "output_tokens": 33.0,
+        "ttft_s": 1.0335165089927614,
+        "total_s": 5.5730297199916095,
+        "decode_tok_s": 7.0492139823421525,
+        "tok_s_end_to_end": 5.921375204876834,
         "runs": [
           {
             "text_tokens": 6,
-            "output_tokens": 129,
-            "ttft_s": 1.0308841920050327,
-            "total_s": 19.093020931002684,
-            "decode_tok_s": 7.086647712263045,
-            "tok_s_end_to_end": 6.756395463356645,
-            "answer": "The image depicts two individuals standing in what appears to be a stadium or a large indoor arena. Both individuals are dressed in formal attire, suggesting they might be part of a sports team or a corporate event. The person on the left is wearing a dark suit with a light-colored shirt and a tie, while the person on the right is dressed in a similar style but with a darker suit and a tie. They are both pointing towards something in front of them, indicating they are either directing the audience or engaging in a conversation.\n\nThe background is blurred, with colors that suggest a vibrant and lively atmosphere, possibly indicating a sports event or a public"
+            "output_tokens": 33,
+            "ttft_s": 1.0335165089927614,
+            "total_s": 5.5730297199916095,
+            "decode_tok_s": 7.0492139823421525,
+            "tok_s_end_to_end": 5.921375204876834,
+            "answer": "The image depicts two individuals standing in what appears to be a stadium or a large indoor arena. Both individuals are dressed in formal attire, suggesting they might be part<|im_end|>"
           }
         ]
       },
@@ -35,19 +35,19 @@
         "case": "count",
         "text_tokens": 13.0,
         "output_tokens": 9.0,
-        "ttft_s": 1.024148021999281,
-        "total_s": 2.1638352519948967,
-        "decode_tok_s": 7.01946971892523,
-        "tok_s_end_to_end": 4.1592815311159494,
+        "ttft_s": 1.0229468250181526,
+        "total_s": 2.1929091960191727,
+        "decode_tok_s": 6.837826752628974,
+        "tok_s_end_to_end": 4.104137105329241,
         "runs": [
           {
             "text_tokens": 13,
             "output_tokens": 9,
-            "ttft_s": 1.024148021999281,
-            "total_s": 2.1638352519948967,
-            "decode_tok_s": 7.01946971892523,
-            "tok_s_end_to_end": 4.1592815311159494,
-            "answer": "There are two people in the image."
+            "ttft_s": 1.0229468250181526,
+            "total_s": 2.1929091960191727,
+            "decode_tok_s": 6.837826752628974,
+            "tok_s_end_to_end": 4.104137105329241,
+            "answer": "There are two people in the image.<|im_end|>"
           }
         ]
       }

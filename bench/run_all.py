@@ -198,6 +198,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--only", nargs="*", default=["vision", "llm", "vlm", "stt"])
 ap.add_argument("--model", help="substring filter on the model file name")
 ap.add_argument("--quick", action="store_true", help="fewer frames / repeats, for a smoke test")
+ap.add_argument("--isolated", action="store_true",
+                help="run each bench script in an isolated child process (watchdog)")
 a = ap.parse_args()
 
 if not bc.AUDIO.glob("*.wav"):
@@ -216,7 +218,8 @@ for t in targets:
         print(">>> device reset between models", flush=True)
         reset_device()
     script = "bench_whisper.py" if kind == "stt" else f"bench_{kind}.py"
-    codes.append(run(script, t, extra.get(kind, [])))
+    extra_args = extra.get(kind, []) + (["--isolated"] if a.isolated else [])
+    codes.append(run(script, t, extra_args))
 
 build_report()
 sys.exit(max(codes) if codes else 0)
