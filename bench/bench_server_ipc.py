@@ -140,12 +140,12 @@ def phase_server(port: int, reps: int) -> dict:
 
 def merge() -> None:
     micro_p = RES / "server_ipc_micro.json"
-    serv_p = RES / "server_ipc.json"
+    runs_p = RES / "server_ipc_server_runs.json"
     merged: dict = {}
     if micro_p.exists():
         merged["micro"] = json.loads(micro_p.read_text(encoding="utf-8"))
-    if serv_p.exists():
-        merged.update(json.loads(serv_p.read_text(encoding="utf-8")))
+    if runs_p.exists():
+        merged.update(json.loads(runs_p.read_text(encoding="utf-8")))
     merged["host"] = bc.host_info()
     (RES / "server_ipc.json").write_text(json.dumps(merged, indent=2), encoding="utf-8")
     print(f"[saved] {RES / 'server_ipc.json'}")
