@@ -1,0 +1,57 @@
+{
+  "questions": 19,
+  "chunks": 352,
+  "topk": 20,
+  "summary": {
+    "bm25": {
+      "recall5": 0.456,
+      "hit5": 0.789,
+      "mrr10": 0.579,
+      "ndcg5": 0.447
+    },
+    "rrf_bm25_e5": {
+      "recall5": NaN,
+      "hit5": NaN,
+      "mrr10": NaN,
+      "ndcg5": NaN
+    },
+    "rrf+rerank_server": {
+      "recall5": 0.265,
+      "hit5": 0.632,
+      "mrr10": 0.519,
+      "ndcg5": 0.322
+    },
+    "rerank_latency_ms_mean": 1073.5,
+    "rerank_latency_ms_p50": 753.4
+  },
+  "per_q": [
+    6857.3,
+    747.4,
+    756.6,
+    753.4,
+    751.9,
+    752.8,
+    754.6,
+    756.7,
+    748.4,
+    756.0,
+    745.2,
+    757.3,
+    749.7,
+    758.1,
+    753.6,
+    737.3,
+    746.4,
+    761.3,
+    752.1
+  ],
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrog\u00e9 (hailortcli volontairement non utilis\u00e9)",
+    "hailort_python": "5.5.0"
+  }
+}

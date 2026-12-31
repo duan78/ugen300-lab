@@ -221,6 +221,8 @@ def main() -> None:
         d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
         d["npu"] = res
         p.write_text(json.dumps(d, indent=2), encoding="utf-8")
+    sys.path.insert(0, str(ROOT / "bench"))
+    import bench.bench_common as bc  # after ORT work: safe hailo import order
     bc.exit_now()
 
 

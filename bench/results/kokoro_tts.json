@@ -17,5 +17,29 @@
     "machine": "NucBox_EVO-X2",
     "module": "non interrog\u00e9 (hailortcli volontairement non utilis\u00e9)",
     "hailort_python": "5.5.0"
+  },
+  "npu": {
+    "mode": "npu",
+    "text": "The UGen300 runs this text-to-speech encoder directly on the neural module.",
+    "wav": "kokoro_tts_npu.wav",
+    "samples": 167400,
+    "duration_s": 6.97,
+    "encoder_s": 0.027,
+    "hef": "kokoro-albert-encoder.hef",
+    "enc_cos_vs_cpu": 0.7668,
+    "hef_io": {
+      "input_shape": [
+        1,
+        128,
+        128
+      ],
+      "output_shape": [
+        [
+          1,
+          128,
+          512
+        ]
+      ]
+    }
   }
 }
