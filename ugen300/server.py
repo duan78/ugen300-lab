@@ -253,6 +253,17 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional
     return fields
 
 
+def _is_hailo_fatal(e: BaseException) -> bool:
+    """True for HailoRT exceptions that leave the device/engine unusable (NEXT_WORKSTREAMS
+    rules 2/11): after HailoRTInvalidOperationException (e.g. a second concurrent generate
+    -> HAILO_INVALID_OPERATION(6)) the LLM object stays dead until the process restarts, and
+    COMMUNICATION_CLOSED / LIBUSB failures mean the USB link itself is gone. In both cases
+    the worker must die (os._exit) so the supervisor respawns a fresh worker — swallowing
+    the error would serve an infinite series of identical failures instead."""
+    n = type(e).__name__
+    return n.startswith("Hailo") or "hailo" in type(e).__module__.lower()
+
+
 def _worker_main(
     model_path: str,
     kv_dir: Optional[str] = None,
@@ -382,6 +393,8 @@ def _worker_main(
                     vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
                     send({"event": "embeddings", "data": [v.tolist() for v in vecs]})
                 except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "transcribe":
                 try:
@@ -398,6 +411,8 @@ def _worker_main(
                     res["language"] = language
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "vision_infer":
                 # non-GenAI vision HEF: several coexist alongside the resident GenAI model
@@ -437,6 +452,8 @@ def _worker_main(
                                      round(min(th, y2 - pt) * ih / max(1, nh), 1)]
                     send({"event": "vision", "hef": hef_stem, "detections": dets})
                 except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "vlm_analyze":
                 if engine is None or engine_type != "vlm":
@@ -452,6 +469,8 @@ def _worker_main(
                                          temperature=float(req.get("temperature", 0.2)))
                     send({"event": "vlm", **res})
                 except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "chat":
                 if engine is None:
@@ -500,6 +519,8 @@ def _worker_main(
                                 send({"event": "chunk", "kind": kind, "delta": clean})
                         send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
                 except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             else:
                 send({"event": "error", "error": f"unknown cmd: {cmd}"})
@@ -582,6 +603,8 @@ def _stt_worker_main(backend: str, model: Optional[str]) -> None:
                     res = tr.transcribe(pcm, language=str(req.get("language") or "fr"))
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             else:
                 send({"event": "error", "error": f"unknown cmd: {req.get('cmd')}"})

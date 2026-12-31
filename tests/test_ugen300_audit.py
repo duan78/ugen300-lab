@@ -657,3 +657,44 @@ class TestServeApiKeyCli(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestHailoFatalWorkerRespawn(unittest.TestCase):
+    """V3 (NEXT_WORKSTREAMS rule 11): a HailoRT engine-fatal error must terminate the worker
+    (the LLM object stays dead until the process restarts) and the supervisor must respawn and
+    serve the next request. _is_hailo_fatal is unit-tested; the respawn path is exercised by
+    killing the worker mid-flight — the exact state a hailo-fatal os._exit(1) leaves behind."""
+
+    def test_hailo_fatal_error_detected(self):
+        from ugen300.server import _is_hailo_fatal
+
+        class FakeHailoRTInvalidOperationException(RuntimeError):
+            __module__ = 'hailo_platform.err'
+
+        self.assertTrue(_is_hailo_fatal(FakeHailoRTInvalidOperationException('Invalid operation')))
+        self.assertFalse(_is_hailo_fatal(ValueError('bad request')))
+        self.assertFalse(_is_hailo_fatal(RuntimeError('no VLM resident')))
+
+    def test_worker_death_recovers_and_next_request_served(self):
+        import json as _json
+        from ugen300.server import create_server
+
+        import threading
+        server, sup = create_server(host='127.0.0.1', port=0, model='mock-llm.hef')
+        # socketserver.shutdown() blocks forever if serve_forever never ran: start it like
+        # every other endpoint test does
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            sup._ensure_worker_unlocked()
+            self.assertIsNotNone(sup._proc)
+            # simulate the hailo-fatal exit path (our change os._exit(1)s the worker)
+            sup._proc.kill()
+            sup._proc.wait(timeout=10)
+            sup._resp_q.put(None)  # what the reader thread pushes on EOF
+            req = {'messages': [{'role': 'user', 'content': 'hello'}], 'max_tokens': 4}
+            events = [m.get('event') for m in sup.chat_stream(req)]
+            self.assertIn('done', events)
+            self.assertGreaterEqual(sup.recover_count, 1)
+        finally:
+            sup.shutdown()
+            server.shutdown()
+
