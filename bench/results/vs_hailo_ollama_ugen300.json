@@ -1,0 +1,34 @@
+{
+  "Llama3.2-1B-Instruct": {
+    "swap_s": 4.67,
+    "cold": {
+      "wall_s": 12.77,
+      "ttft_ms": 353.9,
+      "tok_s": 10.32,
+      "context_tokens": 174
+    },
+    "warm": {
+      "wall_s": 12.77,
+      "ttft_ms": 341.0,
+      "tok_s": 10.32,
+      "context_tokens": 174
+    },
+    "ram_used_mb": 1246.3
+  },
+  "Qwen2.5-1.5B-Instruct": {
+    "swap_s": 7.14,
+    "cold": {
+      "wall_s": 18.53,
+      "ttft_ms": 376.9,
+      "tok_s": 7.06,
+      "context_tokens": 169
+    },
+    "warm": {
+      "wall_s": 18.52,
+      "ttft_ms": 370.2,
+      "tok_s": 7.07,
+      "context_tokens": 169
+    },
+    "ram_used_mb": 2241.8
+  }
+}

@@ -1,14 +1,19 @@
 {
-  "joined_hef_mb": 7.67,
-  "single_hef_mb": 3.5,
+  "joined_hef_mb": 7.79,
+  "single_hef_mb": 3.55,
   "joined_inputs": [
     "mnv4b/input_layer1",
     "mnv4a/input_layer1"
   ],
-  "single_alone_sync_fps": 307.8,
-  "joined_sync_pairs_per_s": 210.8,
-  "two_hefs_alternating_sync_pairs_per_s": 150.3,
-  "joined_async8_pairs_per_s": 488.7,
-  "two_hefs_async8_pairs_per_s": 543.9,
-  "single_alone_async8_fps": 1187.9
+  "single_alone_sync_fps": 363.3,
+  "joined_sync_pairs_per_s": 238.8,
+  "two_hefs_alternating_sync_pairs_per_s": 180.2,
+  "joined_async32_pairs_per_s": 475.4,
+  "two_hefs_async32_pairs_per_s": 711.8,
+  "single_alone_async32_fps": 1367.6,
+  "async_depths": {
+    "joined": 32,
+    "two_hefs": 32,
+    "single_alone": 32
+  }
 }

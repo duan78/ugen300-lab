@@ -1,0 +1,42 @@
+{
+  "Llama3.2-1B-Instruct": {
+    "cold": {
+      "wall_s": 19.45,
+      "load_s": 0.0,
+      "prompt_s": 0.0,
+      "eval_s": 0.0,
+      "tokens": 129,
+      "tok_s": null,
+      "ttft_s": 0.0
+    },
+    "warm": {
+      "wall_s": 12.91,
+      "load_s": 0.0,
+      "prompt_s": 0.0,
+      "eval_s": 0.0,
+      "tokens": 129,
+      "tok_s": null,
+      "ttft_s": 0.0
+    }
+  },
+  "Qwen2.5-1.5B-Instruct": {
+    "cold": {
+      "wall_s": 26.73,
+      "load_s": 0.0,
+      "prompt_s": 0.0,
+      "eval_s": 0.0,
+      "tokens": 129,
+      "tok_s": null,
+      "ttft_s": 0.0
+    },
+    "warm": {
+      "wall_s": 17.69,
+      "load_s": 0.0,
+      "prompt_s": 0.0,
+      "eval_s": 0.0,
+      "tokens": 129,
+      "tok_s": null,
+      "ttft_s": 0.0
+    }
+  }
+}
