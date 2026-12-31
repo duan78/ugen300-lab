@@ -16,6 +16,8 @@ import unittest
 from urllib.request import HTTPError, Request, urlopen
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # direct `python tests/...` runs: bench imports
+
 os.environ.setdefault("MOCKUGEN", "1")
 
 from ugen300.llm import (  # noqa: E402
@@ -210,9 +212,6 @@ class TestServerModelResolution(unittest.TestCase):
         self.assertGreater(srv.GEN_LINE_STALL_TIMEOUT_S, 0)
         self.assertGreaterEqual(srv.GEN_FIRST_LINE_TIMEOUT_S, srv.GEN_LINE_STALL_TIMEOUT_S)
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestToolsSeedPlumbing(unittest.TestCase):
@@ -557,3 +556,104 @@ class TestFlatHailoNms(unittest.TestCase):
         self.assertEqual(len(dets), 1)          # 0.3 dropped by the threshold
         self.assertEqual(dets[0]["class_id"], 14)
         self.assertEqual(dets[0]["bbox"], [128.0, 48.0, 384.0, 240.0])
+
+
+class TestServeApiKeyCli(unittest.TestCase):
+    """Z1 (NEXT_WORKSTREAMS.md): `ugen300 serve --api-key/--cors-origin` must forward to create_server."""
+
+    def _cli_args(self, extra):
+        from ugen300 import cli
+        import contextlib, io
+        buf = io.StringIO()
+        # Build the same namespace cmd_serve receives, without running serve_forever.
+        import argparse
+        ap = argparse.ArgumentParser(prog="ugen300")
+        sub = ap.add_subparsers(dest="cmd", required=True)
+        ps = sub.add_parser("serve")
+        ps.add_argument("--model")
+        ps.add_argument("--host", default="127.0.0.1")
+        ps.add_argument("--port", type=int, default=8470)
+        ps.add_argument("--kv-dir")
+        ps.add_argument("--embed-hef")
+        ps.add_argument("--embed-tables")
+        ps.add_argument("--embed-tokenizer")
+        ps.add_argument("--lora", default="")
+        ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "mock"])
+        ps.add_argument("--stt-model")
+        ps.add_argument("--api-key")
+        ps.add_argument("--cors-origin", default="*")
+        return ap.parse_args(extra)
+
+    def test_cmd_serve_forwards_api_key_and_cors(self):
+        import argparse
+        from ugen300 import cli
+        captured = {}
+
+        class FakeServer:
+            def serve_forever(self):
+                raise KeyboardInterrupt
+
+            def server_close(self):
+                pass
+
+        class FakeSup:
+            active_model = "mock-llm.hef"
+
+            def shutdown(self):
+                pass
+
+        real_create = cli.__dict__.get("create_server")
+
+        def fake_create_server(**kw):
+            captured.update(kw)
+            return FakeServer(), FakeSup()
+
+        import ugen300.server as srvmod
+        orig = srvmod.create_server
+        srvmod.create_server = fake_create_server
+        try:
+            ns = argparse.Namespace(model="mock-llm.hef", host="127.0.0.1", port=8471, kv_dir=None,
+                                    embed_hef=None, embed_tables=None, embed_tokenizer=None, lora="",
+                                    stt_backend="mock", stt_model=None, api_key="toto", cors_origin="http://x")
+            cli.cmd_serve(ns)
+        finally:
+            srvmod.create_server = orig
+        self.assertEqual(captured.get("api_key"), "toto")
+        self.assertEqual(captured.get("cors_origin"), "http://x")
+
+    def test_serve_parser_exposes_flags(self):
+        import subprocess
+        import sys
+        out = subprocess.run([sys.executable, "-m", "ugen300.cli", "serve", "--help"],
+                             capture_output=True, text=True, timeout=60, env={"MOCKUGEN": "1", "PATH": __import__("os").environ["PATH"], "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")})
+        self.assertIn("--api-key", out.stdout)
+        self.assertIn("--cors-origin", out.stdout)
+
+    def test_api_key_gate_on_v1_endpoints(self):
+        server, sup = None, None
+        import json as _json
+        import threading
+        import urllib.request
+        from urllib.error import HTTPError
+        from ugen300.server import create_server
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef", api_key="toto")
+        port = server.server_address[1]
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        try:
+            with self.assertRaises(HTTPError) as ctx:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=30)
+            self.assertEqual(ctx.exception.code, 401)
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/models",
+                                         headers={"Authorization": "Bearer toto"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                self.assertEqual(r.status, 200)
+            # health stays open (not under /v1/)
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=30) as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            server.shutdown()
+            sup.shutdown()
+
+if __name__ == "__main__":
+    unittest.main()

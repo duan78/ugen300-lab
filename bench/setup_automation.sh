@@ -15,8 +15,8 @@ mkdir -p bench/results/automation
 
 # Make scripts executable
 chmod +x bench/run_all_benchmarks.sh
-chmod +x bench/ugeng300_monitor.py
-chmod +x bench/ugeng300_scheduler.py
+chmod +x bench/attic/ugeng300_monitor.py
+chmod +x bench/attic/ugeng300_scheduler.py
 
 # Create systemd service for monitoring
 cat > /tmp/ugeng300-monitor.service << 'EOF'
@@ -28,7 +28,7 @@ After=network.target
 Type=simple
 User=mini
 WorkingDirectory=/home/mini/ugen300-lab
-ExecStart=/home/mini/ugen300-lab/.venv/bin/python bench/ugeng300_monitor.py --monitor
+ExecStart=/home/mini/ugen300-lab/.venv/bin/python bench/attic/ugeng300_monitor.py --monitor
 Restart=always
 RestartSec=10
 
@@ -46,7 +46,7 @@ After=network.target
 Type=simple
 User=mini
 WorkingDirectory=/home/mini/ugen300-lab
-ExecStart=/home/mini/ugen300-lab/.venv/bin/python bench/ugeng300_scheduler.py
+ExecStart=/home/mini/ugen300-lab/.venv/bin/python bench/attic/ugeng300_scheduler.py
 Restart=always
 RestartSec=10
 
@@ -78,4 +78,4 @@ echo "To run benchmarks manually:"
 echo "  cd /home/mini/ugen300-lab && ./bench/run_all_benchmarks.sh"
 echo ""
 echo "To run monitoring manually:"
-echo "  cd /home/mini/ugen300-lab && .venv/bin/python bench/ugeng300_monitor.py --monitor"
+echo "  cd /home/mini/ugen300-lab && .venv/bin/python bench/attic/ugeng300_monitor.py --monitor"

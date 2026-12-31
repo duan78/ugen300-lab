@@ -15,9 +15,10 @@ dependencies = [
 [project.optional-dependencies]
 vision = ["opencv-python>=4.8", "pillow>=10.0"]
 embeddings = ["tokenizers>=0.19"]
-stt = ["ctranslate2>=4.0", "tokenizers>=0.19"]
+stt = ["ctranslate2>=4.0", "tokenizers>=0.19", "faster-whisper>=1.0", "av>=12"]
 export = ["torch>=2.1", "transformers>=4.40"]
-full = ["opencv-python>=4.8", "pillow>=10.0", "tokenizers>=0.19", "ctranslate2>=4.0"]
+full = ["opencv-python>=4.8", "pillow>=10.0", "tokenizers>=0.19", "ctranslate2>=4.0",
+        "faster-whisper>=1.0", "av>=12"]
 
 [project.scripts]
 ugen300 = "ugen300.cli:main"

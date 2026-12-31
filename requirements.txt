@@ -26,3 +26,8 @@ onnx-ir==1.2.0
 openai-whisper==20250625
 librosa==1.0.1
 timm==1.0.32
+
+# --- STT host backends (faster-whisper via ugen300.transcribe "host"; av for mp3/flac upload) ---
+faster-whisper==1.2.1
+ctranslate2==4.9.3
+av==12.3.0

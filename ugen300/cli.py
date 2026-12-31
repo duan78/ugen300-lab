@@ -47,6 +47,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         lora_name=args.lora,
         stt_backend=args.stt_backend,
         stt_model=args.stt_model,
+        api_key=args.api_key,
+        cors_origin=args.cors_origin,
     )
     print(f"[ugen300] Serving OpenAI API + Dashboard at http://{args.host}:{args.port} (model={sup.active_model})", flush=True)
     try:
@@ -165,6 +167,9 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "mock"],
                     help="STT backend for /v1/audio/transcriptions (default: auto)")
     ps.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir (npu-hybrid decoder)")
+    ps.add_argument("--api-key", help="Require 'Authorization: Bearer <key>' on /v1/* endpoints "
+                                     "(env fallback: UGEN_API_KEY)")
+    ps.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default: *)")
     ps.set_defaults(func=cmd_serve)
 
     pv = sub.add_parser("bench-vision", help="Benchmark vision HEF with reused bindings + async pipeline")
