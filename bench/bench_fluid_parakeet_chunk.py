@@ -170,7 +170,7 @@ def main():
             "load_s": round(load_s, 2),
             "results": rows,
         }
-        (ROOT / "bench" / "results" / "stt_fluid_parakeet_tdt.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+        (ROOT / "bench" / "results" / f"stt_fluid_parakeet_tdt_c{CHUNK_DIV}.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     finally:
         bc.exit_now(0)
 

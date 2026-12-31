@@ -29,10 +29,12 @@ ap.add_argument("--penalties", default="1.0,1.2,1.4")
 a = ap.parse_args()
 
 stt = Speech2Text(bc.get_vdevice(), str(Path(a.hef).resolve()))
+bc.keep(stt)
 rows = []
 for wav in a.wavs:
     p = Path(wav)
-    audio = np.frombuffer(wave.open(str(p), "rb").readframes(-1), dtype=np.int16).astype(np.float32) / 32768.0
+    with wave.open(str(p), "rb") as wf:
+        audio = np.frombuffer(wf.readframes(-1), dtype=np.int16).astype(np.float32) / 32768.0
     dur = len(audio) / 16000.0
     ref = p.with_suffix(".txt").read_text(encoding="utf-8")
     for pen in (float(x) for x in a.penalties.split(",")):
@@ -47,4 +49,6 @@ for wav in a.wavs:
                "chars": len(text)}
         rows.append(row)
         print(row, flush=True)
-Path("results", "whisper_penalty.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+bc.RESULTS.mkdir(parents=True, exist_ok=True)
+(bc.RESULTS / "whisper_penalty.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
+bc.exit_now(0)

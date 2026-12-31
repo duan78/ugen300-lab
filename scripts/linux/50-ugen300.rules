@@ -1,13 +1,9 @@
-// Allow user mini to run hailo_usb_loader (fw-update) via pkexec without password.
-// Scope: only the hailo_usb_loader binary, only for user mini.
+/* Secure Polkit rule for UGen300 firmware updates (group plugdev, exact binary & arg). */
 polkit.addRule(function(action, subject) {
-    if (action.id == "org.freedesktop.policykit.exec" &&
-        subject.user == "mini") {
-        var prog = action.lookup("program") || "";
-        var cl = action.lookup("command_line") || "";
-        if (prog.indexOf("hailo_usb_loader") != -1 ||
-            cl.indexOf("hailo_usb_loader") != -1) {
-            return polkit.Result.YES;
-        }
+    if (action.id === "org.freedesktop.policykit.exec" &&
+        subject.isInGroup("plugdev") &&
+        action.lookup("program") === "/usr/bin/hailo_usb_loader" &&
+        action.lookup("command_line") === "/usr/bin/hailo_usb_loader fw-update") {
+        return polkit.Result.YES;
     }
 });

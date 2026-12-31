@@ -55,7 +55,7 @@ for f in a.audios:
     texts = [s.text for s in segments]  # the generator runs here
     dur = time.time() - t0
     text = " ".join(texts).strip()
-    wer = word_error_rate(normalise(text), normalise(ref)) if ref else None
+    wer = word_error_rate(normalise(ref), normalise(text)) if ref else None
     rec = {"audio": Path(f).name, "audio_s": round(info.duration, 2),
            "processing_s": round(dur, 2), "realtime_factor": round(info.duration / dur, 2),
            "language": info.language, "wer": None if wer is None else round(100 * wer, 1),

@@ -47,6 +47,14 @@ class TestLinuxScripts(unittest.TestCase):
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0, f"{name}: {r.stderr}")
 
+    def test_scripts_have_lf_line_endings(self):
+        for name in self.SCRIPTS + ["50-ugen300.rules", "99-hailo-ugen300.rules", "ugen300-server.service"]:
+            p = os.path.join(LINUX, name)
+            if os.path.isfile(p):
+                with open(p, "rb") as fh:
+                    raw = fh.read()
+                self.assertNotIn(b"\r\n", raw, f"{name} contains CRLF line endings")
+
     def test_preflight_checks_hailortcli(self):
         self.assertIn("hailortcli", read(os.path.join(LINUX, "preflight.sh")))
 

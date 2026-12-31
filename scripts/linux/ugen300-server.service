@@ -1,0 +1,14 @@
+[Unit]
+Description=UGen300 OpenAI-Compatible NPU Server (Hailo-10H)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/ugen300-lab
+ExecStart=%h/ugen300-lab/.venv/bin/ugen300 serve --host 127.0.0.1 --port 8470 --kv-dir %h/ugen300-lab/_tmp/kv_cache
+Restart=on-failure
+RestartSec=5
+Environment=HAILO_REQUEST_TIMEOUT_SECONDS=120
+
+[Install]
+WantedBy=default.target

@@ -117,6 +117,21 @@ def cmd_bench_kv(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_inspect(args: argparse.Namespace) -> int:
+    from .hef import inspect_hef
+    print(json.dumps(inspect_hef(args.hef), indent=2, ensure_ascii=False))
+    return 0
+
+
+def cmd_clock(args: argparse.Namespace) -> int:
+    dev = get_device()
+    ok = dev.set_nnc_clock_mhz(args.mhz)
+    print(json.dumps({"ok": ok, "nnc_mhz": args.mhz, "telemetry": dev.telemetry().to_dict()}, indent=2))
+    if not dev.mock:
+        exit_now(0)
+    return 0
+
+
 def cmd_export_embed(args: argparse.Namespace) -> int:
     from .embeddings import export_embedding_tables
     out = export_embedding_tables(args.model_id, args.out_npz, out_tokenizer=args.tokenizer_json)
@@ -158,6 +173,14 @@ def main(argv: list[str] | None = None) -> int:
     pk.add_argument("--reps", type=int, default=35)
     pk.add_argument("--save", help="Optional output JSON path")
     pk.set_defaults(func=cmd_bench_kv)
+
+    pi = sub.add_parser("inspect", help="Inspect HEF v0-v3 binary metadata without opening USB device")
+    pi.add_argument("hef")
+    pi.set_defaults(func=cmd_inspect)
+
+    pc = sub.add_parser("clock", help="Set Hailo-10H NNC clock frequency (300, 450, 600 MHz)")
+    pc.add_argument("mhz", type=int, choices=[300, 450, 600])
+    pc.set_defaults(func=cmd_clock)
 
     pe = sub.add_parser("export-embed", help="Export HF BERT/E5 static embeddings to compact .npz for zero-PyTorch runtime")
     pe.add_argument("model_id")

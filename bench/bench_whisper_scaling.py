@@ -59,6 +59,7 @@ try:
 
     t0 = time.perf_counter()
     stt = Speech2Text(bc.get_vdevice(), hef)
+    bc.keep(stt)
     load_s = time.perf_counter() - t0
 
     silence_dir = HERE / "audio_scaling"

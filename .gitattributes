@@ -1,0 +1,4 @@
+# Enforce LF line endings for Linux shell scripts and udev/polkit rules
+*.sh text eol=lf
+*.rules text eol=lf
+*.service text eol=lf

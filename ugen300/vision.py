@@ -1,15 +1,18 @@
 """ugen300.vision - High-throughput vision engine with pre-allocated async ring buffers.
 
-Key optimizations over raw HailoRT usage:
-  - Reusable bindings pool (no per-frame C++ binding or numpy allocations).
+Key optimizations & safety rules from HailoRT 5.5.0 & ASUS demos:
+  - Thread-safe reusable bindings pool (no per-frame C++ binding or numpy allocations).
+  - DMA safety: on timeout/abort, mark engine `broken = True` and retire buffers (in-flight
+    USB DMA may still write into the numpy buffer).
   - Sliding-window async pipeline (run_async + wait_for_async_ready + callback).
   - Native output format option (FormatType.AUTO) + vectorized NumPy dequantization.
   - HailoPowerMode.ULTRA_PERFORMANCE by default.
-  - Cached-canvas letterbox resize (zero repeated allocation for video streams).
+  - Cached-canvas letterbox resize.
 """
 from __future__ import annotations
 
 import collections
+import threading
 import time
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -40,10 +43,9 @@ def letterbox(
     canvas: Optional[np.ndarray] = None,
     pad_value: int = 114,
 ) -> tuple[np.ndarray, float, tuple[int, int]]:
-    """Resize image preserving aspect ratio onto a reusable HxWx3 uint8 canvas.
-
-    Returns (canvas, scale, (pad_left, pad_top)).
-    """
+    """Resize HxWx3 uint8 image preserving aspect ratio onto a reusable canvas."""
+    if image.ndim != 3 or image.shape[2] != 3:
+        raise ValueError(f"Expected HxWx3 image, got shape {image.shape}")
     th, tw = target_hw
     ih, iw = image.shape[:2]
     scale = min(tw / max(1, iw), th / max(1, ih))
@@ -56,7 +58,6 @@ def letterbox(
         import cv2
         resized = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_LINEAR)
     except ImportError:
-        # Pure-numpy nearest-neighbor fallback when OpenCV is absent (minimal host)
         ys = (np.arange(nh) * (ih / nh)).astype(np.int32)
         xs = (np.arange(nw) * (iw / nw)).astype(np.int32)
         resized = image[np.ix_(ys, xs)]
@@ -77,6 +78,7 @@ class VisionEngine:
         native_output: bool = True,
         ultra_performance: bool = True,
         scheduler_priority: Optional[int] = None,
+        scheduler_threshold: Optional[int] = None,
         scheduler_timeout_ms: Optional[int] = None,
     ) -> None:
         self.hef_path = Path(hef_path).resolve()
@@ -84,6 +86,8 @@ class VisionEngine:
         self.pool_size = max(1, int(pool_size))
         self.native_output = native_output
         self.mock = self.device.mock
+        self.broken = False
+        self._lock = threading.Lock()
         self.load_s = 0.0
         self.input_names: list[str] = []
         self.output_names: list[str] = []
@@ -155,6 +159,11 @@ class VisionEngine:
                 cm.set_scheduler_priority(int(scheduler_priority))
             except Exception:  # noqa: BLE001
                 pass
+        if scheduler_threshold is not None:
+            try:
+                cm.set_scheduler_threshold(int(scheduler_threshold))
+            except Exception:  # noqa: BLE001
+                pass
         if scheduler_timeout_ms is not None:
             try:
                 cm.set_scheduler_timeout(int(scheduler_timeout_ms))
@@ -164,6 +173,7 @@ class VisionEngine:
         self._im = im
         self._cm = cm
         self.device.keep(im, cm)
+        self.device.note_loaded_hef(self.hef_path)
 
         for _ in range(self.pool_size):
             in_bufs = {nm: np.zeros(self.input_shapes[nm], dtype=self.input_dtypes[nm]) for nm in self.input_names}
@@ -184,26 +194,36 @@ class VisionEngine:
         return image
 
     def infer(self, inputs: np.ndarray | dict[str, np.ndarray], timeout_ms: int = 10000) -> dict[str, np.ndarray]:
-        """Run one synchronous inference using slot 0's pre-allocated buffers."""
-        _, in_bufs, out_bufs = self._pool[0]
-        if isinstance(inputs, np.ndarray):
-            np.copyto(in_bufs[self.input_names[0]], inputs)
-        else:
-            for nm, arr in inputs.items():
-                np.copyto(in_bufs[nm], arr)
-        if self.mock:
-            out_bufs["output"][:] = float(in_bufs["input"].mean()) / 255.0
+        """Thread-safe synchronous inference using pre-allocated buffers."""
+        if self.broken:
+            raise RuntimeError("VisionEngine retired after USB DMA timeout; recreate engine/worker")
+        with self._lock:
+            b, in_bufs, out_bufs = self._pool[0]
+            if isinstance(inputs, np.ndarray):
+                np.copyto(in_bufs[self.input_names[0]], inputs)
+            else:
+                for nm, arr in inputs.items():
+                    np.copyto(in_bufs[nm], arr)
+            if self.mock:
+                out_bufs["output"][:] = float(in_bufs["input"].mean()) / 255.0
+                return {nm: buf.copy() for nm, buf in out_bufs.items()}
+            try:
+                self._cm.run([b], timeout_ms)
+            except Exception as e:
+                if "timeout" in type(e).__name__.lower() or "abort" in type(e).__name__.lower():
+                    self.broken = True
+                raise
             return {nm: buf.copy() for nm, buf in out_bufs.items()}
-        self._cm.run([self._pool[0][0]], timeout_ms)
-        return {nm: buf.copy() for nm, buf in out_bufs.items()}
 
     def infer_batch_async(
         self,
-        frames: Sequence[np.ndarray],
+        frames: Sequence[np.ndarray | dict[str, np.ndarray]],
         depth: Optional[int] = None,
         timeout_ms: int = 30000,
     ) -> list[dict[str, np.ndarray]]:
-        """Run a sequence of frames through a sliding-window async pipeline."""
+        """Run a sequence of frames (single or multi-input dicts) through a sliding-window async pipeline."""
+        if self.broken:
+            raise RuntimeError("VisionEngine retired after USB DMA timeout; recreate engine/worker")
         n = len(frames)
         if n == 0:
             return []
@@ -216,24 +236,35 @@ class VisionEngine:
         sub = 0
         done = 0
         primary = self.input_names[0]
-        while done < n:
-            while sub < n and len(q) < d:
-                slot = sub % self.pool_size
-                b, in_bufs, _ = self._pool[slot]
-                np.copyto(in_bufs[primary], frames[sub])
-                self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
-                job = self._cm.run_async([b], lambda completion_info: None)
-                q.append((sub, slot, job))
-                sub += 1
-            idx, slot, job = q.popleft()
-            job.wait(timeout_ms)
-            _, _, out_bufs = self._pool[slot]
-            results[idx] = {nm: buf.copy() for nm, buf in out_bufs.items()}
-            done += 1
+        with self._lock:
+            try:
+                while done < n:
+                    while sub < n and len(q) < d:
+                        slot = sub % self.pool_size
+                        b, in_bufs, _ = self._pool[slot]
+                        item = frames[sub]
+                        if isinstance(item, dict):
+                            for nm, arr in item.items():
+                                np.copyto(in_bufs[nm], arr)
+                        else:
+                            np.copyto(in_bufs[primary], item)
+                        self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
+                        job = self._cm.run_async([b], lambda completion_info: None)
+                        q.append((sub, slot, job))
+                        sub += 1
+                    idx, slot, job = q.popleft()
+                    job.wait(timeout_ms)
+                    _, _, out_bufs = self._pool[slot]
+                    results[idx] = {nm: buf.copy() for nm, buf in out_bufs.items()}
+                    done += 1
+            except Exception as e:
+                if "timeout" in type(e).__name__.lower() or "abort" in type(e).__name__.lower():
+                    self.broken = True
+                raise
         return results  # type: ignore[return-value]
 
     def benchmark(self, frames: int = 60, warmup: int = 10, async_depth: int = 16) -> dict[str, Any]:
-        """Measure sync latency, batch-8 throughput, and async-pipelined throughput."""
+        """Measure sync latency and async-pipelined throughput."""
         primary = self.input_names[0]
         dummy = np.zeros(self.input_shapes[primary], dtype=self.input_dtypes[primary])
         for _ in range(warmup):

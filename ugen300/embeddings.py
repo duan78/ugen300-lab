@@ -1,11 +1,12 @@
 """ugen300.embeddings - Zero-PyTorch NPU text embedder using exported NumPy embedding tables.
 
-Eliminates torch/transformers (~1 GB RAM, ~10 s import) at inference time by storing the static
-BERT/E5 embedding lookup tables + LayerNorm parameters in a compact `.npz` file and running the
-12 transformer layers on the Hailo-10H NPU with the verified 12-head -30.0 additive mask.
+Supports BOTH BERT (all-MiniLM-L6-v2: pad_id=0, pos_offset=0) and XLM-RoBERTa
+(multilingual-e5-small: pad_id=1, pos_offset=2, pad position=1), plus BOTH 2D (1, L, L)
+and 4D (1, L, H, L) bounded additive masks (-30.0).
 """
 from __future__ import annotations
 
+import collections
 import hashlib
 import time
 from pathlib import Path
@@ -16,11 +17,35 @@ import numpy as np
 from .device import UGenDevice, get_device
 
 
-def build_attention_mask(mask_1d: np.ndarray, seq_len: int = 128, heads: int = 12, pad_val: float = -30.0) -> np.ndarray:
-    """Build the bounded additive mask (-30.0) expected by compiled BERT/E5 Hailo-10H HEFs."""
+def build_attention_mask(
+    mask_1d: np.ndarray,
+    seq_len: int = 128,
+    heads: int = 12,
+    pad_val: float = -30.0,
+    target_shape: Optional[tuple[int, ...]] = None,
+) -> np.ndarray:
+    """Build the bounded additive mask (-30.0) for compiled BERT/E5 Hailo-10H HEFs."""
     m = mask_1d.astype(np.float32)[:seq_len]
     m2 = np.where(m[None, :] > 0.5, 0.0, pad_val).astype(np.float32)
-    return np.broadcast_to(m2[None, :, None, :], (1, seq_len, heads, seq_len))
+    if target_shape is not None and int(np.prod(target_shape)) == seq_len * seq_len:
+        return np.broadcast_to(m2, (seq_len, seq_len)).reshape(target_shape)
+    out = np.broadcast_to(m2[None, :, None, :], (1, seq_len, heads, seq_len))
+    return out.reshape(target_shape) if target_shape is not None else out
+
+
+def compute_position_ids(
+    input_ids: np.ndarray,
+    pad_id: int = 0,
+    pos_offset: int = 0,
+) -> np.ndarray:
+    """Compute position IDs matching BERT (0..L-1) or XLM-RoBERTa (offset=2, pad->pad_id)."""
+    seq_len = len(input_ids)
+    if pos_offset == 0:
+        return np.arange(seq_len, dtype=np.int64)
+    # RoBERTa/XLM-R: non-pad tokens count starting at padding_idx + 1 (=2), pad tokens stay at pad_id (=1)
+    mask = (input_ids != pad_id).astype(np.int64)
+    pos = np.cumsum(mask) * mask + pad_id
+    return pos
 
 
 def mean_pool_l2(hidden: np.ndarray, mask_1d: np.ndarray) -> np.ndarray:
@@ -33,14 +58,19 @@ def mean_pool_l2(hidden: np.ndarray, mask_1d: np.ndarray) -> np.ndarray:
 
 
 def export_embedding_tables(model_id: str, out_npz: str | Path, out_tokenizer: Optional[str | Path] = None) -> Path:
-    """One-time export of HF BERT/E5 static embedding layer weights to compact NumPy .npz."""
+    """One-time export of HF BERT/E5/XLM-R static embedding layer weights + metadata to .npz."""
     import torch
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoConfig, AutoModel, AutoTokenizer
 
     out_path = Path(out_npz)
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    cfg = AutoConfig.from_pretrained(model_id)
     tok = AutoTokenizer.from_pretrained(model_id)
     emb = AutoModel.from_pretrained(model_id).eval().embeddings
+    pad_id = int(getattr(cfg, "pad_token_id", 0) or 0)
+    is_roberta = getattr(cfg, "model_type", "").lower() in ("xlm-roberta", "roberta", "camembert")
+    pos_offset = (pad_id + 1) if is_roberta else 0
+
     with torch.no_grad():
         arrays = {
             "word_embeddings": emb.word_embeddings.weight.cpu().numpy().astype(np.float16),
@@ -49,6 +79,8 @@ def export_embedding_tables(model_id: str, out_npz: str | Path, out_tokenizer: O
             "ln_weight": emb.LayerNorm.weight.cpu().numpy().astype(np.float32),
             "ln_bias": emb.LayerNorm.bias.cpu().numpy().astype(np.float32),
             "ln_eps": np.array([emb.LayerNorm.eps], dtype=np.float32),
+            "pad_id": np.array([pad_id], dtype=np.int64),
+            "pos_offset": np.array([pos_offset], dtype=np.int64),
         }
     np.savez_compressed(out_path, **arrays)
     if out_tokenizer:
@@ -77,8 +109,9 @@ class NpuEmbedder:
         self.seq_len = seq_len
         self.heads = heads
         self.dim = dim
+        self.pad_id = 0
+        self.pos_offset = 0
         self.load_s = 0.0
-        self._pos_ids = np.arange(seq_len, dtype=np.int64)
 
         t0 = time.perf_counter()
         if self.mock:
@@ -104,9 +137,17 @@ class NpuEmbedder:
         self._ln_b = data["ln_bias"].astype(np.float32)
         self._ln_eps = float(data["ln_eps"][0])
 
+        # Infer BERT vs XLM-RoBERTa automatically even for older .npz exports without metadata
+        if "pad_id" in data and "pos_offset" in data:
+            self.pad_id = int(data["pad_id"][0])
+            self.pos_offset = int(data["pos_offset"][0])
+        elif self._word.shape[0] > 100000 or "e5" in self.hef_path.stem.lower() or "xlm" in self.hef_path.stem.lower():
+            self.pad_id = 1
+            self.pos_offset = 2
+
         self._tok = Tokenizer.from_file(str(tokenizer_json))
         self._tok.enable_truncation(max_length=seq_len)
-        self._tok.enable_padding(length=seq_len, pad_id=0)
+        self._tok.enable_padding(length=seq_len, pad_id=self.pad_id)
 
         self.device.check_oom_guard(self.hef_path)
         im = self.device.vdevice.create_infer_model(str(self.hef_path))
@@ -115,6 +156,7 @@ class NpuEmbedder:
         im.output().set_format_type(FormatType.FLOAT32)
         cm = im.configure()
         self.device.keep(im, cm)
+        self.device.note_loaded_hef(self.hef_path)
 
         self._im = im
         self._cm = cm
@@ -148,10 +190,12 @@ class NpuEmbedder:
             self._pool.append((b, hb, mb, ob))
 
     def _lookup_and_norm(self, input_ids: np.ndarray, type_ids: np.ndarray) -> np.ndarray:
+        pos_ids = compute_position_ids(input_ids, pad_id=self.pad_id, pos_offset=self.pos_offset)
+        pos_ids = np.clip(pos_ids, 0, self._pos.shape[0] - 1)
         x = (
             self._word[input_ids].astype(np.float32)
-            + self._pos[self._pos_ids]
-            + self._type[type_ids]
+            + self._pos[pos_ids]
+            + self._type[np.clip(type_ids, 0, self._type.shape[0] - 1)]
         )
         mean = x.mean(axis=-1, keepdims=True)
         var = ((x - mean) ** 2).mean(axis=-1, keepdims=True)
@@ -171,9 +215,11 @@ class NpuEmbedder:
         mask = np.array(enc.attention_mask, dtype=np.float32)
 
         emb = self._lookup_and_norm(ids, tids)
-        mflat = build_attention_mask(mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0)
+        mflat = build_attention_mask(
+            mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
+        )
         np.copyto(self._h_buf, emb.reshape(self._h_shape))
-        np.copyto(self._m_buf, mflat.reshape(self._m_shape))
+        np.copyto(self._m_buf, mflat)
         self._cm.run([self._b], 10000)
         hidden = self._out_buf.reshape(self.seq_len, self.dim)
         return mean_pool_l2(hidden, mask)
@@ -188,7 +234,6 @@ class NpuEmbedder:
             return np.empty((0, self.dim), dtype=np.float32)
         if self.mock:
             return self.embed(texts)
-        import collections
 
         d = max(1, min(int(depth), n))
         self._ensure_pool(d)
@@ -205,9 +250,11 @@ class NpuEmbedder:
                 tids = np.array(enc.type_ids, dtype=np.int64)
                 mask = np.array(enc.attention_mask, dtype=np.float32)
                 emb = self._lookup_and_norm(ids, tids)
-                mflat = build_attention_mask(mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0)
+                mflat = build_attention_mask(
+                    mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
+                )
                 np.copyto(hb, emb.reshape(self._h_shape))
-                np.copyto(mb, mflat.reshape(self._m_shape))
+                np.copyto(mb, mflat)
                 self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
                 job = self._cm.run_async([b], lambda completion_info: None)
                 q.append((sub, slot, mask, job))

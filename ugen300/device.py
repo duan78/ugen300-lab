@@ -3,6 +3,7 @@
 Encodes all USB stability rules learned on Hailo-10H / HailoRT 5.5.0:
   - One host process owns the dongle (bench/.LOCK via msvcrt or fcntl).
   - Always use VDeviceParams.default() (ROUND_ROBIN scheduling).
+  - Only retry transient USB/enumeration errors (fail fast on DLL/driver mismatches).
   - Pin HailoRT objects in _KEEP so Python GC never collects them mid-run.
   - Exit via os._exit() (exit_now) to skip HailoRT destructors that can wedge USB.
   - Support MOCKUGEN=1 for hardware-free CI and local development.
@@ -21,17 +22,32 @@ os.environ.setdefault("HAILO_REQUEST_TIMEOUT_SECONDS", "120")
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK_PATH = ROOT / "bench" / ".LOCK"
 
-# Empirical DRAM footprint formula calibrated on Hailo-10H:
-#   - Idle baseline: ~282 MB used / 7408 MB total
-#   - Llama3.2-1B (1402 MB HEF): ~1811-2184 MB used -> ~1.0x HEF + ~300-450 MB runtime overhead
-#   - Qwen3-4B (5656 MB HEF): fits with margin; Qwen3-VL-4B (6524 MB HEF): fits near ceiling (~6.53 GB HEF)
+# Empirical DRAM footprint formula calibrated on Hailo-10H with optimize_memory_on_device=True:
+#   - Idle baseline: ~282-496 MB used / 7408 MB total
+#   - Llama3.2-1B (1402 MB HEF): ~1405 MB used (optimize_memory=True) vs ~1824 MB (False)
+#   - Qwen3-4B (5656 MB HEF): ~5631 MB used (optimize_memory=True) vs ~6236 MB (False)
 HEF_DRAM_MULTIPLIER = 1.02
 HEF_DRAM_OVERHEAD_MB = 256.0
 DRAM_SAFETY_MARGIN_MB = 128.0
 
+_TRANSIENT_ERRORS = (
+    "OUT_OF_PHYSICAL_DEVICES",
+    "not enough free devices",
+    "HAILO_TIMEOUT",
+    "Received a timeout",
+    "LIBUSB_FAILURE",
+    "LIBUSB_ERROR_ACCESS",
+    "COMMUNICATION_CLOSED",
+)
+
 
 def is_mock() -> bool:
     return os.environ.get("MOCKUGEN", "0") == "1"
+
+
+def is_transient_error(exc: BaseException) -> bool:
+    msg = f"{type(exc).__name__}: {exc}"
+    return any(tok in msg for tok in _TRANSIENT_ERRORS)
 
 
 @dataclass
@@ -44,6 +60,7 @@ class Telemetry:
     temp_ts1_c: Optional[float] = None
     nnc_mhz: Optional[int] = None
     mock: bool = False
+    ctrl_available: bool = True
 
     @property
     def ram_free_mb(self) -> float:
@@ -78,6 +95,7 @@ class UGenDevice:
         self._vdevice = None
         self._ctrl = None
         self._mock_ram_used_mb = 282.0
+        self._reserved_dram_mb = 282.0  # software fallback when _ctrl is unavailable
         self._retries = retries
         self._delay = delay
 
@@ -119,6 +137,9 @@ class UGenDevice:
         from hailo_platform.pyhailort import _pyhailort
 
         params = _pyhailort.VDeviceParams.default()
+        group_id = os.environ.get("UGEN_GROUP_ID")
+        if group_id:
+            params.group_id = group_id
         last_err: Optional[Exception] = None
         for i in range(self._retries):
             try:
@@ -127,6 +148,8 @@ class UGenDevice:
                 break
             except Exception as e:  # noqa: BLE001
                 last_err = e
+                if not is_transient_error(e):
+                    raise RuntimeError(f"Non-transient UGen300 open error: {e}") from e
                 print(f"[ugen300] VDevice not ready ({i + 1}/{self._retries}): {e}", flush=True)
                 time.sleep(self._delay)
         if self._vdevice is None:
@@ -149,7 +172,11 @@ class UGenDevice:
     def keep(self, *objs: Any) -> None:
         self._keep.extend(objs)
 
-    def telemetry(self) -> Telemetry:
+    def note_loaded_hef(self, hef_path: Path | str) -> None:
+        """Track software DRAM reservation as fallback when hardware ctrl is unavailable."""
+        self._reserved_dram_mb += self.estimate_hef_dram_mb(hef_path)
+
+    def telemetry(self, sampling_period_ms: int = 50) -> Telemetry:
         if self.mock:
             return Telemetry(
                 ram_used_mb=round(self._mock_ram_used_mb, 1),
@@ -160,21 +187,24 @@ class UGenDevice:
                 temp_ts1_c=31.2,
                 nnc_mhz=600,
                 mock=True,
+                ctrl_available=True,
             )
         if self._vdevice is None:
             self.open()
-        t = Telemetry()
+        t = Telemetry(ctrl_available=self._ctrl is not None)
         ctrl = self._ctrl
         if ctrl is None:
+            t.ram_used_mb = round(self._reserved_dram_mb, 1)
             return t
         try:
-            st = ctrl.query_performance_stats(100)
+            st = ctrl.query_performance_stats(sampling_period_ms)
             t.ram_used_mb = round(st.ram_size_used / 1024.0, 1)
             t.ram_total_mb = round(st.ram_size_total / 1024.0, 1)
             t.nnc_util_pct = round(float(st.nnc_utilization), 1)
             t.cpu_util_pct = round(float(st.cpu_utilization), 1)
         except Exception:  # noqa: BLE001
-            pass
+            t.ctrl_available = False
+            t.ram_used_mb = round(self._reserved_dram_mb, 1)
         try:
             temp = ctrl.get_chip_temperature()
             t.temp_ts0_c = round(float(temp.ts0_temperature), 1)
@@ -196,10 +226,7 @@ class UGenDevice:
         return round(hef_mb * multiplier + HEF_DRAM_OVERHEAD_MB, 1)
 
     def can_fit(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB) -> tuple[bool, float, float]:
-        """Check whether a HEF fits safely in remaining SoC DRAM.
-
-        Returns (fits, estimated_needed_mb, free_mb).
-        """
+        """Check whether a HEF fits safely in remaining SoC DRAM."""
         tel = self.telemetry()
         needed = self.estimate_hef_dram_mb(hef_path)
         free = tel.ram_free_mb
@@ -229,16 +256,21 @@ class UGenDevice:
         return True
 
     def list_models(self, models_dir: Optional[Path] = None) -> dict[str, list[dict[str, Any]]]:
-        """Discover available .hef models grouped by family."""
+        """Discover available .hef models under models/ and custom_models/_downloads/**/build/."""
         base = Path(models_dir) if models_dir else (ROOT / "models")
         catalog: dict[str, list[dict[str, Any]]] = {"llm": [], "vlm": [], "stt": [], "vision": [], "other": []}
-        if not base.exists():
-            return catalog
-        for p in sorted(base.rglob("*.hef")):
+        paths: list[Path] = []
+        if base.exists():
+            paths.extend(sorted(base.rglob("*.hef")))
+        if models_dir is None:
+            custom_dl = ROOT / "custom_models" / "_downloads"
+            if custom_dl.exists():
+                paths.extend(sorted(custom_dl.rglob("build/*.hef")))
+        for p in paths:
             rel = str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
             sz_mb = round(p.stat().st_size / 1e6, 1)
             stem_l = p.stem.lower()
-            if "whisper" in stem_l or "parakeet" in stem_l or "fluid" in stem_l:
+            if "whisper" in stem_l or "parakeet" in stem_l or "fluid" in stem_l or "wtsm_" in stem_l or "wturbo_" in stem_l:
                 kind = "stt"
             elif "-vl" in stem_l or "vlm" in stem_l:
                 kind = "vlm"

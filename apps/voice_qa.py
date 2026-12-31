@@ -210,6 +210,9 @@ def main():
            "wer": round(wer, 4) if wer is not None else None, "stt": st, "llm_stages": lst,
            "total_s": round(time.perf_counter() - t0, 2)}
     (ROOT / "bench/results/voice_qa.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    if not a.host_only and tmp.exists():
+        import shutil
+        shutil.rmtree(tmp, ignore_errors=True)
     print("[saved] bench/results/voice_qa.json", flush=True)
     if not a.host_only:
         sys.path.insert(0, str(ROOT / "bench"))

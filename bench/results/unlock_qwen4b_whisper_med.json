@@ -1,0 +1,9 @@
+{
+  "combo": "Qwen3-4B(opt_mem=True) + Whisper-Medium",
+  "qwen3_4b_ram_mb": 5644.0,
+  "coexist_ok": true,
+  "error": null,
+  "both_ram_mb": 7045.2,
+  "ram_total_mb": 7408.2,
+  "probe_reply": "OK"
+}

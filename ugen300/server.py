@@ -1,11 +1,12 @@
-"""ugen300.server - Persistent OpenAI-compatible HTTP/SSE server & live Web UI.
+"""ugen300.server - Hardened OpenAI-compatible HTTP/SSE server & live Web UI.
 
 Architecture: Supervisor (HTTP server) + 1 isolated NPU Worker subprocess.
-  - Solves HailoRT's single-process USB lock (LIBUSB_FAILURE 98).
-  - Solves HailoRT 5.5.0's `llm.release()` leak (~75 MB freed of 1.9 GB):
-    hot-swapping models cleanly exits the Worker via os._exit(0) and spawns a fresh one.
-  - Preserves warm KV-cache prefix snapshots across requests via `save_context/load_context`.
-  - Pure Python stdlib (zero FastAPI/Uvicorn dependency, ideal for minimal 4 GB hosts).
+  - Background stderr drainer thread (prevents OS 64 KB pipe deadlock).
+  - SSE disconnect-safe IPC (drains/respawns worker on aborted stream, zero desync).
+  - Non-blocking cached /v1/telemetry (never blocks behind 30s LLM generation).
+  - Zero-PyTorch /v1/embeddings powered by NpuEmbedder async pipeline.
+  - OpenAI /v1/chat/completions with ThinkSplitter reasoning_content, prefilled JSON mode,
+    resident KV prefix caching, CORS, Content-Length cap, and clean hot-swap via os._exit(0).
 """
 from __future__ import annotations
 
@@ -22,7 +23,9 @@ from typing import Any, Iterator, Optional
 
 from .device import ROOT, get_device, is_mock
 from .embeddings import NpuEmbedder
-from .llm import KVCacheStore, LLMEngine, _clean_text
+from .llm import KVCacheStore, LLMEngine, ThinkSplitter, _clean_text
+
+MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MB safety cap
 
 DASHBOARD_HTML = r"""<!doctype html>
 <html lang="en">
@@ -49,7 +52,6 @@ DASHBOARD_HTML = r"""<!doctype html>
   .msg { padding:10px 12px; border-radius:8px; white-space:pre-wrap; }
   .user { background:#232838; align-self:flex-end; max-width:80%; }
   .assistant { background:#1d2230; border:1px solid var(--bd); align-self:flex-start; max-width:90%; }
-  .meta { font-size:11px; color:var(--mut); margin-top:4px; }
   .row { display:flex; gap:8px; }
   .row input { flex:1; }
   .row button { width:auto; margin:0; padding:8px 16px; }
@@ -62,7 +64,7 @@ DASHBOARD_HTML = r"""<!doctype html>
 </header>
 <main>
   <section class="card">
-    <div style="font-weight:600;margin-bottom:8px">Active Model</div>
+    <div style="font-weight:600;margin-bottom:8px">Active LLM Model</div>
     <select id="modelSel"></select>
     <button id="swapBtn">Load / Swap Model</button>
     <hr style="border:none;border-top:1px solid var(--bd);margin:14px 0"/>
@@ -73,6 +75,7 @@ DASHBOARD_HTML = r"""<!doctype html>
     <div class="stat"><span>NNC Util / Clock</span><span id="nncTxt">-</span></div>
     <div class="stat"><span>KV Cache Hits / Miss</span><span id="kvTxt">-</span></div>
     <div class="stat"><span>Last TTFT / Decode</span><span id="perfTxt">-</span></div>
+    <div class="stat"><span>Auto-Recoveries</span><span id="recTxt">0</span></div>
   </section>
   <section class="card">
     <div id="chat"></div>
@@ -106,6 +109,7 @@ async function refresh() {
     document.getElementById('kvTxt').textContent = `${kv.hits ?? 0} / ${kv.misses ?? 0} (${kv.ram_mb ?? 0} MB)`;
     const ls = d.last_stats || {};
     if (ls.ttft_ms != null) document.getElementById('perfTxt').textContent = `${ls.ttft_ms} ms / ${ls.decode_tok_s} tok/s`;
+    document.getElementById('recTxt').textContent = d.recover_count ?? 0;
   } catch (e) {
     statusEl.textContent = 'offline';
     statusEl.className = 'badge';
@@ -278,22 +282,33 @@ def _worker_main(
             try:
                 if req.get("json_mode"):
                     last_user = str(req["messages"][-1].get("content", ""))
-                    res = engine.generate_json(
-                        last_user,
-                        required_keys=req.get("required_keys"),
-                        max_tokens=int(req.get("max_tokens", 192)),
-                    )
+                    if req.get("prefill_json", False):
+                        res = engine.generate_json_prefilled(
+                            last_user,
+                            required_keys=req.get("required_keys"),
+                            max_tokens=int(req.get("max_tokens", 192)),
+                        )
+                    else:
+                        res = engine.generate_json(
+                            last_user,
+                            required_keys=req.get("required_keys"),
+                            max_tokens=int(req.get("max_tokens", 192)),
+                        )
                     content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
-                    send({"event": "chunk", "delta": content})
-                    send({"event": "done", "stats": engine.last_stats, "json_result": res})
+                    send({"event": "chunk", "kind": "content", "delta": content})
+                    send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res})
                 else:
+                    splitter = ThinkSplitter()
                     for chunk in engine.stream(
                         req["messages"],
                         max_tokens=int(req.get("max_tokens", 256)),
                         temperature=float(req.get("temperature", 0.2)),
                         prefix_messages=req.get("prefix_messages"),
                     ):
-                        send({"event": "chunk", "delta": chunk})
+                        for kind, text in splitter.feed(chunk):
+                            send({"event": "chunk", "kind": kind, "delta": text})
+                    for kind, text in splitter.flush():
+                        send({"event": "chunk", "kind": kind, "delta": text})
                     send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
             except Exception as e:  # noqa: BLE001
                 send({"event": "error", "error": f"{type(e).__name__}: {e}"})
@@ -303,7 +318,7 @@ def _worker_main(
 
 
 class WorkerSupervisor:
-    """Owns the single NPU Worker subprocess and handles clean os._exit respawn hot-swaps."""
+    """Owns the single NPU Worker subprocess with stderr draining, safe SSE abort & auto-recovery."""
 
     def __init__(
         self,
@@ -316,6 +331,8 @@ class WorkerSupervisor:
     ) -> None:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen[str]] = None
+        self._stderr_tail: list[str] = []
+        self._last_telemetry: dict[str, Any] = {"active_model": None, "telemetry": {}, "kv_cache": {}, "last_stats": {}}
         self.kv_dir = kv_dir
         self.embed_hef = embed_hef
         self.embed_tables = embed_tables
@@ -329,7 +346,6 @@ class WorkerSupervisor:
         if initial_model:
             self.swap_model(initial_model)
         elif self.models:
-            # Prefer a compact fast LLM if available
             preferred = next((m for m in self.models if "llama3.2-1b" in m["id"].lower()), self.models[0])
             self.swap_model(preferred["path"])
         elif is_mock():
@@ -338,10 +354,11 @@ class WorkerSupervisor:
     def _discover_models(self) -> list[dict[str, Any]]:
         dev = get_device()
         cat = dev.list_models()
-        out = []
-        for kind in ("llm", "vlm"):
-            for item in cat.get(kind, []):
-                out.append({"id": item["name"], "kind": kind, "path": str(ROOT / item["path"]), "size_mb": item["size_mb"]})
+        # Only list LLM models in the LLM chat selector so users cannot crash the worker with a VLM
+        out = [
+            {"id": item["name"], "kind": "llm", "path": str(ROOT / item["path"]), "size_mb": item["size_mb"]}
+            for item in cat.get("llm", [])
+        ]
         if is_mock() and not out:
             out.append({"id": "mock-llm", "kind": "llm", "path": "mock-llm.hef", "size_mb": 0.0})
         return out
@@ -355,20 +372,35 @@ class WorkerSupervisor:
                 return m["path"]
         return name_or_path
 
+    def _drain_stderr(self, proc: subprocess.Popen[str]) -> None:
+        if proc.stderr is None:
+            return
+        try:
+            for line in proc.stderr:
+                line = line.rstrip()
+                if line:
+                    self._stderr_tail.append(line)
+                    if len(self._stderr_tail) > 50:
+                        self._stderr_tail.pop(0)
+        except Exception:  # noqa: BLE001
+            pass
+
     def _stop_worker_unlocked(self) -> None:
         if self._proc is None:
             return
+        proc = self._proc
         try:
-            if self._proc.poll() is None and self._proc.stdin:
-                self._proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
-                self._proc.stdin.flush()
-                self._proc.wait(timeout=5)
+            if proc.poll() is None and proc.stdin:
+                proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                proc.stdin.flush()
+                proc.wait(timeout=5)
         except Exception:  # noqa: BLE001
             try:
-                self._proc.kill()
+                proc.kill()
+                proc.wait(timeout=3)
             except Exception:  # noqa: BLE001
                 pass
-        for pipe in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
             if pipe is not None:
                 try:
                     pipe.close()
@@ -376,51 +408,73 @@ class WorkerSupervisor:
                     pass
         self._proc = None
 
+    def _spawn_worker_unlocked(self, target: str) -> dict[str, Any]:
+        self._stderr_tail.clear()
+        cmd = [sys.executable, "-m", "ugen300.server", "--worker", target]
+        if self.kv_dir:
+            cmd += ["--kv-dir", self.kv_dir]
+        if self.embed_hef:
+            cmd += ["--embed-hef", self.embed_hef]
+        if self.embed_tables:
+            cmd += ["--embed-tables", self.embed_tables]
+        if self.embed_tokenizer:
+            cmd += ["--embed-tokenizer", self.embed_tokenizer]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            bufsize=1,
+            env=env,
+        )
+        threading.Thread(target=self._drain_stderr, args=(proc,), daemon=True).start()
+        line = proc.stdout.readline() if proc.stdout else ""
+        if not line:
+            tail = "\n".join(self._stderr_tail[-10:])
+            self._proc = proc
+            self._stop_worker_unlocked()
+            raise RuntimeError(f"Worker failed to start: {tail[-400:]}")
+        msg = json.loads(line)
+        if msg.get("event") != "ready":
+            self._proc = proc
+            self._stop_worker_unlocked()
+            raise RuntimeError(f"Worker init error: {msg}")
+        self._proc = proc
+        self.active_model = msg.get("model")
+        self.active_path = target
+        self.embedder_ready = bool(msg.get("embedder_ready", False))
+        self._last_telemetry = {
+            "active_model": self.active_model,
+            "embedder_ready": self.embedder_ready,
+            "telemetry": msg.get("telemetry", {}),
+            "kv_cache": {},
+            "last_stats": {},
+            "recover_count": self.recover_count,
+        }
+        return msg
+
+    def _ensure_worker_unlocked(self) -> None:
+        if self._proc is not None and self._proc.poll() is None:
+            return
+        if self.auto_recover and self.active_path:
+            self.recover_count += 1
+            self._stop_worker_unlocked()
+            self._spawn_worker_unlocked(self.active_path)
+            return
+        raise RuntimeError("No active NPU worker")
+
     def swap_model(self, name_or_path: str) -> dict[str, Any]:
         with self._lock:
             target = self.resolve_model_path(name_or_path)
             self._stop_worker_unlocked()
-            cmd = [sys.executable, "-m", "ugen300.server", "--worker", target]
-            if self.kv_dir:
-                cmd += ["--kv-dir", self.kv_dir]
-            if self.embed_hef:
-                cmd += ["--embed-hef", self.embed_hef]
-            if self.embed_tables:
-                cmd += ["--embed-tables", self.embed_tables]
-            if self.embed_tokenizer:
-                cmd += ["--embed-tokenizer", self.embed_tokenizer]
-            env = os.environ.copy()
-            env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
-            self._proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-                env=env,
-            )
-            line = self._proc.stdout.readline() if self._proc.stdout else ""
-            if not line:
-                err = self._proc.stderr.read() if self._proc.stderr else ""
-                raise RuntimeError(f"Worker failed to start: {err[-400:]}")
-            msg = json.loads(line)
-            if msg.get("event") != "ready":
-                raise RuntimeError(f"Worker init error: {msg}")
-            self.active_model = msg.get("model")
-            self.active_path = target
-            self.embedder_ready = bool(msg.get("embedder_ready", False))
-            return msg
+            return self._spawn_worker_unlocked(target)
 
     def embed(self, inputs: list[str] | str) -> list[list[float]]:
         with self._lock:
-            if self._proc is None or self._proc.poll() is not None:
-                if self.auto_recover and self.active_path:
-                    self.recover_count += 1
-                    self._stop_worker_unlocked()
-                    # Re-spawn outside lock avoided via inline start
-                else:
-                    raise RuntimeError("No active NPU worker")
+            self._ensure_worker_unlocked()
             assert self._proc and self._proc.stdin and self._proc.stdout
             self._proc.stdin.write(json.dumps({"cmd": "embed", "input": inputs}) + "\n")
             self._proc.stdin.flush()
@@ -432,25 +486,25 @@ class WorkerSupervisor:
                 raise RuntimeError(msg.get("error", "embed failed"))
             return msg["data"]
 
-    def _maybe_recover(self) -> bool:
-        if not (self.auto_recover and self.active_path):
-            return False
-        self.recover_count += 1
-        try:
-            self.swap_model(self.active_path)
-            return True
-        except Exception:  # noqa: BLE001
-            return False
-
     def telemetry(self) -> dict[str, Any]:
-        with self._lock:
+        # Non-blocking: if the worker is busy generating tokens, immediately return cached snapshot
+        acquired = self._lock.acquire(blocking=False)
+        if not acquired:
+            return {**self._last_telemetry, "busy": True, "recover_count": self.recover_count}
+        try:
             if self._proc is None or self._proc.poll() is not None:
-                return {"active_model": None, "telemetry": {}, "kv_cache": {}, "last_stats": {}}
+                return {**self._last_telemetry, "active_model": None, "recover_count": self.recover_count}
             assert self._proc.stdin and self._proc.stdout
             self._proc.stdin.write(json.dumps({"cmd": "telemetry"}) + "\n")
             self._proc.stdin.flush()
             line = self._proc.stdout.readline()
-            return json.loads(line) if line else {"active_model": self.active_model}
+            if line:
+                data = json.loads(line)
+                data["recover_count"] = self.recover_count
+                self._last_telemetry = data
+            return self._last_telemetry
+        finally:
+            self._lock.release()
 
     def chat_stream(self, req: dict[str, Any]) -> Iterator[dict[str, Any]]:
         requested = req.get("model")
@@ -458,23 +512,43 @@ class WorkerSupervisor:
             target = self.resolve_model_path(requested)
             if target != self.active_path and requested != self.active_model:
                 self.swap_model(target)
-        if self._proc is None or self._proc.poll() is not None:
-            if not self._maybe_recover():
-                yield {"event": "error", "error": "No active NPU worker"}
-                return
         with self._lock:
+            self._ensure_worker_unlocked()
             assert self._proc and self._proc.stdin and self._proc.stdout
             self._proc.stdin.write(json.dumps({"cmd": "chat", **req}) + "\n")
             self._proc.stdin.flush()
-            while True:
-                line = self._proc.stdout.readline()
-                if not line:
-                    yield {"event": "error", "error": "worker exited unexpectedly"}
-                    break
-                msg = json.loads(line)
-                yield msg
-                if msg.get("event") in ("done", "error"):
-                    break
+            finished = False
+            try:
+                while True:
+                    line = self._proc.stdout.readline()
+                    if not line:
+                        yield {"event": "error", "error": "worker exited unexpectedly"}
+                        finished = True
+                        break
+                    msg = json.loads(line)
+                    if msg.get("event") == "done":
+                        finished = True
+                        self._last_telemetry["last_stats"] = msg.get("stats", {})
+                        if "kv_cache" in msg:
+                            self._last_telemetry["kv_cache"] = msg["kv_cache"]
+                    elif msg.get("event") == "error":
+                        finished = True
+                    yield msg
+                    if finished:
+                        break
+            finally:
+                # If caller disconnected mid-SSE stream, drain remainder so IPC stays synchronized
+                if not finished and self._proc is not None and self._proc.poll() is None:
+                    try:
+                        while True:
+                            line = self._proc.stdout.readline()
+                            if not line:
+                                break
+                            ev = json.loads(line).get("event")
+                            if ev in ("done", "error"):
+                                break
+                    except Exception:  # noqa: BLE001
+                        self._stop_worker_unlocked()
 
     def shutdown(self) -> None:
         with self._lock:
@@ -502,18 +576,31 @@ def create_server(
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A002
             pass
 
+        def _cors_headers(self) -> None:
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
         def _send_json(self, code: int, obj: Any) -> None:
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            self._cors_headers()
             self.end_headers()
             self.wfile.write(data)
 
         def _read_json(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0"))
+            if length > MAX_REQUEST_BYTES:
+                raise ValueError(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
             raw = self.rfile.read(length) if length > 0 else b"{}"
             return json.loads(raw.decode("utf-8"))
+
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            self.send_response(204)
+            self._cors_headers()
+            self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
             if self.path in ("/", "/index.html"):
@@ -524,7 +611,7 @@ def create_server(
                 self.end_headers()
                 self.wfile.write(body)
             elif self.path == "/health":
-                self._send_json(200, {"ok": True, "active_model": sup.active_model, "mock": is_mock()})
+                self._send_json(200, {"ok": True, "active_model": sup.active_model, "embedder_ready": sup.embedder_ready, "mock": is_mock()})
             elif self.path == "/v1/telemetry":
                 self._send_json(200, sup.telemetry())
             elif self.path == "/v1/kv/stats":
@@ -549,7 +636,7 @@ def create_server(
             try:
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
-                self._send_json(400, {"error": f"invalid json: {e}"})
+                self._send_json(400, {"error": f"invalid request: {e}"})
                 return
 
             if self.path == "/v1/embeddings":
@@ -583,49 +670,59 @@ def create_server(
                     "temperature": float(body.get("temperature", 0.2)),
                     "prefix_messages": body.get("prefix_messages"),
                     "json_mode": json_mode,
+                    "prefill_json": bool(rf.get("prefill", True)) if isinstance(rf, dict) else False,
                     "required_keys": rf.get("required_keys") if isinstance(rf, dict) else None,
                 }
                 cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
                 created = int(time.time())
-                model_id = sup.active_model or body.get("model") or "ugen300"
 
                 if stream:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
                     self.send_header("Cache-Control", "no-cache")
+                    self._cors_headers()
                     self.end_headers()
-                    for ev in sup.chat_stream(req):
-                        if ev.get("event") == "chunk":
-                            pkt = {
-                                "id": cid,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model_id,
-                                "choices": [{"index": 0, "delta": {"content": ev["delta"]}, "finish_reason": None}],
-                            }
-                            self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
-                            self.wfile.flush()
-                        elif ev.get("event") == "done":
-                            end_pkt = {
-                                "id": cid,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": model_id,
-                                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
-                            }
-                            self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                            self.wfile.flush()
-                        elif ev.get("event") == "error":
-                            self.wfile.write(f"data: {json.dumps({'error': ev.get('error')})}\n\n".encode("utf-8"))
-                            self.wfile.flush()
+                    try:
+                        for ev in sup.chat_stream(req):
+                            model_id = sup.active_model or body.get("model") or "ugen300"
+                            if ev.get("event") == "chunk":
+                                key = "reasoning_content" if ev.get("kind") == "reasoning" else "content"
+                                pkt = {
+                                    "id": cid,
+                                    "object": "chat.completion.chunk",
+                                    "created": created,
+                                    "model": model_id,
+                                    "choices": [{"index": 0, "delta": {key: ev["delta"]}, "finish_reason": None}],
+                                }
+                                self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                                self.wfile.flush()
+                            elif ev.get("event") == "done":
+                                end_pkt = {
+                                    "id": cid,
+                                    "object": "chat.completion.chunk",
+                                    "created": created,
+                                    "model": model_id,
+                                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+                                }
+                                self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
+                                self.wfile.flush()
+                            elif ev.get("event") == "error":
+                                self.wfile.write(f"data: {json.dumps({'error': ev.get('error')})}\n\n".encode("utf-8"))
+                                self.wfile.flush()
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass
                     return
 
                 parts: list[str] = []
+                reasoning_parts: list[str] = []
                 stats: dict[str, Any] = {}
                 err: Optional[str] = None
                 for ev in sup.chat_stream(req):
                     if ev.get("event") == "chunk":
-                        parts.append(ev["delta"])
+                        if ev.get("kind") == "reasoning":
+                            reasoning_parts.append(ev["delta"])
+                        else:
+                            parts.append(ev["delta"])
                     elif ev.get("event") == "done":
                         stats = ev.get("stats", {})
                     elif ev.get("event") == "error":
@@ -633,15 +730,17 @@ def create_server(
                 if err:
                     self._send_json(500, {"error": err})
                     return
-                text = _clean_text("".join(parts))
+                msg_out: dict[str, Any] = {"role": "assistant", "content": _clean_text("".join(parts))}
+                if reasoning_parts:
+                    msg_out["reasoning_content"] = _clean_text("".join(reasoning_parts))
                 self._send_json(
                     200,
                     {
                         "id": cid,
                         "object": "chat.completion",
                         "created": created,
-                        "model": sup.active_model or model_id,
-                        "choices": [{"index": 0, "message": {"role": "assistant", "content": text}, "finish_reason": "stop"}],
+                        "model": sup.active_model or body.get("model") or "ugen300",
+                        "choices": [{"index": 0, "message": msg_out, "finish_reason": "stop"}],
                         "ugen300_stats": stats,
                     },
                 )

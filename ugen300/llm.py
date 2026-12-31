@@ -1,11 +1,15 @@
-"""ugen300.llm - GenAI LLM & VLM engines with KV-cache snapshots, structured JSON retry & map-reduce.
+"""ugen300.llm - GenAI LLM & VLM engines with optimize_memory_on_device, raw-prefix JSON/FIM/R1 & resident KV cache.
 
-Key optimizations measured live on HailoRT 5.5.0:
-  - Native KV-cache persistence (save_context / load_context): 4.1x faster TTFT on Llama3.2-1B
-    (~1330 tok: 4698 ms -> 1138 ms), 10-18x projected on Qwen3-4B (60 tok/s prefill).
-  - Never call llm.release() for hot-swap (5.5.0 only frees ~75 MB of 1.9 GB and breaks the next
-    LLM load). Use ugen300.server's worker respawn instead.
-  - Structured JSON output via parse + warm-KV retry loop + native Qwen2-FC tool-call parser.
+Key optimizations verified live on HailoRT 5.5.0:
+  - optimize_memory_on_device=True by default: frees 418 MB on Llama3.2-1B (5.5s -> 3.18s load)
+    and 605 MB on Qwen3-4B (6236 -> 5631 MB SoC DRAM), unlocking Qwen3-4B + Whisper-Medium coexistence.
+  - Resident KV-cache key tracking (_active_kv_key): avoids redundant 1.15-3.85s USB reload when
+    the requested prefix is already hot in SoC DRAM.
+  - Raw string prompts + assistant prefix forcing: JSON prefill ("{"), FIM completion, and
+    DeepSeek-R1 <think> bypass (<think>\\n</think>\\n).
+  - ThinkSplitter streaming parser + truncated stop-marker sanitizer (from ASUS OfflineChat).
+  - VLM greedy-mode bug fix (do_sample=True, temperature=0.2, freq_penalty=1.15 on Qwen2-VL),
+    hot image follow-ups (TTFT 2.33x), and native video analysis (`videos=`).
 """
 from __future__ import annotations
 
@@ -19,12 +23,24 @@ from typing import Any, Iterator, Optional
 
 from .device import UGenDevice, get_device
 
-STOP_TOKENS_CLEAN = ("<|im_end|>", "<|eot_id|>", "<|eom_id|>", "<eos>", "<turn|>", "<end_of_turn>")
+STOP_TOKENS_CLEAN = (
+    "<|im_end|>",
+    "<|eot_id|>",
+    "<|eom_id|>",
+    "<|end_of_text|>",
+    "<|endoftext|>",
+    "<eos>",
+    "<turn|>",
+    "<end_of_turn>",
+    "<｜end▁of▁sentence｜>",
+)
+_TRUNC_MARKER_RE = re.compile(r"<\|[A-Za-z_]*$")
 
 
 def _clean_text(text: str) -> str:
     for s in STOP_TOKENS_CLEAN:
         text = text.replace(s, "")
+    text = _TRUNC_MARKER_RE.sub("", text)
     return text.strip()
 
 
@@ -33,34 +49,63 @@ def _hash_prefix(model_name: str, prefix_messages: list[dict[str, Any]]) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
+class ThinkSplitter:
+    """Streaming splitter separating <think>...</think> reasoning from answer across chunk boundaries."""
+
+    OPEN = "<think>"
+    CLOSE = "</think>"
+
+    def __init__(self) -> None:
+        self._buf = ""
+        self.in_think = False
+
+    def feed(self, chunk: str) -> list[tuple[str, str]]:
+        """Return list of (kind, text) where kind is 'reasoning' or 'content'."""
+        self._buf += chunk
+        out: list[tuple[str, str]] = []
+        while self._buf:
+            tag = self.CLOSE if self.in_think else self.OPEN
+            idx = self._buf.find(tag)
+            if idx != -1:
+                if idx > 0:
+                    out.append(("reasoning" if self.in_think else "content", self._buf[:idx]))
+                self._buf = self._buf[idx + len(tag) :]
+                self.in_think = not self.in_think
+            else:
+                keep = len(tag) - 1
+                if len(self._buf) > keep:
+                    emit = self._buf[:-keep]
+                    self._buf = self._buf[-keep:]
+                    out.append(("reasoning" if self.in_think else "content", emit))
+                break
+        return out
+
+    def flush(self) -> list[tuple[str, str]]:
+        if not self._buf:
+            return []
+        kind = "reasoning" if self.in_think else "content"
+        txt, self._buf = self._buf, ""
+        return [(kind, txt)]
+
+
 def parse_qwen_tool_call(text: str) -> Optional[dict[str, Any]]:
     """Parse Qwen2-Function-Calling native `{"tool": {"name": ..., "arguments": ...}}` JSON."""
-    cleaned = _clean_text(text)
-    m = re.search(r"\{.*\}", cleaned, re.S)
-    if not m:
-        return None
-    try:
-        obj = json.loads(m.group(0))
-    except Exception:  # noqa: BLE001
-        return None
-    if isinstance(obj, dict) and isinstance(obj.get("tool"), dict) and "name" in obj["tool"]:
+    obj, ok, _ = parse_json_strict(text)
+    if ok and isinstance(obj, dict) and isinstance(obj.get("tool"), dict) and "name" in obj["tool"]:
         return obj["tool"]
     return None
 
 
 def parse_json_strict(text: str, required_keys: Optional[list[str]] = None) -> tuple[Optional[dict[str, Any]], bool, str]:
-    """Extract and validate a top-level JSON object from model output.
-
-    Returns (parsed_obj_or_None, schema_ok, reason).
-    """
+    """Extract and validate the first top-level JSON object using raw_decode (safe with trailing text)."""
     cleaned = _clean_text(text)
-    # Strip markdown code fences if present
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.I).strip()
-    m = re.search(r"\{.*\}", cleaned, re.S)
-    if not m:
+    start = cleaned.find("{")
+    if start == -1:
         return None, False, "no JSON object found"
+    decoder = json.JSONDecoder()
     try:
-        obj = json.loads(m.group(0))
+        obj, _ = decoder.raw_decode(cleaned, idx=start)
     except Exception as e:  # noqa: BLE001
         return None, False, f"invalid JSON: {e}"
     if not isinstance(obj, dict):
@@ -131,7 +176,7 @@ class KVCacheStore:
 
 
 class LLMEngine:
-    """Managed Hailo-10H LLM with KV prefix caching, JSON retry, and map-reduce."""
+    """Managed Hailo-10H LLM with optimize_memory, resident KV cache, raw-prefix JSON/FIM/R1 & map-reduce."""
 
     def __init__(
         self,
@@ -139,6 +184,7 @@ class LLMEngine:
         device: Optional[UGenDevice] = None,
         kv_cache: Optional[KVCacheStore] = None,
         enable_thinking: Optional[bool] = None,
+        optimize_memory_on_device: bool = True,
     ) -> None:
         self.hef_path = Path(hef_path).resolve()
         self.model_name = self.hef_path.stem
@@ -147,8 +193,8 @@ class LLMEngine:
         self.kv_cache = kv_cache or KVCacheStore()
         self.load_s = 0.0
         self._max_ctx = 2048
-        self._mock_ctx_bytes = b""
         self._mock_ctx_tokens = 0
+        self._active_kv_key: Optional[str] = None
         self.last_stats: dict[str, Any] = {}
 
         t0 = time.perf_counter()
@@ -160,8 +206,13 @@ class LLMEngine:
         from hailo_platform.genai import LLM
 
         self.device.check_oom_guard(self.hef_path)
-        self._llm = LLM(self.device.vdevice, str(self.hef_path))
+        self._llm = LLM(
+            self.device.vdevice,
+            str(self.hef_path),
+            optimize_memory_on_device=optimize_memory_on_device,
+        )
         self.device.keep(self._llm)
+        self.device.note_loaded_hef(self.hef_path)
         try:
             self._max_ctx = int(self._llm.max_context_capacity())
         except Exception:  # noqa: BLE001
@@ -178,7 +229,6 @@ class LLMEngine:
         return self._max_ctx
 
     def _normalize_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Llama models expect plain string content; Qwen/Gemma accept either."""
         if "llama" in self.model_name.lower():
             out = []
             for m in messages:
@@ -190,6 +240,7 @@ class LLMEngine:
         return messages
 
     def clear_context(self) -> None:
+        self._active_kv_key = None
         if self.mock:
             self._mock_ctx_tokens = 0
             return
@@ -200,11 +251,82 @@ class LLMEngine:
             return json.dumps({"tokens": self._mock_ctx_tokens}).encode("utf-8")
         return bytes(self._llm.save_context())
 
-    def load_context(self, data: bytes) -> None:
+    def load_context(self, data: bytes, key: Optional[str] = None) -> None:
         if self.mock:
             self._mock_ctx_tokens = int(json.loads(data.decode("utf-8")).get("tokens", 0))
+            self._active_kv_key = key
             return
         self._llm.load_context(data)
+        self._active_kv_key = key
+
+    def format_raw_prefix(self, user_prompt: str, assistant_prefix: str = "", system_prompt: str = "", skip_thinking: bool = False) -> str:
+        """Build a raw chat-formatted prompt ending with an assistant prefix to force structure/skip <think>."""
+        n = self.model_name.lower()
+        if "deepseek" in n:
+            s = "<｜begin▁of▁sentence｜>"
+            if system_prompt:
+                s += system_prompt + "\n\n"
+            s += f"<｜User｜>{user_prompt}<｜Assistant｜>"
+            if skip_thinking:
+                s += "<think>\n</think>\n"
+            return s + assistant_prefix
+        if "llama" in n:
+            s = "<|begin_of_text|>"
+            if system_prompt:
+                s += f"<|start_header_id|>system<|end_header_id|>\n\n{system_prompt}<|eot_id|>"
+            s += f"<|start_header_id|>user<|end_header_id|>\n\n{user_prompt}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+            return s + assistant_prefix
+        # Default Qwen2/2.5/3 ChatML format
+        s = ""
+        if system_prompt:
+            s += f"<|im_start|>system\n{system_prompt}<|im_end|>\n"
+        s += f"<|im_start|>user\n{user_prompt}<|im_end|>\n<|im_start|>assistant\n"
+        if skip_thinking:
+            s += "<think>\n</think>\n"
+        return s + assistant_prefix
+
+    def stream_raw(
+        self,
+        raw_prompt: str,
+        max_tokens: int = 256,
+        temperature: float = 0.0,
+        do_sample: Optional[bool] = None,
+        clear: bool = True,
+    ) -> Iterator[str]:
+        """Generate directly from a raw string prompt (enables JSON prefix forcing, FIM, <think> bypass)."""
+        if clear:
+            self.clear_context()
+        if do_sample is None:
+            do_sample = temperature > 0.05
+        t_start = time.perf_counter()
+        t_first: Optional[float] = None
+        n_tok = 0
+        for chunk in self._raw_stream(raw_prompt, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample):
+            if t_first is None:
+                t_first = time.perf_counter()
+            n_tok += 1
+            yield chunk
+        t_end = time.perf_counter()
+        ttft = (t_first - t_start) if t_first is not None else (t_end - t_start)
+        dec_s = (t_end - t_first) if t_first is not None else 0.0
+        self.last_stats = {
+            "kv_hit": False,
+            "kv_resident": False,
+            "kv_load_ms": 0.0,
+            "ttft_ms": round(ttft * 1000.0, 1),
+            "output_tokens": n_tok,
+            "decode_tok_s": round((n_tok - 1) / dec_s, 2) if n_tok > 1 and dec_s > 0 else 0.0,
+            "total_ms": round((t_end - t_start) * 1000.0, 1),
+        }
+
+    def generate_raw(self, raw_prompt: str, assistant_prefix: str = "", max_tokens: int = 256, temperature: float = 0.0) -> str:
+        text = "".join(self.stream_raw(raw_prompt, max_tokens=max_tokens, temperature=temperature))
+        return _clean_text(assistant_prefix + text)
+
+    def complete_fim(self, prefix: str, suffix: str, max_tokens: int = 128) -> str:
+        """Fill-in-the-middle code completion (e.g. Qwen2.5-Coder-1.5B-Instruct)."""
+        raw = f"<|fim_prefix|>{prefix}<|fim_suffix|>{suffix}<|fim_middle|>"
+        return _clean_text("".join(self.stream_raw(raw, max_tokens=max_tokens, temperature=0.0)))
 
     def stream(
         self,
@@ -215,29 +337,35 @@ class LLMEngine:
         prefix_messages: Optional[list[dict[str, Any]]] = None,
         clear: bool = True,
     ) -> Iterator[str]:
-        """Stream generated text chunks, optionally reusing a cached KV prefix snapshot."""
+        """Stream generated text chunks, keeping KV prefix hot in SoC DRAM when already resident."""
         msgs = self._normalize_messages(messages)
         if do_sample is None:
             do_sample = temperature > 0.05
 
         kv_hit = False
+        kv_resident = False
         kv_load_ms = 0.0
         if prefix_messages:
             norm_prefix = self._normalize_messages(prefix_messages)
             key = _hash_prefix(self.model_name, norm_prefix)
-            blob = self.kv_cache.get(key)
-            if blob is not None:
-                self.clear_context()
-                tl = time.perf_counter()
-                self.load_context(blob)
-                kv_load_ms = (time.perf_counter() - tl) * 1000.0
+            if self._active_kv_key == key:
                 kv_hit = True
+                kv_resident = True
             else:
-                self.clear_context()
-                warm_prompt = norm_prefix + [{"role": "user", "content": "Acknowledge."}]
-                for _ in self._raw_stream(warm_prompt, max_tokens=2, temperature=0.0, do_sample=False):
-                    pass
-                self.kv_cache.put(key, self.save_context())
+                blob = self.kv_cache.get(key)
+                if blob is not None:
+                    self.clear_context()
+                    tl = time.perf_counter()
+                    self.load_context(blob, key=key)
+                    kv_load_ms = (time.perf_counter() - tl) * 1000.0
+                    kv_hit = True
+                else:
+                    self.clear_context()
+                    warm_prompt = norm_prefix + [{"role": "user", "content": "Acknowledge."}]
+                    for _ in self._raw_stream(warm_prompt, max_tokens=2, temperature=0.0, do_sample=False):
+                        pass
+                    self.kv_cache.put(key, self.save_context())
+                    self._active_kv_key = key
         elif clear:
             self.clear_context()
 
@@ -254,6 +382,7 @@ class LLMEngine:
         dec_s = (t_end - t_first) if t_first is not None else 0.0
         self.last_stats = {
             "kv_hit": kv_hit,
+            "kv_resident": kv_resident,
             "kv_load_ms": round(kv_load_ms, 1),
             "ttft_ms": round(ttft * 1000.0, 1),
             "output_tokens": n_tok,
@@ -263,13 +392,13 @@ class LLMEngine:
 
     def _raw_stream(
         self,
-        msgs: list[dict[str, Any]],
+        prompt: list[dict[str, Any]] | str,
         max_tokens: int,
         temperature: float,
         do_sample: bool,
     ) -> Iterator[str]:
         if self.mock:
-            last_text = str(msgs[-1].get("content", ""))
+            last_text = prompt if isinstance(prompt, str) else str(prompt[-1].get("content", ""))
             self._mock_ctx_tokens += max(1, len(last_text) // 4)
             if "json" in last_text.lower() and "tool" in last_text.lower():
                 reply = '{"tool": "get_weather", "city": "Paris", "unit": "celsius"}'
@@ -281,9 +410,9 @@ class LLMEngine:
                 yield word + " "
             return
         with self._llm.generate(
-            prompt=msgs,
+            prompt=prompt,
             max_generated_tokens=max_tokens,
-            temperature=temperature if do_sample else None,
+            temperature=float(temperature) if do_sample else 0.0,
             do_sample=do_sample,
         ) as gen:
             for chunk in gen:
@@ -309,6 +438,28 @@ class LLMEngine:
             )
         )
 
+    def generate_json_prefilled(
+        self,
+        user_prompt: str,
+        required_keys: Optional[list[str]] = None,
+        skip_thinking: bool = True,
+        max_tokens: int = 192,
+    ) -> dict[str, Any]:
+        """Force JSON output by prefilling `{` (or `{\"<first_key>\": `) in raw prompt mode."""
+        prefix = f'{{"{required_keys[0]}": ' if required_keys else "{"
+        raw_p = self.format_raw_prefix(
+            user_prompt,
+            assistant_prefix=prefix,
+            system_prompt="Output ONLY raw valid JSON. No markdown fences, no explanation.",
+            skip_thinking=skip_thinking,
+        )
+        if self.mock:
+            out = '{"status": "ok", "mock": true}'
+        else:
+            out = self.generate_raw(raw_p, assistant_prefix=prefix, max_tokens=max_tokens, temperature=0.0)
+        parsed, ok, why = parse_json_strict(out, required_keys=required_keys)
+        return {"ok": ok, "data": parsed, "attempts": 1, "reason": why, "raw": out}
+
     def generate_json(
         self,
         user_prompt: str,
@@ -316,7 +467,7 @@ class LLMEngine:
         max_retries: int = 2,
         max_tokens: int = 192,
     ) -> dict[str, Any]:
-        """Reliable structured JSON generation using warm-KV retry loop."""
+        """Reliable structured JSON generation using warm-KV retry loop + native tool-call fallback."""
         msgs: list[dict[str, Any]] = [
             {"role": "system", "content": "Output ONLY raw valid JSON. No markdown fences, no explanation."},
             {"role": "user", "content": user_prompt},
@@ -338,13 +489,11 @@ class LLMEngine:
             parsed, ok, why = parse_json_strict(raw, required_keys=required_keys)
             if ok:
                 break
-            # Fallback check for Qwen2-Function-Calling native wrapper
             if required_keys is None:
                 tc = parse_qwen_tool_call(raw)
                 if tc is not None:
                     parsed, ok, why = tc, True, "qwen_tool_call"
                     break
-            # Warm KV-cache correction turn
             key_hint = f" containing exactly the keys {required_keys}" if required_keys else ""
             msgs = [{"role": "user", "content": f"Invalid output ({why}). Reply with ONLY one valid JSON object{key_hint}."}]
         return {"ok": ok, "data": parsed, "attempts": attempts, "reason": why, "raw": raw}
@@ -386,7 +535,7 @@ class LLMEngine:
 
 
 class VLMEngine:
-    """Managed Hailo-10H VLM with RGB safety and image KV-cache snapshots."""
+    """Managed Hailo-10H VLM with RGB safety, greedy-mode fix, hot image KV follow-ups & video support."""
 
     def __init__(
         self,
@@ -416,20 +565,31 @@ class VLMEngine:
             optimize_memory_on_device=optimize_memory_on_device,
         )
         self.device.keep(self._vlm)
+        self.device.note_loaded_hef(self.hef_path)
         sh = self._vlm.input_frame_shape()
         self.frame_shape = (int(sh[0]), int(sh[1]), int(sh[2]) if len(sh) > 2 else 3)
         self.load_s = time.perf_counter() - t0
+
+    def _to_frame(self, image_rgb: Any) -> Any:
+        import numpy as np
+        from PIL import Image
+
+        h, w = self.frame_shape[0], self.frame_shape[1]
+        if isinstance(image_rgb, np.ndarray):
+            pil = Image.fromarray(image_rgb).convert("RGB").resize((w, h))
+        else:
+            pil = image_rgb.convert("RGB").resize((w, h))
+        return np.ascontiguousarray(np.array(pil, dtype=np.uint8))
 
     def analyze(
         self,
         image_rgb: Any,
         question: str,
         max_tokens: int = 128,
-        temperature: float = 0.05,
+        temperature: float = 0.2,
+        clear: bool = True,
     ) -> dict[str, Any]:
-        import numpy as np
-
-        h, w = self.frame_shape[0], self.frame_shape[1]
+        """Analyze an RGB image. Defaults to do_sample=True (fixes Qwen2-VL empty greedy output)."""
         if self.mock:
             return {
                 "model": self.model_name,
@@ -439,15 +599,9 @@ class VLMEngine:
                 "output_tokens": 6,
             }
 
-        from PIL import Image
-
-        if isinstance(image_rgb, np.ndarray):
-            pil = Image.fromarray(image_rgb).convert("RGB").resize((w, h))
-        else:
-            pil = image_rgb.convert("RGB").resize((w, h))
-        frame = np.ascontiguousarray(np.array(pil, dtype=np.uint8))
-
-        self._vlm.clear_context()
+        frame = self._to_frame(image_rgb)
+        if clear:
+            self._vlm.clear_context()
         prompt = [
             {"role": "system", "content": "Be concise and accurate."},
             {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": question}]},
@@ -455,22 +609,55 @@ class VLMEngine:
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         chunks: list[str] = []
+        do_sample = temperature > 0.05
         with self._vlm.generate(
             prompt=prompt,
             frames=[frame],
             max_generated_tokens=max_tokens,
-            temperature=temperature,
-            do_sample=temperature > 0.05,
+            temperature=float(temperature) if do_sample else 0.0,
+            frequency_penalty=1.15 if do_sample else None,
+            top_p=0.9 if do_sample else None,
+            top_k=40 if do_sample else None,
+            do_sample=do_sample,
         ) as gen:
             for c in gen:
                 if t_first is None:
                     t_first = time.perf_counter()
                 chunks.append(c)
         t_end = time.perf_counter()
-        ans = _clean_text("".join(chunks))
+        ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
         return {
             "model": self.model_name,
             "answer": ans,
+            "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
+            "total_ms": round((t_end - t0) * 1000.0, 1),
+            "output_tokens": len(chunks),
+        }
+
+    def ask_followup(self, question: str, max_tokens: int = 128, temperature: float = 0.2) -> dict[str, Any]:
+        """Ask a follow-up question against the HOT image KV-cache (2.33x faster TTFT, zero re-encode)."""
+        if self.mock:
+            return {"model": self.model_name, "answer": f"[mock:{self.model_name}] Followup: {question[:60]}", "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5}
+        prompt = [{"role": "user", "content": [{"type": "text", "text": question}]}]
+        t0 = time.perf_counter()
+        t_first: Optional[float] = None
+        chunks: list[str] = []
+        do_sample = temperature > 0.05
+        with self._vlm.generate(
+            prompt=prompt,
+            frames=[],
+            max_generated_tokens=max_tokens,
+            temperature=float(temperature) if do_sample else 0.0,
+            do_sample=do_sample,
+        ) as gen:
+            for c in gen:
+                if t_first is None:
+                    t_first = time.perf_counter()
+                chunks.append(c)
+        t_end = time.perf_counter()
+        return {
+            "model": self.model_name,
+            "answer": _clean_text("".join(chunks)),
             "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
             "total_ms": round((t_end - t0) * 1000.0, 1),
             "output_tokens": len(chunks),
