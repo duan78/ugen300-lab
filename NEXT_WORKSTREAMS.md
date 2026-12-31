@@ -272,7 +272,8 @@ langue non précisée, chiffres vs nombres écrits (piège connu : plier via `bc
 **Fin quand** : cause identifiée ; soit WER FR ≤ 20 %, soit conclusion « réservé à l'anglais » et routage automatique
 EN → Parakeet / FR → Whisper dans `/v1/audio/transcriptions`.
 
-#### S5 · Whisper-Large-v3-Turbo : queue `b16–b31` en ONNX Runtime + décodeur CT2 turbo · ⬜ [W] L
+#### S5 · Whisper-Large-v3-Turbo : queue `b16–b31` en ONNX Runtime + décodeur CT2 turbo · ✅ 2026-12-31 — DoD PARTIEL mais gros gain : WER moyen **7,75 %** (EN 0/3,5/2,3 ✔ ≤ 4 ; fr_60s **15,8 ✔** ≤ 16 ; fr_30s 22,5 ✗ > 16) à **xRT moyen 11,8** ✔ ≥ 8 (4,2× le v2 à qualité supérieure) · `stt_whisper_turbo_hybrid_v3.json`, `export_turbo_tail_onnx.py`, `bench_whisper_turbo_hybrid_v3.py`
+> **L'hypothèse du sink était fausse pour l'INT8 dynamique** : `quantize_dynamic` (poids QInt8) survit au sink ±278 du bloc 20 avec cos **0,9994** — la queue passe de 418 ms (torch FP32) à **101 ms** (ORT INT8, ×4,1). Zones exportées séparément (b16_19 26,5 ms cos 0,99985 ; b20_31 74,4 ms cos 0,99936), garde FP32 si cos < 0,98 (non déclenchée). Décodeur CT2 turbo + `repetition_penalty=1.15` (1.0 fait répéter le Turbo) + dédup inter-fenêtres exacte. Le reste du trou fr_30s : répétition sur variante accentuée (« dernières/dernière ») que la dédup exacte ne voit pas — une jointure floue (normalisation NFKD + pluriel) la fermerait ; voie morte confirmée : HEF QuaRot b16-31 (cos 0,049).
 **Entrées** : `custom_models/whisper_turbo/whisper_turbo_hybrid.py` (`HailoEncoder` L76, `decode_cpu` L115,
 `transcribe_hybrid` L140) ; `whisper_turbo_quarot_eval2.py` (`run_stages` L60, HEFs `wturbo_enc_b00_07.hef`,
 `wturbo_enc_b08_15.hef`) ; `custom_models/_downloads/fw_turbo_ct2` ; poids `custom_models/_downloads/whisper_openai_pt/large-v3-turbo.pt`.

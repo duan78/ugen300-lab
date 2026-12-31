@@ -1,0 +1,135 @@
+{
+  "model": "whisper-large-v3-turbo hybrid v3 (b00_15 NPU + b16-31 ORT INT8 + CT2)",
+  "status": "ok",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "tails": [
+    "tail_b16_19.int8.onnx",
+    "tail_b20_31.int8.onnx"
+  ],
+  "mean_wer": 7.75,
+  "mean_x_rt": 11.81,
+  "totals_s": {
+    "stem": 0.46,
+    "npu": 7.85,
+    "tail": 3.31,
+    "ln": 0.01,
+    "dec": 6.88
+  },
+  "rows": [
+    {
+      "clip": "en_5s",
+      "audio_s": 5.76,
+      "windows": 1,
+      "wer_pct": 0.0,
+      "x_rt": 8.11,
+      "total_s": 0.71,
+      "stages_s": {
+        "stem": 0.14,
+        "npu": 0.26,
+        "tail": 0.13,
+        "ln": 0.0,
+        "dec": 0.18
+      },
+      "hyp": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "clip": "en_30s",
+      "audio_s": 41.9,
+      "windows": 5,
+      "wer_pct": 3.5,
+      "x_rt": 14.43,
+      "total_s": 2.9,
+      "stages_s": {
+        "stem": 0.07,
+        "npu": 1.27,
+        "tail": 0.55,
+        "ln": 0.0,
+        "dec": 1.02
+      },
+      "hyp": "Good morning everyone and thank you for joining the project review. Over the past three weeks, the engineering team has been testing the new sensor board. and the results are encouraging. Power consum"
+    },
+    {
+      "clip": "en_60s",
+      "audio_s": 62.12,
+      "windows": 8,
+      "wer_pct": 4.7,
+      "x_rt": 13.58,
+      "total_s": 4.58,
+      "stages_s": {
+        "stem": 0.07,
+        "npu": 2.02,
+        "tail": 0.84,
+        "ln": 0.0,
+        "dec": 1.64
+      },
+      "hyp": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle-of-the"
+    },
+    {
+      "clip": "fr_5s",
+      "audio_s": 6.58,
+      "windows": 1,
+      "wer_pct": 0.0,
+      "x_rt": 10.85,
+      "total_s": 0.61,
+      "stages_s": {
+        "stem": 0.01,
+        "npu": 0.25,
+        "tail": 0.11,
+        "ln": 0.0,
+        "dec": 0.23
+      },
+      "hyp": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "clip": "fr_30s",
+      "audio_s": 47.92,
+      "windows": 7,
+      "wer_pct": 22.5,
+      "x_rt": 11.66,
+      "total_s": 4.11,
+      "stages_s": {
+        "stem": 0.07,
+        "npu": 1.77,
+        "tail": 0.74,
+        "ln": 0.0,
+        "dec": 1.53
+      },
+      "hyp": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, pendant les trois dernière semaines, L'équipe des ingénieries atteste la nouvelle cart"
+    },
+    {
+      "clip": "fr_60s",
+      "audio_s": 68.54,
+      "windows": 9,
+      "wer_pct": 15.8,
+      "x_rt": 12.24,
+      "total_s": 5.6,
+      "stages_s": {
+        "stem": 0.1,
+        "npu": 2.28,
+        "tail": 0.94,
+        "ln": 0.0,
+        "dec": 2.28
+      },
+      "hyp": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur l'histoire du chemin de fer. En 1804, la première locomotive à vapeur attraque une charge de fonte le long d'une voie au... pays de Gall"
+    }
+  ],
+  "note": "ORT INT8 dynamic survives the b20 sink (cos 0.9994): the QuaRot-HEF dead end for b16-31 is replaced by a 4x faster CPU tail.",
+  "dod": {
+    "x_rt_ge_8": true,
+    "wer_en_le_4": false,
+    "wer_fr_le_16": [
+      0.0,
+      22.5,
+      15.8
+    ],
+    "verdict": "PARTIAL: xRT and EN met; fr_60s 15.8 met; fr_30s 22.5 > 16 (cross-window repetition on an accented variant survives exact-word dedup)"
+  }
+}
