@@ -71,6 +71,17 @@ et **SmolLM2-135M compilé et mesuré** (`bench/results/custom_hf_smollm2_4L.jso
 HEF 17,42 Mo, 13,53 ms, cos 0,9305 vs HF FP32). Ce repo public sert de
 référence externe / relecture croisée, pas de remplacement.
 
+### `HenryYoon/hailo10h-offzoo` (mis à jour le 27/12) — 3ᵉ approche
+Front-end **hand-written** (DFC **5.5.0**, comme nous) : graphe écrit bloc
+par bloc depuis les poids HF — **ni ONNX, ni runtime GenAI**. **5 modèles
+fonctionnels** mesurés sur Pi 5 + Hailo-10H : SmolLM2-135M 178,9 ms/token
+(top-1 70,1 %), Qwen2.5-0.5B 211,4 ms/token (top-1 78,0 %), Gemma 4 E2B
+top-1 86,7 % (poids **8-bit**). Piège documenté : le chaînage de chunks
+coûte **super-linéairement** (offset KV-cache : 0,6 ms pour 1 chunk → 53 ms
+pour 10). Préfill un token à la fois (notre préfill `__prefill` reste
+supérieur). Source des 11 HEF Gemma 4 réutilisés : `wishlist369/gemma4-hailo10h`
+(DFC 5.4). Comparaison détaillée : `custom_models/llm_compiler/COMPARISON_offzoo.md`.
+
 ### `XtendedGreg/raspberrypi-hailo-10`
 Script d'installation de LLMs pour Hailo-10H sur RPi AI HAT+ 2. Cible PCIe,
 pas USB — peu utile ici, sauf comme liste de modèles officiels testés.
@@ -129,6 +140,8 @@ README) — pas de gain prouvé a priori.
 - **`martincerven/hailo_learn`** (★29) — exploration Hailo 10H, bonne source
   d'idées de tests.
 - **`mayukh4/jansky`** — agent vocal always-on sur RPi 5 + AI HAT.
+- **`AetherseedAI/companion`** (★5) — compagnon IA personnel sur sa propre
+  puce (Pi 5 + Hailo-10H), à miner pour l'architecture toujours active.
 - **`papple23g/ugen300-translation-report`** — rapport de recherche
   traduction UGen300 (README introuvable via l'API, à ouvrir dans le
   navigateur).
@@ -144,9 +157,10 @@ README) — pas de gain prouvé a priori.
 - **Frigate upstream** : la PR Hailo-10H (#22916, HAT+ 2) est **fermée sans
   fusion** — pas de support natif. Le support existe uniquement via les
   plugins communautaires ci-dessus (PCIe).
-- Couverture locale : seuls **`yolo11s_kitti`** et **`big_512p`** sont
-  téléchargés mais jamais testés (0 fichier résultat). Tout le reste a au
-  moins un résultat.
+- Couverture locale : `yolo11s_kitti` et `big_512p` ont été traités le
+  29/12 — `yolo11s_kitti` **incompatible** (HAILO8/8L uniquement),
+  `big_512p` **mesuré** (9,5 ms, transforme grayscale, `probe_big_512p.json`).
+  Tous les HEF téléchargés ont désormais un statut documenté.
 
 ---
 

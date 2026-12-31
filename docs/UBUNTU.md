@@ -123,7 +123,17 @@ lsusb -t                                 > notes/logs/$(date +%F_%H%M)_lsusb.txt
 
 `hailortcli monitor` donne les stats de santé/performance H10
 (température, lien USB, réseaux actifs) ; `hailortcli logs` les logs
-firmware. Pour un suivi continu, `ugentop` (stdlib uniquement,
+firmware. Premier diagnostic d'un coup : `hailo_doctor` (package du repo
+`a96020183/ugen300-watchdog`, checks **lecture seule** — device, driver,
+bibliothèque, firmware, logs — sans rien installer) :
+
+```bash
+git clone --depth 1 https://github.com/a96020183/ugen300-watchdog
+python3 -m hailo_doctor                       # rapport d'état en un coup
+python3 -m hailo_doctor --text error.txt      # expliquer une erreur sauvegardée
+```
+
+Pour un suivi continu, `ugentop` (stdlib uniquement,
 `realzombiegeek/ugentop` : un seul script de 34 Ko) affiche température,
 erreurs et lien USB en temps réel — à lancer dès le retour de la carte
 et à corréler avec les crashs. Règle : **archiver la sortie, puis
