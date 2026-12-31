@@ -39,6 +39,7 @@ FULL = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "model.onnx"
 VOICE = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "af_heart.pt"
 PRE = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "kokoro_pre.onnx"
 POST = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "kokoro_post.onnx"
+ENC_CPU = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "kokoro_enc_cpu.onnx"
 HEF = ROOT / "models" / "community" / "kokoro_82m_enc" / "kokoro-albert-encoder.hef"
 LN_OUT = "/encoder/bert/embeddings/LayerNorm/LayerNormalization_output_0"
 MATMUL_OUT = "/encoder/bert_encoder/MatMul_output_0"
@@ -105,8 +106,13 @@ def phase_split() -> None:
 
     onnx.utils.extract_model(str(FULL), str(PRE), ["input_ids", "style", "speed"], [LN_OUT])
     print(f"[kokoro] pre -> {PRE}", flush=True)
-    onnx.utils.extract_model(str(FULL), str(POST), [MATMUL_OUT, "style", "speed"], ["waveform"])
+    # the post half re-embeds the tokens (StyleTTS2 decoder path) -> declare input_ids too
+    onnx.utils.extract_model(str(FULL), str(POST), [MATMUL_OUT, "input_ids", "style", "speed"],
+                             ["waveform"])
     print(f"[kokoro] post -> {POST}", flush=True)
+    # FP32 encoder reference for the cos metric (input_ids reaches a Shape node inside)
+    onnx.utils.extract_model(str(FULL), str(ENC_CPU), [LN_OUT, "input_ids"], [MATMUL_OUT])
+    print(f"[kokoro] enc_cpu -> {ENC_CPU}", flush=True)
 
 
 def phase_cpu(text: str) -> dict:
@@ -152,9 +158,9 @@ def phase_npu(text: str) -> dict:
     hidden = sess_pre.run(None, {"input_ids": ids, "style": style, "speed": speed})[0]
     print(f"[kokoro] pre out: {hidden.shape} {hidden.dtype}", flush=True)
 
-    # reference: same subgraph through the FULL model (FP32 CPU)
-    sess_full = ort.InferenceSession(str(FULL), providers=["CPUExecutionProvider"])
-    # reference for the cos metric: post LN -> MatMul through the full graph
+    # FP32 CPU reference for the encoder block (the cos metric: INT8-NPU vs FP32-CPU)
+    ref_enc = ort.InferenceSession(str(ENC_CPU), providers=["CPUExecutionProvider"])
+    ref_out = ref_enc.run(None, {LN_OUT: hidden.astype(np.float32), "input_ids": ids})[0]
     ref_sess = ort.InferenceSession(str(POST), providers=["CPUExecutionProvider"])
 
     vd = bc.get_vdevice()
@@ -177,16 +183,21 @@ def phase_npu(text: str) -> dict:
     t0 = time.perf_counter()
     cm.run([b], 60000)
     enc_s = time.perf_counter() - t0
-    enc = npu_out[next(iter(npu_out))].reshape(1, 512, SEQ).transpose(0, 2, 1)  # [1,128,512]
-    wav = ref_sess.run(None, {MATMUL_OUT: enc, "style": style, "speed": speed})[0]
+    raw = npu_out[next(iter(npu_out))]
+    enc = raw.reshape(-1, SEQ, 512)[0]  # [128, 512] (HEF may pack channels; real shapes logged)
+    wav = ref_sess.run(None, {MATMUL_OUT: enc[None, ...], "input_ids": ids,
+                              "style": style, "speed": speed})[0]
     out = ROOT / "bench" / "results" / "kokoro_tts_npu.wav"
     write_wav(out, wav)
-    cos = float(np.dot(enc.reshape(-1), enc.reshape(-1)) / (
-        np.linalg.norm(enc) * np.linalg.norm(enc) + 1e-9))  # self-norm sanity=1; real cos vs CPU below
+    # real cos: NPU encoder output vs FP32 CPU reference, flattened
+    cos = float(np.dot(enc.reshape(-1), ref_out.reshape(-1)) / (
+        np.linalg.norm(enc) * np.linalg.norm(ref_out) + 1e-9))
     res = {"mode": "npu", "text": text, "wav": out.name,
            "samples": int(wav.reshape(-1).shape[0]),
            "duration_s": round(wav.reshape(-1).shape[0] / 24000.0, 2),
-           "encoder_s": round(enc_s, 3), "hef": HEF.name, "enc_selfcos": round(cos, 4)}
+           "encoder_s": round(enc_s, 3), "hef": HEF.name, "enc_cos_vs_cpu": round(cos, 4),
+           "hef_io": {"input_shape": list(m.inputs[0].shape),
+                      "output_shape": [list(o.shape) for o in m.outputs]}}
     print(json.dumps(res, indent=1), flush=True)
     return res
 
