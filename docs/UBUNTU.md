@@ -117,7 +117,9 @@ mkdir -p notes/logs
 hailortcli scan                          > notes/logs/$(date +%F_%H%M)_scan.txt 2>&1
 hailortcli fw-control identify           > notes/logs/$(date +%F_%H%M)_identify.txt 2>&1
 timeout 15 hailortcli monitor            > notes/logs/$(date +%F_%H%M)_monitor.txt 2>&1
-hailortcli logs                          > notes/logs/$(date +%F_%H%M)_device_logs.txt 2>&1
+for lt in runtime system_control nnc; do
+  timeout 15 hailortcli logs $lt          > notes/logs/$(date +%F_%H%M)_device_logs_${lt}.txt 2>&1
+done
 lsusb -t                                 > notes/logs/$(date +%F_%H%M)_lsusb.txt 2>&1
 ```
 
