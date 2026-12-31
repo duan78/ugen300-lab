@@ -77,6 +77,21 @@ def main():
     ap.add_argument("--seq", type=int, default=128)
     args = ap.parse_args()
     OUTDIR.mkdir(parents=True, exist_ok=True)
+    # softmax fallback (faithful): DFC never propagates output_format to these
+    # attention softmaxes; claim last-axis = CHANNELS in NHWC (see E3 unblock)
+    from hailo_sdk_client.model_translator.exceptions import UnsupportedSoftmaxLayerError
+    from hailo_sdk_client.model_translator.onnx_translator import onnx_graph as OG
+
+    _orig_gsi = OG.ONNXGraphNode.get_softmax_info
+
+    def _gsi_last_axis(self):
+        try:
+            return _orig_gsi(self)
+        except UnsupportedSoftmaxLayerError:
+            return (1, 3, None)
+
+    OG.ONNXGraphNode.get_softmax_info = _gsi_last_axis
+
     from hailo_sdk_client import ClientRunner
 
     onnx_path = encoder_onnx_static()
