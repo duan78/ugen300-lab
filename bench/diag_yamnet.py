@@ -47,4 +47,4 @@ for variant in ("magnitude", "power"):
         s = out.ravel()
         top = np.argsort(-s)[:5]
         print(f"  {k:8s} feat[min={f.min():.2f} max={f.max():.2f}] top5={top.tolist()} scores={np.round(s[top], 3).tolist()} speech(0)={s[0]:.3f}")
-bc.exit_now(0)
+bc.exit_now()

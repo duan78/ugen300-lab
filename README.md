@@ -77,6 +77,8 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 - **LLM context persists across `generate()` calls** until `clear_context()`; system/tools messages are **rejected on a used context** (`HAILO_INVALID_OPERATION`) — the SDK's resident-KV path reloads the exact prefix instead of continuing on a polluted context.
 - Generation ends report a status (`LOGICAL_END_OF_GENERATION` / `MAX_TOKENS_REACHED` / `ABORTED`); a max-tokens cut appends the recovery token (e.g. `<|eot_id|>`) as one extra chunk; stop tokens appear in the emitted text — all scrubbed server-side.
 - `Control.query_performance_stats` works on Windows too; `power_measurement` (13) and throttling-state (16) are unsupported on the USB firmware.
+- **ctranslate2 natively crashes in a process with an open VDevice** (both load orders, Windows / HailoRT 5.5.0). The server therefore runs host STT (faster-whisper) in a dedicated process that never opens the device, and the in-worker `npu-hybrid` STT uses the torch (hf) decoder — the only decoder proven to coexist with GenAI inference.
+- `/v1/audio/transcriptions` (OpenAI-style multipart or JSON `audio_b64`) serves both backends; `npu-hybrid` is warmed up at worker start (`npu-hybrid-whisper-small:hf`, measured: blocks 0-5 on NPU 151 ms / 10 s window, decode 1.1 s, 5.3x RT with the LLM resident).
 
 ---
 

@@ -335,4 +335,4 @@ for kind, hef in todo:
     print(f"=== done in {time.time() - t:.0f}s", flush=True)
 
 print("\nALL DONE", flush=True)
-bc.exit_now(0)
+bc.exit_now()

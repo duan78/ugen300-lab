@@ -67,4 +67,4 @@ try:
     print(f"ALL {a.n} INFERENCES OK in {time.time()-t_start:.2f}s", flush=True)
 except Exception as e:  # noqa: BLE001
     print(f"FAILED after {locals().get('ok', 0)} inferences: {type(e).__name__}: {e}", flush=True)
-bc.exit_now(0)
+bc.exit_now()

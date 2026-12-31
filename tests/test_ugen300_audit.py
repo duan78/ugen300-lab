@@ -210,3 +210,149 @@ class TestServerModelResolution(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestToolsSeedPlumbing(unittest.TestCase):
+    """tools/seed pass-through (HailoRT 5.5.0 API) exposed through the engine and server."""
+
+    def setUp(self):
+        self.eng = LLMEngine("mock.hef")
+
+    def test_engine_accepts_tools_and_seed(self):
+        text = "".join(self.eng.stream([{"role": "user", "content": "weather?"}], max_tokens=8,
+                                       tools=[{"type": "function", "function": {"name": "get_weather"}}], seed=42))
+        self.assertTrue(text)
+        self.assertEqual(self.eng._mock_tools and self.eng._mock_tools[0]["function"]["name"], "get_weather")
+        self.assertEqual(self.eng._mock_seed, 42)
+
+    def test_generate_accepts_seed(self):
+        out = self.eng.generate([{"role": "user", "content": "hi"}], max_tokens=4, seed=7)
+        self.assertTrue(out)
+        self.assertEqual(self.eng._mock_seed, 7)
+
+    def test_mock_tools_change_reply(self):
+        text = "".join(self.eng.stream([{"role": "user", "content": "call"}], max_tokens=8, tools=[{"type": "function"}]))
+        self.assertIn("get_weather", text)
+
+
+class TestBenchCommon(unittest.TestCase):
+    def test_normalize_folds_accents(self):
+        from bench import bench_common as bc  # type: ignore[import-not-found]
+        self.assertEqual(bc.normalize_text("L'été à Château-Thierry"), "l'ete a chateau-thierry")
+
+    def test_wer_canonical(self):
+        from bench import bench_common as bc
+        self.assertEqual(bc.wer("le chat dort", "le chat dort"), 0.0)
+        self.assertAlmostEqual(bc.wer("le chat dort", "le chien dort"), 1 / 3)
+        # accents/punctuation must not inflate the score
+        self.assertEqual(bc.wer("L'été, il fait chaud.", "l'ete il fait chaud"), 0.0)
+
+    def test_decode_tok_s_convention(self):
+        from bench import bench_common as bc
+        # prefill chunk excluded: 10 chunks in 9 s of decode after first -> 1 tok/s
+        self.assertEqual(bc.decode_tok_s(10, 0.0, 9.0), 1.0)
+        # MAX_TOKENS cut: recovery chunk subtracted: (26 - recovery - prefill)/24 s = 1.0
+        self.assertEqual(bc.decode_tok_s(26, 0.0, 24.0, end_status="MAX_TOKENS_REACHED"), 1.0)
+        self.assertEqual(bc.decode_tok_s(1, 0.0, 1.0), 0.0)
+
+    def test_exit_now_default_reads_fail_flag(self):
+        from bench import bench_common as bc  # noqa: F401
+        import os as _os
+        import subprocess
+        import sys as _sys
+        code = ("import sys; sys.path.insert(0, 'bench'); import bench_common as bc; "
+                "bc.exit_now()")
+        r = subprocess.run([_sys.executable, "-c", code], capture_output=True, text=True,
+                           cwd=".", env={**_os.environ, "MOCKUGEN": "1"})
+        self.assertEqual(r.returncode, 0)  # no fail() -> 0
+        code2 = ("import sys; sys.path.insert(0, 'bench'); import bench_common as bc; "
+                 "bc.fail('vision', 'm.hef', 'boom'); bc.exit_now()")
+        r2 = subprocess.run([_sys.executable, "-c", code2], capture_output=True, text=True,
+                            cwd=".", env={**_os.environ, "MOCKUGEN": "1"})
+        self.assertEqual(r2.returncode, 1)  # fail() recorded -> 1
+
+
+class TestTranscriptionsEndpoint(unittest.TestCase):
+    def test_multipart_parser(self):
+        from ugen300.server import _parse_multipart
+        boundary = "XBOUNDARYX"
+        payload = (
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="file"; filename="a.wav"\r\n'
+            f"Content-Type: audio/wav\r\n\r\n"
+            f"RIFFxxxx\r\n"
+            f"--{boundary}\r\n"
+            f'Content-Disposition: form-data; name="language"\r\n\r\n'
+            f"fr\r\n"
+            f"--{boundary}--\r\n"
+        ).encode("utf-8")
+        fields = _parse_multipart(payload, f"multipart/form-data; boundary={boundary}")
+        self.assertEqual(fields["file"][0], "a.wav")
+        self.assertEqual(fields["file"][1], b"RIFFxxxx")
+        self.assertEqual(fields["language"][1], b"fr")
+
+    def test_load_audio_wav_resamples(self):
+        import io
+        import wave
+        from ugen300.transcribe import load_audio
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(b"\x00\x10" * 8000)  # 1 s of quiet at 8 kHz
+        pcm = load_audio(buf.getvalue(), "a.wav")
+        self.assertEqual(len(pcm), 16000)
+        self.assertEqual(pcm.dtype, __import__("numpy").float32)
+
+    def test_mock_transcriber(self):
+        import numpy as np
+        from ugen300.transcribe import MockTranscriber
+        r = MockTranscriber().transcribe(np.zeros(16000, dtype=np.float32), language="fr")
+        self.assertIn("mock-transcriber", r["text"])
+
+    def test_create_transcriber_mock(self):
+        from ugen300.transcribe import MockTranscriber, create_transcriber
+        self.assertIsInstance(create_transcriber("mock"), MockTranscriber)
+
+    def test_transcriptions_endpoint_mock(self):
+        import io
+        import json as _json
+        import urllib.request
+        import wave
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef",
+                                    stt_backend="mock")
+        port = server.server_address[1]
+        import threading
+        th = threading.Thread(target=server.serve_forever, daemon=True)
+        th.start()
+        try:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes(b"\x00\x10" * 3200)
+            b = "XB7"
+            body = (
+                f"--{b}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="t.wav"\r\n'
+                f"Content-Type: audio/wav\r\n\r\n"
+            ).encode() + buf.getvalue() + f"\r\n--{b}\r\n".encode() + (
+                f'Content-Disposition: form-data; name="language"\r\n\r\nfr\r\n--{b}--\r\n'
+            ).encode()
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/v1/audio/transcriptions",
+                data=body,
+                headers={"Content-Type": f"multipart/form-data; boundary={b}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = _json.loads(r.read())
+            self.assertIn("mock-transcriber", d["text"])
+            self.assertEqual(d["language"], "fr")
+        finally:
+            server.shutdown()
+            sup.shutdown()

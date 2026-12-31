@@ -14,6 +14,8 @@ import sys
 import time
 from pathlib import Path
 
+import numpy as np
+
 ROOT = Path(__file__).resolve().parent.parent
 MODELS = ROOT / "models"
 RESULTS = ROOT / "bench" / "results"
@@ -97,7 +99,18 @@ def keep(*objs):
     _KEEP.extend(objs)
 
 
-def exit_now(code=0):
+# Set by fail(): lets exit_now() return 1 without every script tracking its own rc.
+_FAILED = False
+
+
+def exit_now(code=None):
+    """Terminate the process immediately (no HailoRT destructor teardown).
+
+    Called without an explicit code, exits 1 if any fail() happened in this process,
+    else 0 — so `finally: bc.exit_now()` never masks a failed run.
+    """
+    if code is None:
+        code = 1 if _FAILED else 0
     try:
         sys.stdout.flush()
         sys.stderr.flush()
@@ -134,10 +147,50 @@ def fail(name, model, error):
 
     If `name` is a bare category prefix ("vision", "llm", "vlm", "stt"), append the
     model stem so concurrent/sequential failures never overwrite each other.
+    Marks the process failed: a later exit_now() without code returns 1.
     """
+    global _FAILED
+    _FAILED = True
     stem = Path(model).stem
     out_name = name if stem in name else f"{name}_{stem}"
     save(out_name, [{"model": stem, "status": "error", "error": str(error)[:500]}])
+
+
+# --- shared measurement conventions (the single source of truth for every bench script) ---
+
+def normalize_text(text):
+    """Canonical WER normalisation: NFKD-fold accents, lowercase, keep alphanumerics + ' - .
+
+    Used by every STT bench so WERs are comparable across scripts (the old per-script
+    NFD-strip/apostrophe-deleting variants produced four different WER scales).
+    """
+    import unicodedata
+    text = "".join(c for c in unicodedata.normalize("NFKD", (text or "").lower()) if not unicodedata.combining(c))
+    return " ".join("".join(c for c in text if c.isalnum() or c in " '-").split())
+
+
+def wer(ref, hyp):
+    """Word error rate on normalize_text()-ed words (Levenshtein / reference length)."""
+    r, h = normalize_text(ref).split(), normalize_text(hyp).split()
+    d = np.arange(len(h) + 1)
+    for i in range(1, len(r) + 1):
+        prev, d[0] = d[0], i
+        for j in range(1, len(h) + 1):
+            cur = min(prev + (r[i - 1] != h[j - 1]), d[j] + 1, d[j - 1] + 1)
+            prev, d[j] = d[j], cur
+    return d[len(h)] / max(1, len(r))
+
+
+def decode_tok_s(n_chunks, t_first, t_end, end_status=None):
+    """Decode tokens/s with the shared convention: the prefill chunk is excluded
+    ((n-1) / decode_time). When the generation was cut by max_tokens, HailoRT appends
+    one recovery chunk (e.g. <|eot_id|>) — pass end_status to subtract it as well."""
+    if t_first is None or t_end <= t_first:
+        return 0.0
+    n = n_chunks
+    if end_status == "MAX_TOKENS_REACHED":
+        n -= 1
+    return round((n - 1) / (t_end - t_first), 2) if n > 1 else 0.0
 
 
 def telemetry(vdevice=None):

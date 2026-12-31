@@ -125,7 +125,7 @@ def run_ceiling_worker() -> None:
         print("JSON_RESULT:" + json.dumps(report), flush=True)
         
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 def main():

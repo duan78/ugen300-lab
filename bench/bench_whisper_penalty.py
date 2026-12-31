@@ -8,20 +8,12 @@ from hailo_platform.genai import Speech2Text, Speech2TextTask
 import bench_common as bc
 
 def normalise(text):
-    text = unicodedata.normalize("NFD", text.lower())
-    text = "".join(c for c in text if unicodedata.category(c) != "Mn")
-    return re.sub(r"[^a-z0-9 ]+", " ", text)
+    # canonical shared convention (bench_common): NFKD accent fold, lowercase
+    return bc.normalize_text(text)
 
 def wer(ref, hyp):
-    r, h = ref.split(), hyp.split()
-    d = list(range(len(h) + 1))
-    for i in range(1, len(r) + 1):
-        prev, d[0] = d[0], i
-        for j in range(1, len(h) + 1):
-            cur = d[j]
-            d[j] = min(d[j] + 1, d[j - 1] + 1, prev + (r[i-1] != h[j-1]))
-            prev = cur
-    return d[len(h)] / max(len(r), 1)
+    # canonical shared WER (bench_common) so WERs are comparable across scripts
+    return bc.wer(ref, hyp)
 
 ap = argparse.ArgumentParser()
 ap.add_argument("hef"); ap.add_argument("wavs", nargs="+")
@@ -51,4 +43,4 @@ for wav in a.wavs:
         print(row, flush=True)
 bc.RESULTS.mkdir(parents=True, exist_ok=True)
 (bc.RESULTS / "whisper_penalty.json").write_text(json.dumps(rows, ensure_ascii=False, indent=1), encoding="utf-8")
-bc.exit_now(0)
+bc.exit_now()

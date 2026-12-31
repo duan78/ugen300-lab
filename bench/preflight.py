@@ -160,7 +160,7 @@ b.input().set_buffer(np.zeros(m.input().shape, np.uint8))
 cm.run([b], 10000)
 t = time.perf_counter(); cm.run([b], 10000)
 print('PROBE_OK %.2f' % ((time.perf_counter() - t) * 1000), flush=True)
-bc.exit_now(0)
+bc.exit_now()
 """
 
 if __name__ == "__main__":

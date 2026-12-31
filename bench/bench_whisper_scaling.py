@@ -115,7 +115,7 @@ try:
     bc.save(f"scaling_{name}", [row])
     print(f"{name}: one 10 s window {window_s:.3f} s (silence clips say {enc_per_window:.3f} s, rms {enc_resid:.3f}) | "
           f"decoder {dec_per_token * 1000:.1f} ms per token", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 except Exception as e:  # noqa: BLE001
     import traceback
     traceback.print_exc()

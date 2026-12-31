@@ -136,7 +136,7 @@ def main():
         bc.exit_now(1)
 
     bc.save(f"stt_{row['model']}", [row])
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 if __name__ == "__main__":

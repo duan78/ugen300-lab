@@ -20,21 +20,13 @@ import transcribe as tr  # noqa: E402
 
 
 def norm_words(s: str) -> list[str]:
-    return re.findall(r"[a-z0-9àâäéèêëîïôöùûüç']+", s.lower())
+    # canonical shared convention (bench_common): NFKD accent fold, lowercase
+    return bc.normalize_text(s).split()
 
 
 def wer(ref: str, hyp: str) -> float:
-    r, h = norm_words(ref), norm_words(hyp)
-    if not r:
-        return 0.0
-    dp = list(range(len(h) + 1))
-    for i in range(1, len(r) + 1):
-        prev, dp[0] = dp[0], i
-        for j in range(1, len(h) + 1):
-            cur = dp[j]
-            dp[j] = prev if r[i - 1] == h[j - 1] else 1 + min(prev, dp[j], dp[j - 1])
-            prev = cur
-    return dp[-1] / len(r)
+    # canonical shared WER (bench_common) so WERs are comparable across scripts
+    return bc.wer(ref, hyp)
 
 
 class PyHailoRTNet:
@@ -169,7 +161,7 @@ def main():
         }
         (ROOT / "bench" / "results" / "stt_fluid_parakeet_tdt.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 if __name__ == "__main__":

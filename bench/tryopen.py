@@ -18,4 +18,4 @@ try:
     print(f"OK {ok} inferences")
 except Exception as e:
     print(f"FAILED after {ok}: {type(e).__name__}: {str(e)[:80]}")
-bc.exit_now(0)
+bc.exit_now()

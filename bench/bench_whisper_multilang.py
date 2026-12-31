@@ -163,7 +163,7 @@ def run_whisper_multilang(hef_path: Path, out_json: Path, lang: str = "es"):
         json.dump(output, f, indent=2, ensure_ascii=False)
     
     print(f"\n[saved] {out_json}", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 def main():

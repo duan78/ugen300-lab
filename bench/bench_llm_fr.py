@@ -114,7 +114,7 @@ try:
         "by_category": {k: v[0] / v[1] for k, v in by_cat.items()},
         "details": rows, "sample": sample.strip(), "sample_s": round(dt, 2),
     }])
-    bc.exit_now(0)
+    bc.exit_now()
 except Exception as e:  # noqa: BLE001
     import traceback
     traceback.print_exc()

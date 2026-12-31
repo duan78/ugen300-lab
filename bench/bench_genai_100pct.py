@@ -145,7 +145,7 @@ def worker_llm(fname: str) -> None:
         out = {"model": fname, "load_s": load_s, "pass_count": passed, "total": len(CODE_TASKS), "pass_rate": round(passed / len(CODE_TASKS), 3), "rows": rows}
         print("JSON_RESULT:" + json.dumps(out), flush=True)
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 def worker_vlm(fname: str) -> None:
@@ -213,7 +213,7 @@ def worker_vlm(fname: str) -> None:
         import traceback
         traceback.print_exc()
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 def main():

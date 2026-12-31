@@ -39,9 +39,8 @@ def load_wav(p: Path) -> np.ndarray:
 
 
 def normalise(t: str) -> str:
-    t = unicodedata.normalize("NFD", t.lower())
-    t = "".join(c for c in t if unicodedata.category(c) != "Mn")
-    return re.sub(r"[^a-z0-9 ]+", " ", t)
+    # canonical shared convention (bench_common): NFKD accent fold, lowercase
+    return bc.normalize_text(t)
 
 
 def wer(ref: str, hyp: str) -> float:
@@ -224,7 +223,7 @@ def main():
         import traceback
         traceback.print_exc()
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 if __name__ == "__main__":

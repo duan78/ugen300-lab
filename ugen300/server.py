@@ -225,12 +225,43 @@ setInterval(refresh, 3000);
 """
 
 
+def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional[str], bytes]]:
+    """Minimal multipart/form-data parser: {field: (filename|None, bytes)}."""
+    import re
+
+    m = re.search(r'boundary="?([^";]+)"?', content_type)
+    if not m:
+        raise ValueError("multipart body without boundary")
+    delim = b"--" + m.group(1).encode("utf-8")
+    fields: dict[str, tuple[Optional[str], bytes]] = {}
+    for part in body.split(delim):
+        part = part.strip(b"\r\n")
+        if not part or part == b"--":
+            continue
+        header_blob, _, payload = part.partition(b"\r\n\r\n")
+        if not _:
+            continue
+        disp = ""
+        for line in header_blob.decode("utf-8", errors="replace").split("\r\n"):
+            if line.lower().startswith("content-disposition:"):
+                disp = line
+                break
+        name_m = re.search(r'name="([^"]*)"', disp)
+        file_m = re.search(r'filename="([^"]*)"', disp)
+        if name_m:
+            fields[name_m.group(1)] = (file_m.group(1) if file_m else None, payload)
+    return fields
+
+
 def _worker_main(
     model_path: str,
     kv_dir: Optional[str] = None,
     embed_hef: Optional[str] = None,
     embed_tables: Optional[str] = None,
     embed_tokenizer: Optional[str] = None,
+    lora_name: str = "",
+    stt_backend: Optional[str] = None,
+    stt_model: Optional[str] = None,
 ) -> None:
     """Isolated NPU Worker process communicating via JSON-lines on stdin/stdout.
 
@@ -246,6 +277,20 @@ def _worker_main(
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     engine: Optional[LLMEngine] = None
     embedder: Optional[NpuEmbedder] = None
+    transcriber: Any = None
+
+    def get_transcriber():
+        """Lazy STT backend (npu-hybrid loads HEFs/torch on first request, not at worker start)."""
+        nonlocal transcriber
+        if transcriber is None:
+            from .transcribe import create_transcriber
+            kw: dict[str, Any] = {"device": dev}
+            if stt_model:
+                kw["ct2_dir" if stt_backend == "npu-hybrid" else "model"] = stt_model
+            if stt_backend == "npu-hybrid":
+                kw["decoder"] = "hf"  # torch decoder: the only one proven to coexist with GenAI
+            transcriber = create_transcriber(stt_backend or ("mock" if dev.mock else None), **kw)
+        return transcriber
 
     def send(obj: dict[str, Any]) -> None:
         sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
@@ -264,11 +309,21 @@ def _worker_main(
                     device=dev,
                 )
         if model_path:
-            engine = LLMEngine(model_path, device=dev, kv_cache=kv)
+            engine = LLMEngine(model_path, device=dev, kv_cache=kv, lora_name=lora_name)
+        stt_note = None
+        if stt_backend == "npu-hybrid":
+            # eager warm-up: creation touches torch+transformers+the chunk HEF; doing it now
+            # also removes the cold-start from the first /v1/audio/transcriptions request
+            try:
+                tr = get_transcriber()
+                stt_note = getattr(tr, "backend", "npu-hybrid")
+            except Exception as e:  # noqa: BLE001
+                stt_note = f"stt init failed: {type(e).__name__}: {str(e)[:120]}"
         send({
             "event": "ready",
             "model": engine.model_name if engine else None,
             "embedder_ready": embedder is not None,
+            "stt": stt_note,
             "telemetry": dev.telemetry().to_dict(),
         })
     except Exception as e:  # noqa: BLE001
@@ -311,6 +366,22 @@ def _worker_main(
                     send({"event": "embeddings", "data": [v.tolist() for v in vecs]})
                 except Exception as e:  # noqa: BLE001
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "transcribe":
+                try:
+                    import base64
+
+                    audio = base64.b64decode(req.get("audio_b64", ""))
+                    filename = str(req.get("filename") or "audio.wav")
+                    language = str(req.get("language") or "fr")
+                    from .transcribe import load_audio
+
+                    pcm = load_audio(audio, filename)
+                    tr = get_transcriber()
+                    res = tr.transcribe(pcm, language=language)
+                    res["language"] = language
+                    send({"event": "transcription", **res})
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "chat":
                 if engine is None:
                     send({"event": "error", "error": "no LLM model loaded"})
@@ -345,6 +416,8 @@ def _worker_main(
                             temperature=float(req.get("temperature", 0.2)),
                             prefix_messages=req.get("prefix_messages"),
                             stop=stop,
+                            seed=req.get("seed"),
+                            tools=req.get("tools"),
                         ):
                             for kind, text in splitter.feed(chunk):
                                 clean = scrubber.feed(text)
@@ -368,6 +441,67 @@ def _worker_main(
     os._exit(0)
 
 
+def _stt_worker_main(backend: str, model: Optional[str]) -> None:
+    """Auxiliary STT process (host backends). NEVER opens the VDevice: ctranslate2 natively
+    crashes when a VDevice is open in the same process (verified 2026-12-31), so audio runs
+    here while the NPU worker keeps the module. JSON-lines IPC on stdin/stdout, os._exit only."""
+    try:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+    except (ValueError, OSError):  # noqa: BLE001
+        pass
+
+    def send(obj: dict[str, Any]) -> None:
+        sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+        sys.stdout.flush()
+
+    try:
+        from .transcribe import create_transcriber
+
+        kw: dict[str, Any] = {}
+        if model:
+            kw["model"] = model
+        tr = create_transcriber(backend, **kw)
+        send({"event": "ready", "backend": getattr(tr, "backend", backend)})
+    except Exception as e:  # noqa: BLE001
+        send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+        os._exit(1)
+
+    try:
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                req = json.loads(line)
+            except Exception:  # noqa: BLE001
+                send({"event": "error", "error": "bad json"})
+                continue
+            if req.get("cmd") == "shutdown":
+                send({"event": "bye"})
+                os._exit(0)
+            elif req.get("cmd") == "transcribe":
+                try:
+                    import base64
+
+                    from .transcribe import load_audio
+
+                    pcm = load_audio(base64.b64decode(req.get("audio_b64", "")),
+                                     str(req.get("filename") or "audio.wav"))
+                    res = tr.transcribe(pcm, language=str(req.get("language") or "fr"))
+                    send({"event": "transcription", **res})
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            else:
+                send({"event": "error", "error": f"unknown cmd: {req.get('cmd')}"})
+    except BaseException as e:  # noqa: BLE001
+        try:
+            send({"event": "error", "error": f"stt worker fatal: {type(e).__name__}: {e}"})
+        except Exception:  # noqa: BLE001
+            pass
+        os._exit(1)
+    os._exit(0)
+
+
 class WorkerSupervisor:
     """Owns the single NPU Worker subprocess with watchdog IPC, safe SSE abort & auto-recovery."""
 
@@ -379,6 +513,9 @@ class WorkerSupervisor:
         embed_tables: Optional[str] = None,
         embed_tokenizer: Optional[str] = None,
         auto_recover: bool = True,
+        lora_name: str = "",
+        stt_backend: Optional[str] = None,
+        stt_model: Optional[str] = None,
     ) -> None:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen[str]] = None
@@ -390,6 +527,14 @@ class WorkerSupervisor:
         self.embed_tables = embed_tables
         self.embed_tokenizer = embed_tokenizer
         self.auto_recover = auto_recover
+        self.lora_name = lora_name
+        self.stt_backend = stt_backend
+        self.stt_model = stt_model
+        self._stt_proc: Optional[subprocess.Popen[str]] = None
+        self._stt_q: "queue.Queue[Optional[str]]" = queue.Queue()
+        self._stt_lock = threading.Lock()
+        self.stt_ready = False
+        self._resolve_stt_architecture()
         self.recover_count = 0
         self.active_model: Optional[str] = None
         self.active_path: Optional[str] = None
@@ -511,6 +656,13 @@ class WorkerSupervisor:
             cmd += ["--embed-tables", self.embed_tables]
         if self.embed_tokenizer:
             cmd += ["--embed-tokenizer", self.embed_tokenizer]
+        if self.lora_name:
+            cmd += ["--lora", self.lora_name]
+        # host backends never reach the NPU worker (dedicated STT process); only npu-hybrid/mock do
+        if self.stt_backend in ("npu-hybrid", "mock"):
+            cmd += ["--stt-backend", self.stt_backend]
+            if self.stt_model:
+                cmd += ["--stt-model", self.stt_model]
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         proc = subprocess.Popen(
@@ -579,6 +731,110 @@ class WorkerSupervisor:
                 raise RuntimeError(msg.get("error", "embed failed"))
             return msg["data"]
 
+    # ---------- STT architecture ----------
+
+    def _resolve_stt_architecture(self) -> None:
+        """Choose where audio runs:
+        - host backends -> dedicated process that never opens the VDevice (ctranslate2 and an
+          open VDevice natively crash in one process — verified 2026-12-31);
+        - npu-hybrid    -> inside the NPU worker, with the torch (hf) decoder, since torch is
+          the only decoder proven to coexist with GenAI inference;
+        - mock          -> inside the NPU worker (CI stub).
+        """
+        if self.stt_backend is None:
+            try:
+                import faster_whisper  # noqa: F401
+                self.stt_backend = "host"
+            except ImportError:
+                self.stt_backend = "mock"
+        if self.stt_backend in ("host", "faster-whisper", "fw"):
+            try:
+                self._spawn_stt_worker_unlocked()
+            except Exception as e:  # noqa: BLE001
+                self.stt_backend = "mock"  # fall back to the NPU-worker mock stub
+                print(f"[ugen300] STT process unavailable ({e}); /v1/audio/transcriptions will answer mock",
+                      file=sys.stderr, flush=True)
+
+    def _spawn_stt_worker_unlocked(self) -> None:
+        cmd = [sys.executable, "-m", "ugen300.server", "--stt-worker", self.stt_backend]
+        if self.stt_model:
+            cmd += ["--stt-model", self.stt_model]
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
+        self._stt_q = queue.Queue()
+
+        def pump():
+            try:
+                for line in proc.stdout:
+                    self._stt_q.put(line)
+            except Exception:  # noqa: BLE001
+                pass
+            self._stt_q.put(None)
+
+        threading.Thread(target=pump, daemon=True).start()
+        line = None
+        try:
+            line = self._stt_q.get(timeout=120.0)
+        except queue.Empty:
+            pass
+        msg = json.loads(line) if line else {}
+        if msg.get("event") != "ready":
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+            raise RuntimeError(f"STT worker failed to start: {str(msg)[:200]}")
+        self._stt_proc = proc
+        self.stt_ready = True
+
+    def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr") -> dict[str, Any]:
+        """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
+        process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
+        import base64
+
+        if self._stt_proc is not None:
+            with self._stt_lock:
+                if self._stt_proc.poll() is not None:
+                    self._spawn_stt_worker_unlocked()
+                assert self._stt_proc and self._stt_proc.stdin
+                payload = {
+                    "cmd": "transcribe",
+                    "audio_b64": base64.b64encode(audio).decode("ascii"),
+                    "filename": filename,
+                    "language": language,
+                }
+                timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
+                self._stt_proc.stdin.write(json.dumps(payload) + "\n")
+                self._stt_proc.stdin.flush()
+                try:
+                    line = self._stt_q.get(timeout=timeout_s)
+                except queue.Empty:
+                    raise WorkerTimeout(f"STT worker did not answer within {timeout_s:.0f}s")
+                msg = json.loads(line) if line else {}
+                if msg.get("event") != "transcription":
+                    raise RuntimeError(msg.get("error", "transcription failed"))
+                return msg
+
+        # npu-hybrid / mock: inside the NPU worker (which owns the VDevice)
+        with self._lock:
+            self._ensure_worker_unlocked()
+            assert self._proc and self._proc.stdin
+            payload = {
+                "cmd": "transcribe",
+                "audio_b64": base64.b64encode(audio).decode("ascii"),
+                "filename": filename,
+                "language": language,
+            }
+            timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
+            self._proc.stdin.write(json.dumps(payload) + "\n")
+            self._proc.stdin.flush()
+            msg = json.loads(self._read_line(timeout_s=timeout_s))
+            if msg.get("event") != "transcription":
+                raise RuntimeError(msg.get("error", "transcription failed"))
+            return msg
+
     def telemetry(self) -> dict[str, Any]:
         # Non-blocking: if the worker is busy generating tokens, immediately return cached snapshot
         acquired = self._lock.acquire(blocking=False)
@@ -644,6 +900,26 @@ class WorkerSupervisor:
     def shutdown(self) -> None:
         with self._lock:
             self._stop_worker_unlocked()
+        with self._stt_lock:
+            if self._stt_proc is not None:
+                proc = self._stt_proc
+                try:
+                    if proc.poll() is None and proc.stdin:
+                        proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
+                        proc.stdin.flush()
+                        proc.wait(timeout=5)
+                except Exception:  # noqa: BLE001
+                    try:
+                        proc.kill()
+                    except Exception:  # noqa: BLE001
+                        pass
+                for pipe in (proc.stdin, proc.stdout):
+                    try:
+                        if pipe is not None:
+                            pipe.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                self._stt_proc = None
 
 
 def create_server(
@@ -656,6 +932,9 @@ def create_server(
     embed_tokenizer: Optional[str] = None,
     api_key: Optional[str] = None,
     cors_origin: str = "*",
+    lora_name: str = "",
+    stt_backend: Optional[str] = None,
+    stt_model: Optional[str] = None,
 ) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
     sup = WorkerSupervisor(
         initial_model=model,
@@ -663,6 +942,9 @@ def create_server(
         embed_hef=embed_hef,
         embed_tables=embed_tables,
         embed_tokenizer=embed_tokenizer,
+        lora_name=lora_name,
+        stt_backend=stt_backend,
+        stt_model=stt_model,
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -739,6 +1021,37 @@ def create_server(
             if not self._authorized():
                 self._send_json(401, {"error": {"message": "Invalid API key", "type": "invalid_request_error", "code": "invalid_api_key"}})
                 return
+
+            # multipart (OpenAI-style audio upload) must be read raw, before JSON parsing
+            if self.path == "/v1/audio/transcriptions":
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length > MAX_REQUEST_BYTES:
+                        raise ValueError(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
+                    raw = self.rfile.read(length) if length > 0 else b""
+                    ctype = self.headers.get("Content-Type", "")
+                    if ctype.startswith("multipart/form-data"):
+                        fields = _parse_multipart(raw, ctype)
+                        _, audio = fields.get("file", (None, b""))
+                        filename = fields.get("file", (None, b""))[0] or "audio.wav"
+                        language = (fields.get("language", (None, b""))[1] or b"").decode("utf-8", errors="replace").strip() or "fr"
+                    else:
+                        jbody = json.loads(raw.decode("utf-8")) if raw else {}
+                        import base64 as _b64
+                        audio = _b64.b64decode(jbody.get("audio_b64", ""))
+                        filename = str(jbody.get("filename") or "audio.wav")
+                        language = str(jbody.get("language") or "fr")
+                    if not audio:
+                        self._send_json(400, {"error": {"message": "no audio provided (multipart 'file' field or JSON 'audio_b64')", "type": "invalid_request_error"}})
+                        return
+                    res = sup.transcribe(audio, filename=filename, language=language)
+                    self._send_json(200, {"text": res.get("text", ""), "language": language,
+                                          "ugen300_stt": {k: v for k, v in res.items()
+                                                          if k not in ("text", "event", "language")}})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
             try:
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
@@ -781,6 +1094,8 @@ def create_server(
                     "temperature": float(body.get("temperature", 0.2)),
                     "prefix_messages": body.get("prefix_messages"),
                     "stop": stop,
+                    "seed": body.get("seed"),
+                    "tools": body.get("tools"),
                     "json_mode": json_mode,
                     "prefill_json": bool(rf.get("prefill", True)) if isinstance(rf, dict) else False,
                     "required_keys": rf.get("required_keys") if isinstance(rf, dict) else None,
@@ -891,6 +1206,7 @@ def main() -> None:
     import argparse
     ap = argparse.ArgumentParser(description="UGen300 OpenAI-compatible server")
     ap.add_argument("--worker", help="internal worker mode with model HEF path")
+    ap.add_argument("--stt-worker", help="internal STT-only worker mode (backend: host|mock); never opens the VDevice")
     ap.add_argument("--kv-dir", help="optional disk directory for KV-cache snapshots")
     ap.add_argument("--embed-hef", help="optional NPU embedder HEF path")
     ap.add_argument("--embed-tables", help="optional static embedding tables .npz")
@@ -900,7 +1216,15 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8470)
     ap.add_argument("--api-key", help="require 'Authorization: Bearer <key>' on /v1/* (env UGEN_API_KEY)")
     ap.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default *)")
+    ap.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
+    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "mock"],
+                    help="STT backend for /v1/audio/transcriptions (default: auto)")
+    ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
     a = ap.parse_args()
+
+    if a.stt_worker:
+        _stt_worker_main(a.stt_worker, a.stt_model)
+        return
 
     if a.worker:
         _worker_main(
@@ -909,6 +1233,9 @@ def main() -> None:
             embed_hef=a.embed_hef,
             embed_tables=a.embed_tables,
             embed_tokenizer=a.embed_tokenizer,
+            lora_name=a.lora or "",
+            stt_backend=a.stt_backend,
+            stt_model=a.stt_model,
         )
         return
 
@@ -922,6 +1249,9 @@ def main() -> None:
         embed_tokenizer=a.embed_tokenizer,
         api_key=a.api_key or os.environ.get("UGEN_API_KEY") or None,
         cors_origin=a.cors_origin,
+        lora_name=a.lora or "",
+        stt_backend=a.stt_backend,
+        stt_model=a.stt_model,
     )
     print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)
     try:

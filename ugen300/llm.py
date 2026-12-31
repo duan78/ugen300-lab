@@ -288,6 +288,7 @@ class LLMEngine:
         kv_cache: Optional[KVCacheStore] = None,
         enable_thinking: Optional[bool] = None,
         optimize_memory_on_device: bool = True,
+        lora_name: str = "",
     ) -> None:
         self.hef_path = Path(hef_path).resolve()
         self.model_name = self.hef_path.stem
@@ -299,6 +300,7 @@ class LLMEngine:
         self._mock_ctx_tokens = 0
         self._active_kv_key: Optional[str] = None
         self.last_stats: dict[str, Any] = {}
+        self.lora_name = lora_name
         # incremental-prefill state (device context tracking)
         self._context_dirty = True          # True = device context is NOT a clean prefix boundary
         self._last_messages: Optional[list[dict[str, Any]]] = None
@@ -320,6 +322,7 @@ class LLMEngine:
         self._llm = LLM(
             self.device.vdevice,
             str(self.hef_path),
+            lora_name=lora_name,
             optimize_memory_on_device=optimize_memory_on_device,
         )
         self.device.keep(self._llm)
@@ -456,8 +459,14 @@ class LLMEngine:
         do_sample: Optional[bool] = None,
         clear: bool = True,
         stop: Optional[list[str]] = None,
+        seed: Optional[int] = None,
+        tools: Optional[list[dict[str, Any]]] = None,
     ) -> Iterator[str]:
-        """Generate directly from a raw string prompt (enables JSON prefix forcing, FIM, <think> bypass)."""
+        """Generate directly from a raw string prompt (enables JSON prefix forcing, FIM, <think> bypass).
+
+        `seed` fixes the sampling RNG (reproducible outputs); `tools` enables native
+        function-calling — HailoRT only accepts tools on a FRESH context (clear=True).
+        """
         if clear:
             self.clear_context()
         if do_sample is None:
@@ -467,7 +476,8 @@ class LLMEngine:
         n_tok = 0
         chunks: list[str] = []
         try:
-            for chunk in self._raw_stream(raw_prompt, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample, stop=stop):
+            for chunk in self._raw_stream(raw_prompt, max_tokens=max_tokens, temperature=temperature,
+                                          do_sample=do_sample, stop=stop, seed=seed, tools=tools):
                 if t_first is None:
                     t_first = time.perf_counter()
                 n_tok += 1
@@ -494,8 +504,10 @@ class LLMEngine:
             self._last_raw_answer = None
 
     def generate_raw(self, raw_prompt: str, assistant_prefix: str = "", max_tokens: int = 256, temperature: float = 0.0,
-                     stop: Optional[list[str]] = None) -> str:
-        text = "".join(self.stream_raw(raw_prompt, max_tokens=max_tokens, temperature=temperature, stop=stop))
+                     stop: Optional[list[str]] = None, seed: Optional[int] = None,
+                     tools: Optional[list[dict[str, Any]]] = None) -> str:
+        text = "".join(self.stream_raw(raw_prompt, max_tokens=max_tokens, temperature=temperature,
+                                       stop=stop, seed=seed, tools=tools))
         return _clean_text(assistant_prefix + text)
 
     def complete_fim(self, prefix: str, suffix: str, max_tokens: int = 128) -> str:
@@ -512,6 +524,8 @@ class LLMEngine:
         prefix_messages: Optional[list[dict[str, Any]]] = None,
         clear: bool = True,
         stop: Optional[list[str]] = None,
+        seed: Optional[int] = None,
+        tools: Optional[list[dict[str, Any]]] = None,
     ) -> Iterator[str]:
         """Stream generated text chunks.
 
@@ -520,6 +534,9 @@ class LLMEngine:
         load_context() from the store (prevents cross-request bleed). When the new messages extend
         the previous turn exactly (history + previous answer as assistant message), incremental
         prefill skips the clear+re-prefill entirely and writes only the new tail.
+
+        `seed` fixes the sampling RNG; `tools` enables native function-calling but HailoRT accepts
+        them only on a fresh context — pass them with the default clear=True and no prefix.
         """
         msgs = self._normalize_messages(messages)
         if do_sample is None:
@@ -570,7 +587,8 @@ class LLMEngine:
         n_tok = 0
         chunks: list[str] = []
         try:
-            for chunk in self._raw_stream(write_msgs, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample, stop=stop):
+            for chunk in self._raw_stream(write_msgs, max_tokens=max_tokens, temperature=temperature,
+                                          do_sample=do_sample, stop=stop, seed=seed, tools=tools):
                 if t_first is None:
                     t_first = time.perf_counter()
                 n_tok += 1
@@ -616,13 +634,19 @@ class LLMEngine:
         temperature: float,
         do_sample: bool,
         stop: Optional[list[str]] = None,
+        seed: Optional[int] = None,
+        tools: Optional[list[dict[str, Any]]] = None,
     ) -> Iterator[str]:
         self._apply_stop(stop)
         if self.mock:
             self._pending_status = "LOGICAL_END_OF_GENERATION"
+            self._mock_tools = tools
+            self._mock_seed = seed
             last_text = prompt if isinstance(prompt, str) else str(prompt[-1].get("content", ""))
             self._mock_ctx_tokens += max(1, len(last_text) // 4)
-            if "json" in last_text.lower() and "tool" in last_text.lower():
+            if tools:
+                reply = '{"name": "get_weather", "arguments": {"city": "Paris"}}'
+            elif "json" in last_text.lower() and "tool" in last_text.lower():
                 reply = '{"tool": "get_weather", "city": "Paris", "unit": "celsius"}'
             elif "json" in last_text.lower():
                 reply = '{"status": "ok", "mock": true}'
@@ -635,6 +659,8 @@ class LLMEngine:
         self._pending_status = None
         with self._llm.generate(
             prompt=prompt,
+            tools=tools,
+            seed=seed,
             max_generated_tokens=max_tokens,
             temperature=float(temperature) if do_sample else None,
             do_sample=do_sample,
@@ -655,6 +681,8 @@ class LLMEngine:
         prefix_messages: Optional[list[dict[str, Any]]] = None,
         clear: bool = True,
         stop: Optional[list[str]] = None,
+        seed: Optional[int] = None,
+        tools: Optional[list[dict[str, Any]]] = None,
     ) -> str:
         return _clean_text(
             "".join(
@@ -665,6 +693,8 @@ class LLMEngine:
                     prefix_messages=prefix_messages,
                     clear=clear,
                     stop=stop,
+                    seed=seed,
+                    tools=tools,
                 )
             )
         )

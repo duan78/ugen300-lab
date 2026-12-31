@@ -68,7 +68,7 @@ def run_context_scaling(hef_path: Path, out_json: Path):
             "generated_tokens": out_toks,
             "ttft_s": round(ttft or tot_s, 3),
             "prefill_tok_s": round(in_toks / max(1e-4, ttft or tot_s), 1),
-            "decode_tok_s": round(out_toks / dec_s, 2),
+            "decode_tok_s": round(max(0, out_toks - 1) / dec_s, 2),  # shared convention: prefill chunk excluded
             "needle_found": needle_ok,
             "reply": text[:120],
         }
@@ -80,7 +80,7 @@ def run_context_scaling(hef_path: Path, out_json: Path):
         "max_context_capacity": max_ctx, "rows": rows,
     }, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[saved] {out_json}", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 def run_json_tools(hef_path: Path, out_json: Path):
@@ -142,7 +142,7 @@ def run_json_tools(hef_path: Path, out_json: Path):
     }
     out_json.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[json-tools] valid={valid_cnt}/{len(tests)}, schema={schema_cnt}/{len(tests)} -> {out_json}", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 def make_vlm_test_images(img_dir: Path):
@@ -239,7 +239,7 @@ def run_vlm_deep(hef_path: Path, out_json: Path):
         rows.append({
             "task": name, "question": question,
             "ttft_s": round(ttft or tot_s, 2), "total_s": round(tot_s, 2),
-            "tokens": len(chunks), "decode_tok_s": round(len(chunks) / dec_s, 2),
+            "tokens": len(chunks), "decode_tok_s": round(max(0, len(chunks) - 1) / dec_s, 2),  # shared convention: prefill chunk excluded
             "answer": ans,
         })
         print(f"  [{name:10s}] TTFT={rows[-1]['ttft_s']}s, {rows[-1]['decode_tok_s']} tok/s -> {ans[:160]}", flush=True)
@@ -249,7 +249,7 @@ def run_vlm_deep(hef_path: Path, out_json: Path):
         "input_frame_shape": list(in_shape), "rows": rows,
     }, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[saved] {out_json}", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 def main():
@@ -267,7 +267,7 @@ def main():
             run_vlm_deep(Path(a.hef), Path(a.save))
     finally:
         import bench_common as bc
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 if __name__ == "__main__":

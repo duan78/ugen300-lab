@@ -222,7 +222,7 @@ def run_fr_optimization():
         print(f"  {r['model']} {r['vad']} rep={r['repetition_penalty']}: "
               f"WER={r['wer']}% ({r['total_s']}s, {r['x_realtime']}x RT)", flush=True)
     
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 if __name__ == "__main__":

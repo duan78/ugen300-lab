@@ -80,7 +80,7 @@ def worker(hef: str):
                "mean_time_s": round(sum(r["time_s"] for r in rows) / n, 2), "rows": rows}
         print("JSON_RESULT:" + json.dumps(out), flush=True)
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 def main():

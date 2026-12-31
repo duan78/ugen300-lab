@@ -42,6 +42,7 @@ def main():
     ap.add_argument("--model", default="yolov8n")
     a = ap.parse_args()
     vd = bc.get_vdevice()
+    out = {"model": a.model, "minutes": a.minutes, "samples": []}
     try:
         rd, note = temp_reader(vd)
         print(f"[soak] {note}", flush=True)
@@ -94,12 +95,17 @@ def main():
                "fps_first_third": round(float(np.mean(fps[:k3])), 1), "fps_last_third": round(float(np.mean(fps[-k3:])), 1),
                "drift_pct": round(100 * (np.mean(fps[-k3:]) / np.mean(fps[:k3]) - 1), 2), "fps_min": min(fps), "fps_max": max(fps)}
         print(json.dumps({k: v for k, v in out.items() if k != "samples"}), flush=True)
-        (ROOT / "bench" / "results" / "thermal_soak.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     except Exception:  # noqa: BLE001
         import traceback
         traceback.print_exc()
+        out = {"model": a.model, "minutes": a.minutes, "status": "error", "samples": samples}
     finally:
-        bc.exit_now(0)
+        # persist whatever was collected, even after a mid-soak error (was: write inside try)
+        try:
+            (ROOT / "bench" / "results" / "thermal_soak.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            print(f"[soak] save failed: {e}", flush=True)
+        bc.exit_now()
 
 
 if __name__ == "__main__":

@@ -172,7 +172,7 @@ def run_vlm_real_images(hef_path: Path, out_json: Path):
         json.dump(output, f, indent=2, ensure_ascii=False)
     
     print(f"\n[saved] {out_json}", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 def main():

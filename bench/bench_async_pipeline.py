@@ -1,4 +1,4 @@
-﻿"""bench_async_pipeline.py - deep async pipelining on the UGen300 (AMELIORATIONS Â§2 / AUDIT Â§5).
+"""bench_async_pipeline.py - deep async pipelining on the UGen300 (AMELIORATIONS Â§2 / AUDIT Â§5).
 
 Compares, for several models, three submission modes with UINT8 inputs:
   sync      : run([b]) one frame at a time
@@ -121,7 +121,7 @@ def main():
         if out:
             (ROOT / "bench" / "results" / "async_pipeline.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 if __name__ == "__main__":

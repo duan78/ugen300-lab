@@ -119,7 +119,7 @@ def main():
         import traceback
         traceback.print_exc()
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 if __name__ == "__main__":

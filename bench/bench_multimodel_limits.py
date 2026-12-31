@@ -127,7 +127,7 @@ def main():
     out = ROOT / "bench/results/multimodel_limits.json"
     out.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"[saved] {out}", flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 if __name__ == "__main__":

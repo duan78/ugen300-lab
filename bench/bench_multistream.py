@@ -161,7 +161,7 @@ def main():
 
     out = {"queue_scaling": q_results, "concurrent_5stream_25s": conc}
     (RES / "multistream_scaling.json").write_text(json.dumps(out, indent=2))
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 if __name__ == "__main__":

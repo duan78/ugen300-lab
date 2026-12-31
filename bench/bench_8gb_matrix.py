@@ -90,7 +90,7 @@ def run_combo_worker(names: list[str]) -> None:
                 break
         print("JSON_RESULT:" + json.dumps(report), flush=True)
     finally:
-        bc.exit_now(0)
+        bc.exit_now()
 
 
 def main():

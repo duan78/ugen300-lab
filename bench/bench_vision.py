@@ -214,7 +214,7 @@ def main():
           f"{row['fps_sync']:.1f} img/s (sync) | {row['fps_batch8']:.1f} img/s (batch 8)"
           + (f" | {row['fps_async']:.1f} img/s (async {row['async_depth']})" if "fps_async" in row else ""),
           flush=True)
-    bc.exit_now(0)
+    bc.exit_now()
 
 
 if __name__ == "__main__":
