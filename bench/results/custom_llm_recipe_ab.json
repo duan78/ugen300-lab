@@ -1,0 +1,58 @@
+{
+  "status": "ok",
+  "milestone": "L1 (NEXT_WORKSTREAMS): quantization-recipe A/B on TinyStories-25M in OUR 5.5.0 image",
+  "model": "Mxode/TinyStories-LLaMA2-25M-256h-4l-GQA",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrog\u00e9 (hailortcli volontairement non utilis\u00e9)",
+    "hailort_python": "5.5.0"
+  },
+  "prompt_ids": "1,5027,15665,277,326,263,6822,304,326,882,318,296,9315,326,4430,290,15840,341,11349,796,615,534,7570,534,370,13345,290,1,390,3437,13,3782",
+  "A_default": {
+    "pipeline": "s1-s6 EXIT=0, model.hef 44 MB, compile 2m53s CPU",
+    "kv_greedy": {
+      "generated": [
+        360,
+        1759,
+        29891,
+        29892,
+        360,
+        1759,
+        29891,
+        471,
+        24173,
+        322,
+        1183,
+        347,
+        29889,
+        2296,
+        5131,
+        304
+      ],
+      "exact_vs_hf": "4/16",
+      "text": "Daisy, Daisy was excited and sheie. She wanted to"
+    },
+    "logits_vs_hf_fp32": {
+      "pearson_mean": 0.8758,
+      "pearson_min": 0.6493,
+      "pearson_max": 0.9514,
+      "top1_agree": "0/16"
+    },
+    "published_reference_530": {
+      "pearson": 0.982,
+      "top1": "13/16"
+    }
+  },
+  "B_hailo_llm": {
+    "pipeline": "s1-s5 EXIT=0 (with the device=cpu patch applied to the recipe files too), s6 FAILED",
+    "s6_error": "ts25mpipe__prefill/ew_mult20_mult_reduce_d48 failed on kernel validation: has 2 APUs but max allowed is 1",
+    "verdict": "the advanced recipe does not compile on DFC 5.5.0 \u2014 the published 0.936 ranking (5.3.0) is not reproducible here"
+  },
+  "conclusion": "On our stack the DEFAULT recipe is the only compilable one, and it lands at Pearson 0.876 / top-1 0/16 (published: 0.982 / 13/16 on 5.3.0). The 5.5.0-CPU path loses fidelity somewhere and the advanced recipe is blocked at kernel validation. L2 go/no-go: the compiler route on 5.5.0 needs either the 5.3.0 image pinned (docker pull from the suite archive) or a fix for the APU-limit kernel error before SmolLM2-135M.",
+  "artifacts": "/ugen300/_dl/llm_l0/ (A: hef+logits), /ugen300/_dl/llm_l0_b/ (B: failed at s6)"
+}
