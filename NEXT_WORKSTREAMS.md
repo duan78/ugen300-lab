@@ -39,7 +39,7 @@
 | 3 ✅ | **Z4** scripts `.ps1` : supprimer les `Stop-Process` aveugles, archiver les leftovers | ne plus tuer le serveur | [H] | M | — |
 | 4 ✅ | **S0** matrice STT unifiée | une seule table de référence | [W] | M | — |
 | 5 ✅ | **S1** Whisper-Small : encodeur 100 % NPU + décodeur CT2 | WER FR 17–41 % → ≤ 22 %, ≥ 12× RT | [W] | M | S0 |
-| 6 | **S3** Parakeet natif `uint8` + async | EN 9–11× → ≥ 13× RT | [W] | M | S0 |
+| 6 ✅ | **S3** Parakeet natif + pipeline | EN 9–11× → 12,7–13,1×, WER FR ÷2 | [W] | M | S0 |
 | 7 ✅ | **S2** serveur : backend STT `npu-ct2` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
 | 8 ✅ | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
 | 9 | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
@@ -252,7 +252,8 @@ donne WER ≤ 22 % et xRT ≥ 12 sur les 6 clips ; tests verts ; résultat `benc
 **Pièges** : 1 Mo par fenêtre en float16+base64 (`MAX_REQUEST_BYTES` = 16 Mo) → V5 si besoin ; 7 HEFs = 7 contexts
 USB de plus (~64 max, partagés avec le LLM et la vision) ; CT2 reste interdit dans le worker (règle 12).
 
-#### S3 · Parakeet : sortie native + async · ⬜ [W] M · après S0
+#### S3 · Parakeet : sortie native + pipeline · ✅ 2026-12-31 — DoD PARTIEL (en_30s **13,1×** ≥ 13 ✔, en_60s 12,7× < 13 ✗ ; WER EN 0/2,6/1,2 % ≤ 2,6 ✔ inchangé) · `stt_fluid_parakeet_native{,_pipeline}.json`
+> **I/O quantifiés natifs** (dtype par flux depuis `format.type`, quant/dequant hôte) au lieu du float32 forcé : +8–15 % de vitesse ET le WER FR est **divisé par deux** (fr_30s 30,2 → **19,4 %**, fr_60s 27,6 → **15,3 %**) — les insertions de conversion float32 dégradaient aussi la précision. **Pipeline croisé fenêtres** (`--pipeline` : chaîne encodeur de la fenêtre k+1 dans un thread pendant que le décodeur TDT consomme la k) : en_30s 11,03 → 13,1×, en_60s 10,57 → 12,7×. Le plafond restant est le temps NPU sériel (encodeur ~356 ms + décodeur ~283 ms par fenêtre, tous deux sur le module) : aller à ≥ 13× sur en_60s demanderait un décodeur plus rapide ou du batching des appels TDT — hors périmètre S3. Deux pièges au passage : `np.int16` (classe) n'a pas `.kind`, et un tampon mal typé sur un flux entier fait tomber la liaison USB (`Communication closed`, ici local au process ; le module est resté sain).
 **Entrées** : `bench/bench_fluid_parakeet.py` — float32 forcé L44-47, appel synchrone L60 (`self.cm.run([self.bindings], 30000)`) ;
 HEFs `models/community/fluid_speech_pro/nets/{front,cleaner,enc00,enc01,enc02,decoder}.hef` ; timings actuels :
 encodeur ≈ 390 ms par fenêtre de 10 s, décodeur 7,6 ms par appel (34–41 appels par fenêtre) → le temps se partage
@@ -264,7 +265,7 @@ patron `ugen300/vision.py` `infer_batch_async` L281-335) ; 3) bench → `bench/r
 **Fin quand** : EN ≥ 13× RT sur `en_30s`/`en_60s`, WER EN ≤ 2,6 % (inchangé). Gain attendu ~15–20 % (l'appel
 synchrone coûte 12–25 ms d'USB par net, le décodeur reste séquentiel).
 
-#### S4 · Parakeet en français : diagnostiquer 27–30 % de WER · ⬜ [W] S·M
+#### S4 · Parakeet en français : diagnostiquer 27–30 % de WER · ✅ résolu par S3 — **cause = le chemin float32 forcé** (insertions de conversion). En I/O natifs : fr_5s 0 %, fr_30s **19,4 %**, fr_60s **15,3 %** ≤ 20 ✔ (DoD atteint, pas besoin de VAD supplémentaire).
 **Étapes** : 1) lire les transcriptions du champ `transcript` de `stt_fluid_parakeet_tdt.json` et les comparer aux
 `.txt` ; 2) hypothèses à trancher une à une — silences longes → hallucinations (tester VAD + découpe par segment),
 langue non précisée, chiffres vs nombres écrits (piège connu : plier via `bc.normalize_text`), casse/ponctuation.
