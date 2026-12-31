@@ -44,7 +44,9 @@ def decode_yolo_nms(
                     arr = v
                     break
         if arr is None:
-            arr = next((v for v in raw.values() if isinstance(v, np.ndarray)), None)
+            arr = next((v for v in raw.values() if isinstance(v, np.ndarray) and v.ndim >= 2), None)
+            if arr is None:
+                return []  # no box-shaped output (e.g. a plain class-vector output)
     else:
         arr = raw[0] if isinstance(raw, (list, tuple)) else raw
 

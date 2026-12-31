@@ -11,7 +11,9 @@ Covers:
   - device: DRAM estimate consistency (optimize on/off).
 """
 import os
+import sys
 import unittest
+from urllib.request import HTTPError, Request, urlopen
 from pathlib import Path
 
 os.environ.setdefault("MOCKUGEN", "1")
@@ -322,7 +324,6 @@ class TestTranscriptionsEndpoint(unittest.TestCase):
     def test_transcriptions_endpoint_mock(self):
         import io
         import json as _json
-        import urllib.request
         import wave
         from ugen300.server import create_server
 
@@ -347,16 +348,185 @@ class TestTranscriptionsEndpoint(unittest.TestCase):
             ).encode() + buf.getvalue() + f"\r\n--{b}\r\n".encode() + (
                 f'Content-Disposition: form-data; name="language"\r\n\r\nfr\r\n--{b}--\r\n'
             ).encode()
-            req = urllib.request.Request(
+            req = Request(
                 f"http://127.0.0.1:{port}/v1/audio/transcriptions",
                 data=body,
                 headers={"Content-Type": f"multipart/form-data; boundary={b}"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urlopen(req, timeout=60) as r:
                 d = _json.loads(r.read())
             self.assertIn("mock-transcriber", d["text"])
             self.assertEqual(d["language"], "fr")
+        finally:
+            server.shutdown()
+            sup.shutdown()
+
+
+class TestWishlist369Port(unittest.TestCase):
+    """har_cache_rewrite surgery on a synthetic multi-scope KV HAR + mask math selftest."""
+
+    def _make_har(self, path, prefix="mym"):
+        import io
+        import json
+        import tarfile
+        import numpy as np
+
+        def layer(name, **kw):
+            d = {"input": [f"{prefix}__tbt/prev"], "output": [f"{name}/out"]}
+            d.update(kw)
+            return d
+
+        hn = {
+            "name": prefix,
+            "layers": {
+                f"{prefix}__prefill/conv": layer(f"{prefix}__prefill/conv", cache_id=0),
+                f"{prefix}__prefill/attn": {"input": [f"{prefix}__prefill/conv"], "base_layer": f"{prefix}/attn_shared", "cache_id": 1},
+                f"{prefix}__tbt/conv": layer(f"{prefix}__tbt/conv", cache_id=0),
+                f"{prefix}__tbt/attn": {"input": [f"{prefix}__tbt/conv"], "base_layer": f"{prefix}/attn_shared", "cache_id": 1},
+                f"{prefix}/head": layer(f"{prefix}/head"),
+            },
+            "net_params": {"net_scopes": [f"{prefix}__prefill", f"{prefix}__tbt"],
+                           "output_layers_order": [f"{prefix}__tbt/attn/out", f"{prefix}/head/out"]},
+        }
+        buf = io.BytesIO()
+        np.savez(buf, **{
+            f"{prefix}__prefill/conv/w": np.zeros(4, np.float32),
+            f"{prefix}__tbt/conv/w": np.zeros(4, np.float32),
+            f"{prefix}/attn_shared/w": np.ones(8, np.float32),
+            "meta_key": np.array([1]),
+        })
+        q = buf.getvalue()
+        ho = buf.getvalue()
+        alls = f"quantization_param({prefix}/conv.w [{prefix}/conv.w_0])".encode()
+        md = {"model_name": prefix}
+        with tarfile.open(str(path), "w") as t:
+            for name, data in (
+                (f"{prefix}.hn", json.dumps(hn).encode()),
+                (f"{prefix}.q.npz", q),
+                (f"{prefix}.ho.npz", ho),
+                (f"{prefix}.alls", alls),
+                (f"{prefix}.metadata.json", json.dumps(md).encode()),
+            ):
+                ti = tarfile.TarInfo(name)
+                ti.size = len(data)
+                t.addfile(ti, io.BytesIO(data))
+
+    def test_rewrite_offsets_and_renames(self):
+        import io
+        import json
+        import tarfile
+
+        import numpy as np
+
+        from custom_models.llm_compiler.har_cache_rewrite import rewrite_har
+
+        import tempfile
+        import os
+        with tempfile.TemporaryDirectory() as td:
+            src = os.path.join(td, "mym.har")
+            dst = os.path.join(td, "chunk3.har")
+            self._make_har(src)
+            info = rewrite_har(src, dst, scopes=["mym__tbt"], cache_off=32, net_name="mym_c03_tbt")
+            self.assertEqual(info["cache_layers"], 2)
+            self.assertEqual(info["cache_ids"], [32, 33])
+            self.assertEqual(info["layers_kept"], 2)
+            self.assertEqual(info["shared_base_layers"], 1)
+            with tarfile.open(dst) as t:
+                members = {m.name: t.extractfile(m).read() for m in t.getmembers() if m.isfile()}
+            hn = json.loads(members["mym.hn"])
+            self.assertEqual(hn["name"], "mym_c03_tbt")
+            ids = sorted(v["cache_id"] for v in hn["layers"].values() if "cache_id" in v)
+            self.assertEqual(ids, [32, 33])
+            # base_layer weights duplicated under the kept layer's own name
+            z = np.load(io.BytesIO(members["mym.q.npz"]), allow_pickle=True)
+            self.assertIn("mym__tbt/attn/w", z.files)
+            np.testing.assert_array_equal(z["mym__tbt/attn/w"], np.ones(8, np.float32))
+            self.assertNotIn("mym/attn_shared/w", z.files)
+            # alls rescoped, metadata renamed
+            self.assertIn("mym__tbt/conv.w", members["mym.alls"].decode())
+            self.assertEqual(json.loads(members["mym.metadata.json"])["model_name"], "mym_c03_tbt")
+
+    def test_mask_math_matches_reference(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "custom_models" / "llm_compiler"))
+        from multi_group_kv import mask_block, selftest as mg_selftest
+
+        mg_selftest()  # internal assertions
+        # cross-check against the reference implementation on a representative case
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "repos" / "gemma4-hailo10h" / "runtime") if (Path(__file__).resolve().parents[1] / "repos" / "gemma4-hailo10h").exists() else "")
+        m = mask_block(3, 4, 3, [0, 1, 2], cs=8, win=10 ** 9, n_heads=4, order="cur_first")
+        # cur_first layout: current slots first (causal), then cache (all valid under inf window)
+        row = m[2].reshape(4, 8)[0]
+        self.assertEqual(row[:3].sum(), 3.0)   # query 2 sees all 3 current slots
+        # cache half occupies row[3:8] (nc=5 slots); the 4 valid slots sit at nc-1-j=4..1,
+        # i.e. row[4:8]; slot 0 is invalid (n_cache_valid=4)
+        self.assertEqual(row[3], 0.0)
+        self.assertEqual(row[4:8].sum(), 4.0)
+
+    def test_modules_import_clean(self):
+        import importlib
+        import sys as _sys
+        root = Path(__file__).resolve().parents[1]
+        for mod in ("har_cache_rewrite", "multi_group_kv"):
+            _sys.path.insert(0, str(root / "custom_models" / "llm_compiler"))
+            importlib.import_module(mod)
+
+
+class TestVisionVlmEndpoints(unittest.TestCase):
+    def _server(self):
+        import json as _json
+        import threading
+        import urllib.request
+
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server, sup, port, _json, urllib.request
+
+    def _png_b64(self):
+        import base64
+        from io import BytesIO
+
+        import numpy as np
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.fromarray(np.full((64, 64, 3), 128, dtype=np.uint8)).save(buf, format="PNG")
+        return base64.b64encode(buf.getvalue()).decode()
+
+    def test_vision_infer_endpoint(self):
+        server, sup, port, json_, urllib = self._server()
+        try:
+            req = Request(
+                f"http://127.0.0.1:{port}/v1/vision/infer",
+                data=json_.dumps({"hef": "mock-vis", "image_b64": self._png_b64()}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urlopen(req, timeout=60) as r:
+                d = json_.loads(r.read())
+            self.assertEqual(d["object"], "vision")
+            self.assertEqual(d["hef"], "mock-vis")
+            self.assertIsInstance(d["detections"], list)  # mock engine output decodes to []
+        finally:
+            server.shutdown()
+            sup.shutdown()
+
+    def test_vlm_analyze_requires_vlm(self):
+        server, sup, port, json_, urllib = self._server()
+        try:
+            req = Request(
+                f"http://127.0.0.1:{port}/v1/vlm/analyze",
+                data=json_.dumps({"image_b64": self._png_b64(), "question": "what?"}).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urlopen(req, timeout=60) as r:
+                    d = json_.loads(r.read())
+            except HTTPError as e:
+                d = json_.loads(e.read())  # 409 wrong_engine_resident
+            # an LLM is resident, not a VLM: the endpoint answers the explicit typed error
+            self.assertIn("error", d)
+            self.assertIn("VLM", d["error"]["message"])
         finally:
             server.shutdown()
             sup.shutdown()

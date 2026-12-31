@@ -275,9 +275,25 @@ def _worker_main(
 
     dev = get_device()
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
-    engine: Optional[LLMEngine] = None
+    engine: Any = None
+    engine_type: Optional[str] = None  # "llm" | "vlm"
     embedder: Optional[NpuEmbedder] = None
+    vision_engines: dict[str, Any] = {}  # hef stem -> VisionEngine (non-GenAI: several coexist)
     transcriber: Any = None
+
+    def load_engine(model_path: str) -> Any:
+        """LLM HEF -> LLMEngine; VLM HEF (-vl) -> VLMEngine (one GenAI per VDevice: hot-swap)."""
+        nonlocal engine, engine_type
+        stem = Path(model_path).stem.lower()
+        if "-vl" in stem or stem.startswith("vlm"):
+            from .llm import VLMEngine
+
+            engine = VLMEngine(model_path, device=dev)
+            engine_type = "vlm"
+        else:
+            engine = LLMEngine(model_path, device=dev, kv_cache=kv, lora_name=lora_name)
+            engine_type = "llm"
+        return engine
 
     def get_transcriber():
         """Lazy STT backend (npu-hybrid loads HEFs/torch on first request, not at worker start)."""
@@ -309,7 +325,7 @@ def _worker_main(
                     device=dev,
                 )
         if model_path:
-            engine = LLMEngine(model_path, device=dev, kv_cache=kv, lora_name=lora_name)
+            load_engine(model_path)
         stt_note = None
         if stt_backend == "npu-hybrid":
             # eager warm-up: creation touches torch+transformers+the chunk HEF; doing it now
@@ -322,6 +338,7 @@ def _worker_main(
         send({
             "event": "ready",
             "model": engine.model_name if engine else None,
+            "engine_type": engine_type,
             "embedder_ready": embedder is not None,
             "stt": stt_note,
             "telemetry": dev.telemetry().to_dict(),
@@ -382,6 +399,45 @@ def _worker_main(
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "vision_infer":
+                # non-GenAI vision HEF: several coexist alongside the resident GenAI model
+                try:
+                    import base64
+
+                    import numpy as np
+
+                    from .vision import VisionEngine
+
+                    hef_stem = str(req.get("hef") or "yolov8n")
+                    eng = vision_engines.get(hef_stem)
+                    if eng is None:
+                        cand = hef_stem if dev.mock else _find_vision_hef(hef_stem)
+                        eng = VisionEngine(cand, device=dev, pool_size=8, native_output=False)
+                        vision_engines[hef_stem] = eng
+                    img = _decode_image_b64(req.get("image_b64", ""))
+                    outs = eng.infer(eng.prepare_image(img))
+                    from .postprocess import decode_yolo_nms
+
+                    dets = decode_yolo_nms(outs, img_hw=(img.shape[0], img.shape[1]),
+                                           score_thresh=float(req.get("score_thresh", 0.25)))
+                    send({"event": "vision", "hef": hef_stem, "detections": dets})
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "vlm_analyze":
+                if engine is None or engine_type != "vlm":
+                    send({"event": "error",
+                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"})
+                    continue
+                try:
+                    import numpy as np
+
+                    img = _decode_image_b64(req.get("image_b64", ""))
+                    res = engine.analyze(img, str(req.get("question") or "Describe the image."),
+                                         max_tokens=int(req.get("max_tokens", 128)),
+                                         temperature=float(req.get("temperature", 0.2)))
+                    send({"event": "vlm", **res})
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "chat":
                 if engine is None:
                     send({"event": "error", "error": "no LLM model loaded"})
@@ -439,6 +495,27 @@ def _worker_main(
             pass
         os._exit(1)
     os._exit(0)
+
+
+def _find_vision_hef(stem: str) -> str:
+    """Resolve a vision HEF by stem under models/vision then models/zoo_bench."""
+    for sub in ("vision", "zoo_bench"):
+        p = ROOT / "models" / sub / f"{stem}.hef"
+        if p.exists():
+            return str(p)
+    raise FileNotFoundError(f"vision HEF {stem!r} not found under models/vision or models/zoo_bench")
+
+
+def _decode_image_b64(b64: str) -> "np.ndarray":
+    """Decode base64 image bytes (png/jpg) to an RGB uint8 numpy array."""
+    import base64
+    from io import BytesIO
+
+    import numpy as np
+    from PIL import Image
+
+    img = Image.open(BytesIO(base64.b64decode(b64))).convert("RGB")
+    return np.ascontiguousarray(np.array(img, dtype=np.uint8))
 
 
 def _stt_worker_main(backend: str, model: Optional[str]) -> None:
@@ -789,6 +866,32 @@ class WorkerSupervisor:
         self._stt_proc = proc
         self.stt_ready = True
 
+    def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25) -> dict[str, Any]:
+        """Non-GenAI vision inference (coexists with the resident LLM)."""
+        return self._worker_request({
+            "cmd": "vision_infer", "hef": hef_stem, "image_b64": image_b64,
+            "score_thresh": score_thresh,
+        }, event="vision", timeout_s=GEN_LINE_STALL_TIMEOUT_S)
+
+    def vlm_analyze(self, image_b64: str, question: str, max_tokens: int = 128,
+                    temperature: float = 0.2) -> dict[str, Any]:
+        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap)."""
+        return self._worker_request({
+            "cmd": "vlm_analyze", "image_b64": image_b64, "question": question,
+            "max_tokens": max_tokens, "temperature": temperature,
+        }, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
+
+    def _worker_request(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
+        with self._lock:
+            self._ensure_worker_unlocked()
+            assert self._proc and self._proc.stdin
+            self._proc.stdin.write(json.dumps(payload) + "\n")
+            self._proc.stdin.flush()
+            msg = json.loads(self._read_line(timeout_s=timeout_s))
+            if msg.get("event") != event:
+                raise RuntimeError(msg.get("error", f"{event} failed"))
+            return msg
+
     def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr") -> dict[str, Any]:
         """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
         process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
@@ -1056,6 +1159,42 @@ def create_server(
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
                 self._send_json(400, {"error": f"invalid request: {e}"})
+                return
+
+            if self.path == "/v1/vision/infer":
+                try:
+                    res = sup.vision_infer(str(body.get("hef") or "yolov8n"),
+                                           str(body.get("image_b64") or ""),
+                                           score_thresh=float(body.get("score_thresh", 0.25)))
+                    self._send_json(200, {"object": "vision", "hef": res.get("hef"),
+                                          "detections": res.get("detections", [])})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
+            if self.path == "/v1/vlm/analyze":
+                try:
+                    requested = body.get("model")
+                    if requested:
+                        target = sup.require_model_path(str(requested))
+                        if target != sup.active_path and str(requested) != sup.active_model:
+                            sup.swap_model(target)
+                    res = sup.vlm_analyze(str(body.get("image_b64") or ""),
+                                          str(body.get("question") or "Describe the image."),
+                                          max_tokens=int(body.get("max_tokens", 128)),
+                                          temperature=float(body.get("temperature", 0.2)))
+                    self._send_json(200, {"object": "vlm", "model": res.get("model"),
+                                          "answer": res.get("answer"),
+                                          "finish_reason": res.get("finish_reason", "stop"),
+                                          "ugen300_stats": {k: v for k, v in res.items()
+                                                            if k in ("ttft_ms", "total_ms", "output_tokens")}})
+                except ModelNotFoundError as e:
+                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                except RuntimeError as e:
+                    # worker-level typed errors (e.g. "no VLM resident") -> 409, not a crash
+                    self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                 return
 
             if self.path == "/v1/embeddings":
