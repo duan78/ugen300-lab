@@ -1,6 +1,6 @@
 #!/bin/bash
 # GenAI bench loop: one model at a time, fw-update reset between models.
-cd /home/mini/ugen300-lab || exit 1
+cd "${UGEN300_LAB:-$HOME/ugen300-lab}" || exit 1
 exec > /tmp/genai_loop.log 2>&1
 
 MODELS=(

@@ -1,7 +1,8 @@
 # Elevated runner: executes the command stored in elevated\CMD.txt, writes output to
 # elevated\OUT.txt, then clears the command. Lets the session drive elevated steps
 # (device restarts, service control, flashes) through the registered task, no prompts.
-Set-Location 'C:\Users\Arnaud\Desktop\ugen300\elevated'
+$root = Split-Path -Parent $PSScriptRoot   # <repo>\scripts -> <repo>
+Set-Location (Join-Path $root 'elevated')
 if (Test-Path 'CMD.txt') {
     $cmd = Get-Content 'CMD.txt' -Raw
     Remove-Item 'CMD.txt' -Force

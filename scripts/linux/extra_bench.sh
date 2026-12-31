@@ -3,7 +3,7 @@
 # Waits for the genai loop to finish, then runs every bench script with
 # firmware-reset between NPU-heavy steps. Log: /tmp/extra_bench.log
 until grep -a -q "LOOP_DONE" /tmp/genai_loop.log 2>/dev/null; do sleep 15; done
-cd /home/mini/ugen300-lab || exit 1
+cd "${UGEN300_LAB:-$HOME/ugen300-lab}" || exit 1
 PY=.venv/bin/python
 G=models/genai
 X=models/genai_extra

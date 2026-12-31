@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # elev.sh "<command>" - runs a command elevated through the UGen300Runner task.
-cd /c/Users/Arnaud/Desktop/ugen300/elevated
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT/elevated" || exit 1
 rm -f OUT.txt
 printf '%s' "$1" > CMD.txt
 powershell.exe -NoProfile -Command "Start-ScheduledTask -TaskName 'UGen300Runner'"

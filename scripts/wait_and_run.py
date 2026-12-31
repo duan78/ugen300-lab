@@ -13,7 +13,9 @@ import subprocess
 import sys
 import time
 from datetime import datetime
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parent.parent
 PS = ("$d = Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match 'VID_0B05&PID_1D6F' } | "
       "Select-Object -First 1; if ($d) { (Get-PnpDeviceProperty -InstanceId $d.InstanceId "
       "-KeyName DEVPKEY_Device_LastArrivalDate).Data.ToString('o') }")
@@ -42,7 +44,7 @@ while True:
 print(f"new arrival: {now} - waiting {a.settle}s for boot", flush=True)
 time.sleep(a.settle)
 print("running:", " ".join(cmd), flush=True)
-cwd = r"C:\Users\Arnaud\Desktop\ugen300\bench"
+cwd = str(ROOT / "bench")
 # CreateProcess cannot resolve relative executables: absolutize against the cwd.
 cmd[0] = os.path.abspath(os.path.join(cwd, cmd[0]))
 sys.exit(subprocess.call(cmd, cwd=cwd))
