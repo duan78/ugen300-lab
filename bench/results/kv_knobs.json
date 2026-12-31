@@ -1,0 +1,188 @@
+{
+ "model": "Llama3.2-1B-Instruct",
+ "status": "ok",
+ "hailo_rt": "5.5.0",
+ "host": "NUCBOX EVO-X2 / Windows (NEXT_WORKSTREAMS.md fact-check 2026-12-31)",
+ "n_in": 449,
+ "blob_mb": 50.73,
+ "runs": [
+  {
+   "label": "baseline",
+   "env": {
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.691,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.4,
+    73.3,
+    73.6
+   ],
+   "load_mb_s": [
+    63.1,
+    61.4,
+    63.1
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "idle_opt0",
+   "env": {
+    "HAILO_ENABLE_IDLE_OPT": "0",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.691,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.6,
+    74.6,
+    76.1
+   ],
+   "load_mb_s": [
+    62.3,
+    63.2,
+    63.1
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "idle_opt1",
+   "env": {
+    "HAILO_ENABLE_IDLE_OPT": "1",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.689,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.2,
+    74.9,
+    75.3
+   ],
+   "load_mb_s": [
+    62.9,
+    61.5,
+    62.7
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "ccws_buf_64M",
+   "env": {
+    "HAILO_ALIGNED_CCWS_MAPPED_BUFFER_SIZE": "67108864",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.691,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.8,
+    75.6,
+    75.6
+   ],
+   "load_mb_s": [
+    62.3,
+    61.4,
+    61.3
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "ccws_buf_256M",
+   "env": {
+    "HAILO_ALIGNED_CCWS_MAPPED_BUFFER_SIZE": "268435456",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.688,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.7,
+    76.4,
+    76.3
+   ],
+   "load_mb_s": [
+    60.7,
+    61.8,
+    62.8
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "desc_lists_1024",
+   "env": {
+    "HAILO_CACHE_DESC_LISTS_COUNT": "1024",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.69,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.2,
+    74.8,
+    74.7
+   ],
+   "load_mb_s": [
+    62.9,
+    62.4,
+    62.0
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "disable_aligned_ccws",
+   "env": {
+    "HAILO_DISABLE_ALIGNED_CCWS": "1",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.69,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    75.0,
+    75.4,
+    76.2
+   ],
+   "load_mb_s": [
+    62.2,
+    62.5,
+    62.8
+   ],
+   "ttfb_ok": false
+  },
+  {
+   "label": "disable_notification",
+   "env": {
+    "HAILO_DISABLE_NOTIFICATION": "1",
+    "HAILO_REQUEST_TIMEOUT_SECONDS": "120"
+   },
+   "n_in": 449,
+   "prefill_s": 1.696,
+   "blob_mb": 50.73,
+   "save_mb_s": [
+    74.4,
+    74.1,
+    74.8
+   ],
+   "load_mb_s": [
+    62.8,
+    62.8,
+    62.2
+   ],
+   "ttfb_ok": false
+  }
+ ],
+ "baseline_save_mb_s": [
+  74.4,
+  73.3,
+  73.6
+ ],
+ "baseline_load_mb_s": [
+  63.1,
+  61.4,
+  63.1
+ ],
+ "conclusion": "No tested HAILO_* runtime knob moves the save/load_context throughput (all within run-to-run noise of the baseline). Ceiling is firmware-side."
+}

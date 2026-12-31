@@ -42,7 +42,7 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 
 ## 🚀 UGen300-Reborn — Stock HailoRT vs Unlocked Performance *(and this is just the beginning)*
 
-Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-compatible server (`ugen300`) that unlocks massive real-world gains over stock HailoRT / Model Zoo usage — all **measured live on the connected UGen300 (Hailo-10H, HailoRT 5.5.0, USB-C 10 Gbps)**:
+Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-compatible server (`ugen300`) that unlocks massive real-world gains over stock HailoRT / Model Zoo usage — all **measured live on the connected UGen300 (Hailo-10H, HailoRT 5.5.0, USB-C — link measured ≥ 5 Gbps from HEF upload throughput, the advertised 10 Gbps is unverified)**:
 
 | Capability | Stock / Baseline | **`ugen300` Unlocked** | Gain |
 |---|---|---|---|
@@ -57,7 +57,7 @@ Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-comp
 | **Native HailoRT features stock tools don't expose** | — | on-device **stop tokens** (measured: stop at "7" cut a 1→20 count to 19 tokens), **finish_reason** from `generation_status`, **usage** from `get_context_usage_size`, `/v1/…` server with watchdog IPC (unknown model → OpenAI 404 without killing the worker; stalled generation → 504 + respawn) | unlocked |
 | **NNC clock knob (300 / 450 / 600 MHz)** | 600 MHz is the stock AND maximum: **firmware rejects everything above** (610→3000 MHz tried → `HAILO_INVALID_ARGUMENT`, verified 2026-12-31) | the knob is a **power lever**: 300 MHz = `5.63 tok/s` (−45 %) vs 10.28 tok/s at 600 MHz, settings persist across processes | save power, don't expect speed |
 | **OpenAI Server robustness** | in-process GenAI (release() wedges USB) | isolated worker + hot-swap by `os._exit` respawn, SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, auto-recovery, optional `--api-key` | **no USB-wedging teardown** |
-| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`54` unit tests** (`MOCKUGEN=1`, Win+Linux CI) | **Production-ready** |
+| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`73` unit tests** (`MOCKUGEN=1`, Win+Linux CI; 2 skipped on Windows) | **Production-ready** |
 
 ```bash
 pip install -e . --no-deps
@@ -67,10 +67,10 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 ```
 
 ### And this is only the beginning — Next Frontiers
-- **Custom LLM `4k / 8k / 16k` context & `7B INT4`** via Docker DFC 5.5.0 (`hailo_ai_sw_suite_2026-10:1` ready): merging `mirror()`, `QuaRot`, `layer_norm_decomposition(token_equalization)` and un-expanded KV-cache to break the 2 048-token cap. External recipe to port: `wishlist369/gemma4-hailo10h` compiled Gemma4-E2B (35 layers, 12 network groups, HAR `cache_id` surgery) at ~2.3 tok/s on a 10H.
+- **Custom LLM beyond the 2 048-token cap** via Docker DFC 5.5.0 (`hailo_ai_sw_suite_2026-10:1` ready) — research, not a recipe yet: the community compiler is numerically exact only up to `hidden ≤ 288` with a 128-token cache; the largest model that ran on the module (Qwen2.5-0.5B, `hidden=896`) is degraded (prefill cosine `0.858`) and the root cause is **not identified** (quantization is the leading untested candidate — see `repos/hailo-10h-llm-compiler/docs/findings/`). Host-side runtime for multi-chunk KV is ported (`custom_models/llm_compiler/multi_group_kv.py`, from `wishlist369/gemma4-hailo10h`); the first DFC compile of a KV chunk is still to do. Roadmap with verified status per item: `NEXT_WORKSTREAMS.md`.
 - **Native C++ extension (`ugen300_native`)** on `libhailort`: unlocking `VLM::generate_from_embeddings()` (cached/tiled high-res VLM) and `LLMGeneratorCompletion::abort()` (instant voice barge-in; exposed in C++ only — the Python binding has no `abort`).
-- **End-to-end multimodal server & speech**: silence-aware `Whisper-Small/Turbo` hybrid (`15.8–22.3× RT` at `16.7–40.9 %` FR WER — quality work pending), `/v1/audio/transcriptions`, `/v1/vision/*`, `/v1/vlm/analyze`, WebSocket live camera/voice, plus **Kokoro-82M TTS** & **Moonshine-Base** NPU compilation.
-- **Deep low-level profiling**: diagnosing why USB KV-cache transfers cap at `47–71 MB/s` on a verified **10 Gbps SuperSpeedPlus** link.
+- **End-to-end multimodal server & speech** (`/v1/audio/transcriptions`, `/v1/vision/infer`, `/v1/vlm/analyze` are live — see "Verified HailoRT 5.5.0 semantics" below): silence-aware `Whisper-Small/Turbo` hybrid (`15.8–22.3× RT` at `16.7–40.9 %` FR WER — quality work pending), `image_url` in chat, WebSocket live camera/voice, plus **Kokoro-82M TTS** (`cos 0.724` today) & **Moonshine-Base** NPU compilation.
+- **KV-cache transfers are capped inside the module, not by USB**: `save_context()` always ships the whole cache (fixed-size blob: `50.73 MB` for Llama3.2-1B whatever the context length, `180 MB` for Qwen3-4B) at `63–75 MB/s` save / `42–61 MB/s` load, while HEF upload runs at ≥ `438 MB/s`. Seven configurations of `HAILO_*` runtime knobs (five variables: `HAILO_ENABLE_IDLE_OPT`, `HAILO_ALIGNED_CCWS_MAPPED_BUFFER_SIZE`, `HAILO_CACHE_DESC_LISTS_COUNT`, `HAILO_DISABLE_ALIGNED_CCWS`, `HAILO_DISABLE_NOTIFICATION`) changed nothing on 2026-12-31 (`bench/results/kv_transfer_probe.json`, `kv_knobs.json`): the ceiling is firmware-side. Keep hot contexts resident; a context switch costs a constant ~0.7 s (1B) to ~3–4 s (4B) per model.
 
 ### Verified HailoRT 5.5.0 semantics the SDK builds on (2026-12-31, on module)
 - **Stock NNC clock is 600 MHz** and is the firmware ceiling: `get_default_nominal_clock_frequency(NNC)=600`, op points {300, 450, 600}, any higher value rejected with `HAILO_INVALID_ARGUMENT` (610…3000 MHz tried). Clock settings persist across processes.

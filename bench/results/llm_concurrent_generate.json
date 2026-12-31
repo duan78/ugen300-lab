@@ -1,0 +1,31 @@
+{
+ "model": "Llama3.2-1B-Instruct",
+ "status": "ok",
+ "hailo_rt": "5.5.0",
+ "host": "NUCBOX EVO-X2 / Windows (NEXT_WORKSTREAMS.md fact-check 2026-12-31)",
+ "max_context_capacity": 2048,
+ "sequential_64tok": {
+  "chunks": 65,
+  "ttft_s": 0.354,
+  "decode_tok_s": 10.19,
+  "status": "LLMGeneratorCompletionStatus.MAX_TOKENS_REACHED"
+ },
+ "two_streams_interleaved": {
+  "result": "HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information"
+ },
+ "after_failed_attempt": "HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information",
+ "telemetry_after": {
+  "ram_used_mb": 1440.8,
+  "ram_total_mb": 7408.2,
+  "nnc_util_pct": 0.0,
+  "cpu_util_pct": 0.0,
+  "temp_ts0_c": 42.0,
+  "temp_ts1_c": 42.1,
+  "nnc_mhz": 600,
+  "mock": false,
+  "ctrl_available": true,
+  "ram_free_mb": 5967.4,
+  "temp_max_c": 42.1
+ },
+ "conclusion": "One generate() at a time per LLM object: a second concurrent stream raises HAILO_INVALID_OPERATION(6) and the LLM object stays unusable (same error after clear_context()) until the process is restarted. No host-side batching."
+}
