@@ -105,8 +105,11 @@ def main():
             continue
         t0 = time.time()
         r = ClientRunner(hw_arch="hailo10h")
+        from hailo_sdk_client.exposed_definitions import Dims
+
         r.translate_onnx_model(str(onnx_path), f"kokoro_enc_{name}",
                                start_node_names=["hidden"],
+                               net_input_format={"hidden": [Dims.BATCH, Dims.WIDTH, Dims.CHANNELS]},
                                net_input_shapes={"hidden": (1, args.seq, 128)})
         print(f"[e2] {name}: parse {time.time()-t0:.0f}s", flush=True)
         # DFC renames start nodes to <net>/input_layerN — introspect for the calib key
