@@ -40,6 +40,36 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 
 > Everything below was **measured on the module itself** unless marked **[H] host-only**.
 
+## 🚀 UGen300-Reborn — Stock HailoRT vs Unlocked Performance *(and this is just the beginning)*
+
+Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-compatible server (`ugen300`) that unlocks massive real-world gains over stock HailoRT / Model Zoo usage — all **measured live on the connected UGen300 (Hailo-10H, HailoRT 5.5.0, USB-C 10 Gbps)**:
+
+| Capability | Stock / Baseline | **`ugen300` Unlocked** | Gain |
+|---|---|---|---|
+| **Whisper-Small hybrid STT (EN/FR)** | 3.4–4.9× RT (HF PyTorch FP32) | **`19.8–22.3× RT`** (`NPU UINT8` + `CTranslate2 INT8 StorageView`) | **×4.5–6** |
+| **LLM + STT single-VDevice coexistence** | `6 085 MB` (`Qwen3-4B` + `Whisper-Small`) | **`7 045 / 7 408 MB` (`Qwen3-4B` + `Whisper-Medium`)** via `optimize_memory_on_device=True` | **+1 GB** |
+| **LLM DRAM footprint & load time** | `Llama3.2-1B`: `1 824 MB` / `5.5 s` · `Qwen3-4B`: `6 236 MB` | `Llama3.2-1B`: **`1 405 MB` / `3.18 s`** · `Qwen3-4B`: **`5 631 MB`** | **`-418 / -605 MB` · ×1.73 load** |
+| **Long-context LLM TTFT (KV snapshots)** | `Qwen3-4B`: `19.90 s` · `Llama3.2-1B`: `4.69 s` | `Qwen3-4B`: **`5.38 s`** · `Llama3.2-1B`: **`1.49 s`** (`save/load_context` + `zlib-1` **`-73%` disk**) | **×3.15–3.70** |
+| **VLM follow-up question TTFT** | `Qwen3-VL-2B`: `1 463 ms` (re-encode image) | **`627 ms`** (hot image KV-cache) | **×2.33** |
+| **RAG Embeddings (0 % PyTorch)** | 13–16 chunks/s (~10 s torch init) | `minilm_l6_v2`: **`183.4 chunks/s`** (`0.70 s` load, `cos=0.959`) · `e5-small`: **`cos=0.988`** (XLM-R fix) | **×11–14** |
+| **Vision hot-path (`ULTRA_PERF` + reused pool)** | `yolov8s`: `53.4 fps` sync · `squeezenet`: `555 fps` | `yolov8s`: **`163.2 fps` async16** · `squeezenet`: **`586 fps` sync / `1 716 fps` async16** | **×3.06** |
+| **NNC clock scaling (`300 → 600 MHz`)** | `Llama3.2-1B`: `5.76 tok/s` · `yolov8s`: `85.9 fps` | `Llama3.2-1B`: **`10.54 tok/s`** · `yolov8s`: **`163.2 fps`** (`+0.7 °C` only) | **+83–90 %** |
+| **OpenAI Server & Hot-Swap** | `llm.release()` leaks `1.83 GB` → crash | **`ugen300 serve`**: **7.59 s zero-leak respawn**, SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, auto-recovery | **0 leak** |
+| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`33/33` unit tests** (`MOCKUGEN=1`, Win+Linux CI) | **Production-ready** |
+
+```bash
+pip install -e . --no-deps
+ugen300 doctor                                            # live SoC RAM / temp / NNC clock
+ugen300 inspect models/genai/Llama3.2-1B-Instruct.hef     # zero-OOM HEF v3 inspector
+ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
+```
+
+### And this is only the beginning — Next Frontiers
+- **Custom LLM `4k / 8k / 16k` context & `7B INT4`** via Docker DFC 5.5.0 (`hailo_ai_sw_suite_2026-10:1` ready): merging `mirror()`, `QuaRot`, `layer_norm_decomposition(token_equalization)` and un-expanded KV-cache to break the 2 048-token cap.
+- **Native C++ extension (`ugen300_native`)** on `libhailort`: unlocking `VLM::generate_from_embeddings()` (cached/tiled high-res VLM) and `LLMGeneratorCompletion::abort()` (instant voice barge-in).
+- **End-to-end multimodal server & speech**: silence-aware `Whisper-Small/Turbo` hybrid (`>20× RT` at `11–18%` FR WER), `/v1/audio/transcriptions`, `/v1/vision/*`, `/v1/vlm/analyze`, WebSocket live camera/voice, plus **Kokoro-82M TTS** & **Moonshine-Base** NPU compilation.
+- **Deep low-level profiling**: diagnosing why USB KV-cache transfers cap at `47–71 MB/s` on a verified **10 Gbps SuperSpeedPlus** link.
+
 ---
 
 ## What's inside
