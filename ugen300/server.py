@@ -618,6 +618,7 @@ def _worker_main(
     dev = get_device()
     arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads (None -> base64)
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
+    reranker = None  # E6: lazy NpuReranker (first /v1/rerank pays the load)
     engine: Any = None
     if abort_fd is not None:
         def _abort_pipe_reader() -> None:
@@ -841,6 +842,26 @@ def _worker_main(
                         send({"event": "stt_embeddings",
                               "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
                                       for e in encs], **base_msg})
+                except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "rerank":
+                # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef); the query
+                # and the candidates stay small (text), so plain JSON is fine here
+                try:
+                    q = str(req.get("query") or "")
+                    docs = [str(d) for d in (req.get("documents") or [])]
+                    top_n = int(req.get("top_n") or 0)
+                    if reranker is None:
+                        from .rerank import DEFAULT_HEF, NpuReranker
+
+                        reranker = NpuReranker(ROOT / DEFAULT_HEF, device=dev)
+                    res = {"results": reranker.rank(q, docs, top_n or None),
+                           "model": "ms_marco_reranker"}
+                    if reranker.mock:
+                        res["mock"] = True
+                    send({"event": "rerank", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise
@@ -1439,6 +1460,13 @@ class WorkerSupervisor:
                 raise RuntimeError(msg.get("error", f"{event} failed"))
             return msg
 
+    def rerank(self, query: str, documents: list[str], top_n: int = 0,
+               timeout_s: float | None = None) -> dict[str, Any]:
+        """E6: cross-encoder rerank on the NPU (lazy ms_marco_reranker load in the worker)."""
+        return self._worker_request({
+            "cmd": "rerank", "query": query, "documents": documents, "top_n": int(top_n),
+        }, event="rerank", timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 300.0))
+
     def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr") -> dict[str, Any]:
         """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
         process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
@@ -1864,6 +1892,20 @@ def create_server(
             except Exception as e:  # noqa: BLE001
                 self._send_json(400, {"error": f"invalid request: {e}"})
                 return
+
+            if self.path == "/v1/rerank":
+                # E6: {"query": str, "documents": [str], "top_n"?: int} -> ranked results
+                # (body was already parsed by _read_json above)
+                query = str(body.get("query") or "")
+                documents = body.get("documents") or []
+                if not query or not isinstance(documents, list) or not documents:
+                    self._send_json(400, {"error": {"message":
+                        "'query' and a non-empty 'documents' list are required", "type": "invalid_request_error"}})
+                    return
+                documents = [str(d) for d in documents[:200]]
+                top_n = int(body.get("top_n") or 0)
+                res = sup.rerank(query, documents, top_n)
+                self._send_json(200, res)
 
             if self.path == "/v1/vision/infer":
                 try:

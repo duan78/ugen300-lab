@@ -1316,3 +1316,49 @@ class TestServerVisionIpc(unittest.TestCase):
         finally:
             server.shutdown()
             sup.shutdown()
+
+
+class TestRerankEndpoint(unittest.TestCase):
+    """E6 (NEXT_WORKSTREAMS): /v1/rerank - NPU cross-encoder rerank via the server."""
+
+    def test_rerank_mock_ranks_and_orders(self):
+        import json as _json
+        import threading
+        import urllib.request
+
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            body = {"query": "usb power setting crash", "documents": [
+                "the crash was caused by USB Link Power Management",
+                "kokoro tts quality measurements",
+                "Link Power Management caused wedge on Windows",
+                " unrelated document about llm context "],
+                "top_n": 3}
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/rerank",
+                                         data=_json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=60) as r:
+                d = _json.loads(r.read())
+            self.assertEqual(d["model"], "ms_marco_reranker")
+            self.assertTrue(d.get("mock"))
+            self.assertEqual(len(d["results"]), 3)  # top_n honoured
+            scores = [x["score"] for x in d["results"]]
+            self.assertEqual(scores, sorted(scores, reverse=True))  # ranked desc
+            idx = [x["index"] for x in d["results"]]
+            self.assertEqual(idx[:2], [0, 2])  # overlap-based mock: best docs first
+
+            # 400 on missing query/documents
+            req2 = urllib.request.Request(f"http://127.0.0.1:{port}/v1/rerank",
+                                          data=_json.dumps({"documents": ["x"]}).encode(),
+                                          headers={"Content-Type": "application/json"}, method="POST")
+            from urllib.error import HTTPError
+            with self.assertRaises(HTTPError) as cm:
+                urllib.request.urlopen(req2, timeout=30)
+            self.assertEqual(cm.exception.code, 400)
+        finally:
+            server.shutdown()
+            sup.shutdown()
