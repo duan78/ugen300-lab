@@ -118,7 +118,7 @@ explicitement les sorties d'outils Windows (`encoding="oem"`), et `powercfg /q` 
 
 ### 4.0 Z — Quick wins sans matériel
 
-#### Z1 · `ugen300 serve --api-key` / `--cors-origin` · ⬜ [H] S
+#### Z1 · `ugen300 serve --api-key` / `--cors-origin` · ✅ `ffeeafa` [H] S
 **But** : les deux options n'existent que via `python -m ugen300.server` (`main()` L1371-1372, repli `UGEN_API_KEY`
 L1404) ; `ugen300 serve` ne les transmet pas.
 **Entrées** : `ugen300/cli.py` parser `serve` L156-168 ; `cmd_serve` L37-59 (appel `create_server(...)` L39-50).
@@ -127,14 +127,14 @@ passer à `create_server(api_key=…, cors_origin=…)` ; 3) test : lancer `cli.
 requête sans `Authorization` renvoie 401.
 **Fin quand** : `ugen300 serve --model mock-llm.hef --api-key toto` → 401 sans clé, 200 avec ; suite verte.
 
-#### Z2 · Dépendances déclarées · ⬜ [H] S
+#### Z2 · Dépendances déclarées · ✅ `ffeeafa` [H] S
 **But** : `faster-whisper` et `av` sont importés paresseusement (`ugen300/transcribe.py` L44-49, L112) mais
 déclarés nulle part ; `requirements.txt` ne les épingle pas.
 **Étapes** : ajouter `faster-whisper>=1.0` et `av>=12` à l'extra `stt` de `pyproject.toml` (L15-20) et au profil
 TOOLING de `requirements.txt` ; `ct2-transformers-converter` vient avec ctranslate2.
 **Fin quand** : `pip install -e ".[stt]"` suffit pour le backend `host` ; `ugen300 doctor` toujours vert en CI.
 
-#### Z3 · Hygiène `bench/` et tests · ⬜ [H] S
+#### Z3 · Hygiène `bench/` et tests · ✅ `ffeeafa` [H] S
 **Entrées** : one-off dans `bench/` (`probe.py`, `tryopen.py`, `probe_big_512p.py`, `test_*.py` hors unittest,
 `ugeng300_monitor.py`, `ugeng300_scheduler.py`, `bench_single_session.py` déprécié) ; une cinquantaine de `.log`/`.out` non suivis ;
 **`tests/test_ugen300_audit.py` : `if __name__ == "__main__": unittest.main()` au milieu du fichier (L214-215)**
@@ -145,7 +145,7 @@ supprimer les logs, remplacer les chemins en dur de `bench/` (`probe.py:27`, `tr
 par `Path(__file__).resolve().parent`.
 **Fin quand** : `python tests/test_ugen300_audit.py` exécute 40 tests ; `grep -rn "Users.Arnaud\|home/mini" bench/` vide.
 
-#### Z4 · Scripts PowerShell sûrs · ⬜ [H] M
+#### Z4 · Scripts PowerShell sûrs · ✅ `bcecb71` [H] M
 **Entrées** : `Get-Process python … | Stop-Process -Force` dans **6** scripts — `kill_and_run_night.ps1`,
 `flash_recover.ps1`, `night_bench.ps1`, `on_replug.ps1`, `register_night_task.ps1`, `watch_reboot_and_bench.ps1` ;
 chemins `C:\Users\Arnaud\…` dans **14 des 19** `scripts/*.ps1` ; leftovers de décembre (`bench_when_ready`,
@@ -159,7 +159,7 @@ filtré sur `run_all.py|bench_` et en excluant `$PID`) ; 2) remplacer les chemin
 les `download_*`, `register_runner_task.ps1`, `elevated_runner.ps1`, `elev.sh`).
 **Fin quand** : `grep -rn "Get-Process python" scripts/` vide ; `grep -rln "Users.Arnaud" scripts/*.ps1` vide.
 
-#### Z5 · Rapports et benchs résiduels · ⬜ [H] M
+#### Z5 · Rapports et benchs résiduels · ✅ `3169714` [H] M
 | Fichier | Correction |
 |---|---|
 | `bench/build_master_report.py` | `host.json` obligatoire (`load_json` L70-71) → optionnel ; `genai_vlm_3models_deep.json` chargé (L203-205) mais jamais utilisé ; `next()` sans défaut (L337-346) ; prose « ~7,4 tok/s » pour Qwen3-1.7B → 4,87 mesuré ; compteurs en dur (L252) |
@@ -168,7 +168,7 @@ les `download_*`, `register_runner_task.ps1`, `elevated_runner.ps1`, `elev.sh`).
 | `apps/npu_rag.py` | `overlap=80` déclaré, jamais utilisé (L25) ; dépend de `torch` → `ugen300.embeddings.NpuEmbedder` |
 **Fin quand** : chaque script relancé produit son JSON sans exception ; chiffres en dur supprimés ou sourcés.
 
-#### Z6 · Manifeste de modèles + `ugen300 models pull` · ⬜ [H] M
+#### Z6 · Manifeste de modèles + `ugen300 models pull` · ✅ `be76bf7` [H] M
 **Entrées** : `scripts/download_models*.sh` (4 scripts) + `download_zoo_suite.py` + `dl_community.py` — **aucune
 vérification de somme**. URL : Zoo `https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/<name>.hef`,
 GenAI `https://dev-public.hailo.ai/v5.5.0/blob/<Name>.hef`, communauté HF.
@@ -320,7 +320,7 @@ VLM est résident, sinon 409 `wrong_engine_resident` (ou hot-swap si `model` est
 `TestLLMAndKV.test_vlm_engine_mock` (L126-130).
 **Fin quand** : une requête OpenAI SDK avec `image_url` renvoie une description ; sans VLM → 409 ; tests verts.
 
-#### V3 · Robustesse : erreur 6 → respawn du worker · ⬜ [W] S
+#### V3 · Robustesse : erreur 6 → respawn du worker · ✅ `183d1bc` [W] S
 **Entrées** : `_worker_main` sortie fatale L506-512 ; `_ensure_worker_unlocked` L797-805 ; `_TRANSIENT_ERRORS`
 (`ugen300/device.py` L37-45) ; fait ✔ règle 11.
 **Étapes** : traiter comme fatale toute `HailoRTInvalidOperationException` survenue pendant `chat`/`vlm_analyze`
