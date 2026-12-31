@@ -13,14 +13,14 @@ Source des avenues externes : [`docs/EXTERNAL_RESOURCES.md`](EXTERNAL_RESOURCES.
 
 ## P0 — Fiabilité (le problème n°1)
 
-### 1. Intégrer le pattern watchdog (🔌 carte requise pour valider)
-Adapter `a96020183/ugen300-watchdog` à nos scripts : inférence dans un
-sous-processus isolé, budget par appel, fallback CPU, redémarrage de la puce
-en arrière-plan. Cible : `bench/bench_vision.py`, `apps/voice_qa.py` et tout
-script qui fait des appels soutenus. **Objectif mesurable** : 0 appel perdu
-sur une session de 1 h (l'auteur obtient 687 622 appels / 0 perdu).
-Sans watchdog, chaque crash USB tue le processus appelant — c'est ce qu'on a
-observé deux fois.
+### 1. Intégrer le pattern watchdog — ✅ validé (30/12)
+Pattern `a96020183/ugen300-watchdog` intégré : isolation child-process +
+budget par appel + retry, fallback CPU côté pipeline. **Validé sur le
+métal** : `nest-detection` — 3600 appels / 1 h, 100 % puce, 0 erreur, 0
+restart (rapport `results/watchdog_validation_20261231_114143.json`) ;
+`bench/bench_vision.py --isolated` — yolov8s 18,80 ms / 53,2 img/s /
+129,9 batch 8 (identique à la mesure directe). Reste : appliquer le même
+flag `--isolated` aux autres scripts de bench au fil des campagnes.
 
 ### 2. Monitoring `ugentop` (🔌 carte requise)
 Installer et lancer `realzombiegeek/ugentop` (stdlib uniquement) dès le
