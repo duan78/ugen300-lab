@@ -115,10 +115,15 @@ def phase_server(port: int, reps: int) -> dict:
     """4K image through the real server; run twice (arena on / off) from the caller."""
     from urllib.request import Request, urlopen
 
-    rng = np.random.default_rng(5)
-    img = rng.integers(0, 255, (2160, 3840, 3), dtype=np.uint8)
     import cv2
+    from PIL import Image
 
+    # realistic 4K content (a real photo upscaled): a random-noise 4K JPEG can exceed the
+    # server's 16 MB MAX_REQUEST_BYTES; a photo lands ~1-2 MB and matches production
+    src = sorted((ROOT / "custom_models" / "_downloads" / "coco_val2017" / "val2017").glob("*.jpg"))
+    assert src, "COCO val2017 not found"
+    im = Image.open(src[0]).convert("RGB").resize((3840, 2160), Image.LANCZOS)
+    img = np.asarray(im, dtype=np.uint8)
     ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 90])
     assert ok
     raw = buf.tobytes()
