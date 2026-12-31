@@ -335,7 +335,8 @@ VLM est résident, sinon 409 `wrong_engine_resident` (ou hot-swap si `model` est
 requête suivante servie.
 **Fin quand** : le test passe ; scénario reproduit sur le métal (deux requêtes concurrentes → la 3ᵉ est servie).
 
-#### V4 · WebSocket `/v1/ws/live` · ⬜ [W] L — caméra `Vision → Crop → VLM` et voix `VAD → STT → LLM` en phases
+#### V4 · WebSocket `/v1/ws/live` · ✅ 2026-12-31 — servi (client brut RFC 6455 de test : phase vision (pose, 17 clés) → phase chat (done) → erreur typée sur type inconnu ; 400 sans en-tête upgrade) · `ugen300/ws.py` + `do_GET`
+> Implémentation RFC 6455 **sans dépendance** (`ugen300/ws.py` : handshake, trames, ping→pong, close ; clé d'accept vérifiée sur le vecteur du RFC). Le **client pilote l'alternance des phases** (`{type: vision|stt|chat|abort, ...}`) ; la règle 8 (jamais de parallélisme sur le silicium) est déjà garantie par la sérialisation du worker unique. Les réponses d'erreur reprennent l'échelle 404/409/timeout. Un vrai client `websockets`/JS se connecte tel quel.
 alternées (règle 8). **Fin quand** : un client `websockets` reçoit des détections puis une description VLM ; test mock.
 
 #### V5 · IPC zéro-copie · ⬜ [W] M — `multiprocessing.shared_memory` pour les images et les embeddings STT entre

@@ -25,6 +25,8 @@ import sys
 import threading
 import time
 import uuid
+
+from . import ws
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Iterator, Optional
@@ -1596,6 +1598,70 @@ def create_server(
         def do_GET(self) -> None:  # noqa: N802
             if not self._authorized():
                 self._send_json(401, {"error": {"message": "Invalid API key", "type": "invalid_request_error", "code": "invalid_api_key"}})
+                return
+            if self.path == "/v1/ws/live":
+                # V4 (NEXT_WORKSTREAMS): live WebSocket — the CLIENT drives the phase
+                # alternation (vision -> crop -> vlm, vad -> stt -> llm); the worker's
+                # single-process serialization already enforces hardware rule 8.
+                if not ws.is_upgrade_request(self.headers):
+                    self._send_json(400, {"error": {"message": "websocket upgrade required", "type": "invalid_request_error"}})
+                    return
+                ws.handshake(self.connection, self.headers)
+                self.close_connection = True  # we own the socket from here on
+                try:
+                    ws.write_json(self.connection, {"event": "ready", "model": sup.active_model})
+                    while True:
+                        line = ws.read_text(self.connection)
+                        if not line:
+                            break
+                        try:
+                            req = json.loads(line)
+                        except ValueError:
+                            ws.write_json(self.connection, {"event": "error", "error": "bad json"})
+                            continue
+                        kind = str(req.get("type") or "").lower()
+                        try:
+                            if kind == "vision":
+                                res = sup.vision_infer(str(req.get("hef") or ""),
+                                                       str(req.get("image_b64") or ""),
+                                                       score_thresh=float(req.get("score_thresh", 0.25)),
+                                                       task=str(req.get("task") or "detect"),
+                                                       embed=bool(req.get("embed", False)),
+                                                       timeout_s=max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
+                                ws.write_json(self.connection, {"event": "vision", **{k: v for k, v in res.items() if k != "event"}})
+                            elif kind == "stt":
+                                import base64 as _b64
+
+                                res = sup.transcribe(_b64.b64decode(req.get("audio_b64", "")),
+                                                     filename=str(req.get("filename") or "audio.wav"),
+                                                     language=str(req.get("language") or "fr"))
+                                ws.write_json(self.connection, {"event": "transcription", **{k: v for k, v in res.items() if k != "event"}})
+                            elif kind == "chat":
+                                events = []
+                                for ev in sup.chat_stream(req):
+                                    if ev.get("event") == "chunk":
+                                        ws.write_json(self.connection, {"event": "chunk", "kind": ev.get("kind", "content"), "delta": ev["delta"]})
+                                    elif ev.get("event") in ("done", "error"):
+                                        events.append(ev)
+                                for ev in events:
+                                    if ev.get("event") == "done":
+                                        ws.write_json(self.connection, {"event": "done", "stats": ev.get("stats", {})})
+                                    else:
+                                        ws.write_json(self.connection, {"event": "error", "error": ev.get("error")})
+                            elif kind == "abort":
+                                ws.write_json(self.connection, {"event": "abort_ack", "accepted": sup.abort()})
+                            else:
+                                ws.write_json(self.connection, {"event": "error", "error": f"unknown type: {kind!r} (vision|stt|chat|abort)"})
+                        except ModelNotFoundError as e:
+                            ws.write_json(self.connection, {"event": "error", "error": str(e), "code": "model_not_found"})
+                        except RuntimeError as e:
+                            ws.write_json(self.connection, {"event": "error", "error": str(e)})
+                        except WorkerTimeout as e:
+                            ws.write_json(self.connection, {"event": "error", "error": str(e), "code": "timeout"})
+                except (ConnectionError, OSError, BrokenPipeError):
+                    pass  # client hung up
+                finally:
+                    ws.write_close(self.connection)
                 return
             if self.path in ("/", "/index.html"):
                 body = DASHBOARD_HTML.encode("utf-8")

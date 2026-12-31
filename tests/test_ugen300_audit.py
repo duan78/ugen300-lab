@@ -979,3 +979,124 @@ class TestImageUrlChat(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+
+
+class TestWsLive(unittest.TestCase):
+    """V4 (NEXT_WORKSTREAMS): /v1/ws/live — raw RFC6455 client drives vision then chat."""
+
+    def _ws_connect(self, port):
+        import base64 as _b64
+        import os as _os
+        import socket as _socket
+
+        s = _socket.create_connection(("127.0.0.1", port), timeout=60)
+        key = _b64.b64encode(_os.urandom(16)).decode()
+        s.sendall((f"GET /v1/ws/live HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
+                   "Upgrade: websocket\r\nConnection: Upgrade\r\n"
+                   f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+        buf = b""
+        while b"\r\n\r\n" not in buf:
+            chunk = s.recv(4096)
+            if not chunk:
+                raise ConnectionError("no handshake reply")
+            buf += chunk
+        self.assertIn(b"101", buf.split(b"\r\n")[0])
+        from ugen300.ws import accept_key
+        self.assertIn(accept_key(key).encode(), buf)
+        return s
+
+    def _send(self, s, text):
+        import struct as _struct
+        payload = text.encode()
+        mask = b"\x11\x22\x33\x44"
+        header = bytes([0x81])
+        n = len(payload)
+        if n < 126:
+            header += bytes([0x80 | n])
+        else:
+            header += bytes([0x80 | 126]) + _struct.pack(">H", n)
+        masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+        s.sendall(header + mask + masked)
+
+    def _recv_json(self, s, want_event=None, timeout_s=120):
+        import json as _json
+        import struct as _struct
+
+        s.settimeout(timeout_s)
+        h = b""
+        while len(h) < 2:
+            c = s.recv(2 - len(h))
+            if not c:
+                return None
+            h += c
+        opcode = h[0] & 0x0F
+        length = h[1] & 0x7F
+        if length == 126:
+            length = _struct.unpack(">H", s.recv(2))[0]
+        elif length == 127:
+            length = _struct.unpack(">Q", s.recv(8))[0]
+        payload = b""
+        while len(payload) < length:
+            payload += s.recv(length - len(payload))
+        if opcode == 9:  # ping from server: reply pong then keep reading
+            s.sendall(bytes([0x8A, len(payload)]) + payload)
+            return self._recv_json(s, want_event, timeout_s)
+        d = _json.loads(payload.decode())
+        if want_event and d.get("event") != want_event:
+            return self._recv_json(s, want_event, timeout_s)
+        return d
+
+    def test_ws_live_phases_mock(self):
+        import json as _json
+        import threading
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            s = self._ws_connect(port)
+            ready = self._recv_json(s, "ready")
+            self.assertIn("model", ready)
+
+            # phase 1: vision (task=pose on the mock)
+            import base64 as _b64
+            import io as _io
+            from PIL import Image
+            buf = _io.BytesIO()
+            Image.new("RGB", (32, 32), "white").save(buf, format="PNG")
+            self._send(s, _json.dumps({"type": "vision", "task": "pose",
+                                       "image_b64": _b64.b64encode(buf.getvalue()).decode()}))
+            vis = self._recv_json(s, "vision")
+            self.assertEqual(len(vis["persons"][0]["keypoints"]), 17)
+
+            # phase 2: chat (rule 8: the worker serializes the phases)
+            self._send(s, _json.dumps({"type": "chat",
+                                       "messages": [{"role": "user", "content": "hello"}],
+                                       "max_tokens": 8}))
+            got_done = None
+            for _ in range(20):
+                d = self._recv_json(s)
+                if d is None:
+                    break
+                if d.get("event") == "done":
+                    got_done = d
+                    break
+            self.assertIsNotNone(got_done)
+
+            # phase 3: unknown type -> typed error
+            self._send(s, _json.dumps({"type": "nope"}))
+            err = self._recv_json(s, "error")
+            self.assertIn("unknown type", err["error"])
+
+            # unknown /v1 path without upgrade header still 400s
+            import urllib.request
+            from urllib.error import HTTPError
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/ws/live", timeout=10)
+                raise AssertionError("expected 400")
+            except HTTPError as e:
+                self.assertEqual(e.code, 400)
+        finally:
+            sup.shutdown()
+            server.shutdown()
