@@ -69,6 +69,10 @@ The Hailo-10H over USB has unusual failure modes that the code works around deli
 
 **Custom model compilation** (`custom_models/`): Docker DFC 5.5.0 chain for vision models (`export_onnx.py` → `make_calib.py` ≥1024 calib images → `compile_in_docker.sh` — force `--level 1` without a GPU, level 0 silently drops accuracy); `llm_compiler/` proto-compiler for GenAI (no public Hailo LLM compiler exists); `whisper_turbo/` chunked hybrid; `whisper_fr_finetune/` LoRA. DFC pitfall: accuracy needs `--level 1` minimum; levels 2/3 (AdaRound) require a GPU.
 
+**Multi-chunk KV LLM** (`custom_models/llm_compiler/`): `har_cache_rewrite.py` (per-chunk cache_id offset + net rename in the HAR — DFC numbers ids from 0 in every HEF and the CacheManager collides), `multi_group_kv.py` (resident prefill/tbt groups; `update_cache_offset` is VDevice-global: one call per token on the first chunk only), recipe in `WISHLIST369_RECIPE.md` (ported from wishlist369/gemma4-hailo10h, MIT). 3-block chunks max: the DFC allocator crashes on 6-block groups.
+
+**Long soak** (`bench/bench_soak_power.py`): pins NNC 600 MHz, samples fps/temp/DRAM every 10 s, detects the CMA-degradation signature (monotonic fps fall at flat temperature, forum thread 19218), uses on-chip `power_measurement()` on Linux only (Windows USB firmware returns error 13) for img/s·W.
+
 **Linux helpers** (`scripts/linux/`): `preflight.sh`, `watchdog.sh`, `recover_ugen300.sh`, `usb_autosuspend_off.sh`, udev rules. `tests/test_ugen300_linux.py` validates these scripts (syntax, udev VID:PID `0b05:1d6f`, docs/scripts coherence) — keep scripts and `docs/UBUNTU.md` in sync when editing them.
 
 **Models** (`models/`, gitignored, ~41 GB): `zoo_bench/` (231 HEF), `vision/`, `genai/`, `genai_extra/`, `community/`. A HEF only runs on-device; nothing else (ONNX/safetensors) loads on the NPU.
