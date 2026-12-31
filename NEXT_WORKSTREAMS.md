@@ -40,7 +40,7 @@
 | 4 ✅ | **S0** matrice STT unifiée | une seule table de référence | [W] | M | — |
 | 5 ✅ | **S1** Whisper-Small : encodeur 100 % NPU + décodeur CT2 | WER FR 17–41 % → ≤ 22 %, ≥ 12× RT | [W] | M | S0 |
 | 6 | **S3** Parakeet natif `uint8` + async | EN 9–11× → ≥ 13× RT | [W] | M | S0 |
-| 7 | **S2** serveur : backend STT `npu-encoder` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
+| 7 ✅ | **S2** serveur : backend STT `npu-ct2` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
 | 8 ✅ | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
 | 9 | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
 | 10 | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in < 50 ms, `top_p/top_k/frequency_penalty` | [W] | M + M | — |
@@ -229,7 +229,8 @@ rotation → 6 HEFs QuaRot → contre-rotation → `ln_post` → décodeur ; dé
 **Pièges** : `run_stages` lance un process par groupe d'HEFs (coût fixe de 1 à 3 s → pénalise les clips courts,
 c'est normal en bench, réglé en serveur par S2) ; jamais de CT2 dans un process qui a ouvert le VDevice.
 
-#### S2 · Serveur : backend STT `npu-encoder` (le worker NPU encode, le process STT décode) · ⬜ [W] L · après S1
+#### S2 · Serveur : backend STT `npu-ct2` (le worker NPU encode, le process STT décode) · ✅ 2026-12-31 — DoD ATTEINT (WER par clip = bench S1, moyenne 9,48 % ; xRT bout en bout HTTP 14,1–20,3× ≥ 12 ✔ ; LLM résident) · `stt_server_npu_encoder.json`, `bench/bench_server_stt_npu_ct2.py`
+> Réalisé sous le nom de backend `--stt-backend npu-ct2` (serveur et CLI) : le worker NPU expose `stt_encode` (`HybridWhisperTranscriber.encode_windows()` : découpe silences + b00_05 NPU + tail torch + LN), le process STT tourne en mode `ct2-decode` (`Ct2DecodeTranscriber`, budget de tokens par fenêtre + rep 1.0, CT2 chargé eager). Règle 12 respectée des deux côtés (CT2 uniquement dans le process sans device). Métaux : en 0/3,5/1,7 %, fr 11,1/20,9/19,7 % ; encode 0,14–1,26 s + décode 0,22–2,67 s par clip ; corrigé en vol : `StorageView` refuse les tableaux numpy read-only (copie obligatoire). Restes connus : IPC base64 (~2 Mo/fenêtre, V5 la rendra zéro-copie).
 **Entrées** : `ugen300/server.py` — worker `cmd == "transcribe"` L386, `get_transcriber` L298-309, warm-up
 L329-337, patron InferModel dans le worker L402-440, process STT `_stt_worker_main` L536-594 (cmd `transcribe`),
 `_resolve_stt_architecture` L828-848, `_spawn_stt_worker_unlocked` L850-882, `WorkerSupervisor.transcribe` L910-954,
