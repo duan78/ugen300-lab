@@ -1,0 +1,65 @@
+[
+  {
+    "k1": 1.2,
+    "b": 0.6,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.00334607658752,
+    "memory_usage_mb": 33.93022302041139
+  },
+  {
+    "k1": 1.2,
+    "b": 0.75,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 1.8299315641076728,
+    "memory_usage_mb": 26.36299378129474
+  },
+  {
+    "k1": 1.2,
+    "b": 0.9,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.382190617874704,
+    "memory_usage_mb": 28.434321348125877
+  },
+  {
+    "k1": 1.5,
+    "b": 0.6,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.150415344601687,
+    "memory_usage_mb": 27.10506956292335
+  },
+  {
+    "k1": 1.5,
+    "b": 0.75,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.079414339387547,
+    "memory_usage_mb": 31.785315601820628
+  },
+  {
+    "k1": 1.5,
+    "b": 0.9,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 1.7242956951545365,
+    "memory_usage_mb": 29.783908064647058
+  },
+  {
+    "k1": 1.8,
+    "b": 0.6,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.235401324003051,
+    "memory_usage_mb": 31.870299068485313
+  },
+  {
+    "k1": 1.8,
+    "b": 0.75,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.2907197267100914,
+    "memory_usage_mb": 29.058699023127843
+  },
+  {
+    "k1": 1.8,
+    "b": 0.9,
+    "index_time_ms": 36.7,
+    "search_time_ms_avg": 2.236056195041297,
+    "memory_usage_mb": 31.353820419041156
+  }
+]

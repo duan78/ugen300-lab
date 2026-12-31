@@ -1,0 +1,39 @@
+[?1049h[2J[1;1H[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   1.0                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.8                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.5                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   1.0                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.5                   3.8                   279 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   1.0                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.8                   3.8                   279 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   1.0                   3.8                   279 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.3                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   1.0                   3.8                   280 / 7408        29.1                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.8                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   0.8                   3.8                   280 / 7408        29.2                     799                   
+[H[JDevice ID             Architecture   NNC Utilization (%)   CPU Utilization (%)   RAM Utilization (%)   RAM Usage (MB)    On Die Temperature (C)   On Die Voltage (mV)   
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+usb/009:006           HAILO10H       0.0                   1.0                   3.8                   280 / 7408        29.1                     799                   

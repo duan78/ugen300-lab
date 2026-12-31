@@ -1,0 +1,39 @@
+{
+  "model": "big_512p",
+  "probe": "probe_big_512p",
+  "status": "ok",
+  "date": "2026-12-29",
+  "size_mb": 0.057,
+  "hef": "models/community/big_512p.hef",
+  "hailort": "5.5.0",
+  "device": "HAILO10H (UGen300, usb/007)",
+  "compiler_version": "5.3.0",
+  "input": {
+    "name": "big_512p/input_layer1",
+    "shape": [512, 512, 4],
+    "format": "UINT8 NHWC",
+    "note": "4 canaux (RGB + alpha=255 dans le probe)"
+  },
+  "output": {
+    "name": "big_512p/conv1",
+    "shape": [512, 512, 1],
+    "format": "UINT8 NHWC",
+    "note": "1 canal, meme resolution que l'entree"
+  },
+  "probe_run": {
+    "image": "bench/assets/zidane.jpg",
+    "load_s": 0.03,
+    "inference_ms": 9.5,
+    "output_stats": {
+      "min": 57,
+      "max": 225,
+      "mean": 94.01,
+      "std": 28.87,
+      "unique_values": 169,
+      "fraction_0": 0.0,
+      "fraction_255": 0.0,
+      "corr_with_input_luminance": 0.9768
+    },
+    "characterization": "Transforme grayscale/amelioration : sortie fortement correlée (0,977) à la luminance de l'entrée, distribution lisse (169 valeurs, plage 57-225), aucun 0/255. Pas une segmentation binaire ni une carte de profondeur. Finalité exacte non documentée par la source (nom de fichier cryptique)."
+  }
+}

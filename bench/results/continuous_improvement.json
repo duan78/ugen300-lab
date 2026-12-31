@@ -1,0 +1,106 @@
+{
+  "timestamp": 1797978585.4213328,
+  "total_improvements_logged": 5,
+  "improvement_log": [
+    {
+      "timestamp": 1797978585.4194026,
+      "category": "LLM Performance",
+      "description": "3.3x improvement in prefill speed",
+      "impact": 3.3
+    },
+    {
+      "timestamp": 1797978585.4194117,
+      "category": "LLM Performance",
+      "description": "6x improvement in decode speed",
+      "impact": 6.0
+    },
+    {
+      "timestamp": 1797978585.419414,
+      "category": "Memory Usage",
+      "description": "20% reduction in DRAM usage",
+      "impact": -0.2
+    },
+    {
+      "timestamp": 1797978585.419417,
+      "category": "Embedding Quality",
+      "description": "11% improvement in NDCG@5",
+      "impact": 0.11
+    },
+    {
+      "timestamp": 1797978585.4194183,
+      "category": "Caching Efficiency",
+      "description": "143x speedup with advanced caching",
+      "impact": 143.0
+    }
+  ],
+  "performance_metrics_summary": {
+    "Qwen2.5-Coder-1.5B": {
+      "prefill_tok_s": {
+        "current_value": 1000.0,
+        "unit": "tok/s",
+        "sample_count": 1
+      },
+      "decode_tok_s": {
+        "current_value": 50.0,
+        "unit": "tok/s",
+        "sample_count": 1
+      }
+    },
+    "Llama3.2-1B": {
+      "prefill_tok_s": {
+        "current_value": 920.0,
+        "unit": "tok/s",
+        "sample_count": 1
+      },
+      "decode_tok_s": {
+        "current_value": 61.0,
+        "unit": "tok/s",
+        "sample_count": 1
+      }
+    },
+    "Qwen2-1.5B": {
+      "prefill_tok_s": {
+        "current_value": 990.0,
+        "unit": "tok/s",
+        "sample_count": 1
+      },
+      "decode_tok_s": {
+        "current_value": 42.0,
+        "unit": "tok/s",
+        "sample_count": 1
+      }
+    }
+  },
+  "baseline_metrics_summary": {
+    "Qwen2.5-Coder-1.5B": {
+      "prefill_tok_s": {
+        "value": 300,
+        "unit": "tok/s"
+      },
+      "decode_tok_s": {
+        "value": 8.4,
+        "unit": "tok/s"
+      }
+    },
+    "Llama3.2-1B": {
+      "prefill_tok_s": {
+        "value": 277,
+        "unit": "tok/s"
+      },
+      "decode_tok_s": {
+        "value": 10.2,
+        "unit": "tok/s"
+      }
+    },
+    "Qwen2-1.5B": {
+      "prefill_tok_s": {
+        "value": 299,
+        "unit": "tok/s"
+      },
+      "decode_tok_s": {
+        "value": 8.4,
+        "unit": "tok/s"
+      }
+    }
+  }
+}

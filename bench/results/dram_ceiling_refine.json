@@ -1,0 +1,53 @@
+{
+  "test": "ceiling_refine",
+  "description": "B2: Affiner le plafond r\u00e9sident sur Linux 5.5.0",
+  "steps": [
+    {
+      "index": 0,
+      "model": "Qwen3-VL-4B",
+      "size_mb": 6523.94,
+      "cumulative_mb": 6523.94,
+      "ok": true,
+      "load_s": 31.25,
+      "probe": "OK<|im_end|>"
+    },
+    {
+      "index": 1,
+      "model": "yolox_tiny",
+      "size_mb": 8.88,
+      "cumulative_mb": 6532.82,
+      "ok": true,
+      "load_s": 0.31,
+      "probe": "ran"
+    },
+    {
+      "index": 2,
+      "model": "minilm_fixed",
+      "size_mb": 11.72,
+      "cumulative_mb": 6544.54,
+      "ok": true,
+      "load_s": 0.41,
+      "probe": "ran"
+    },
+    {
+      "index": 3,
+      "model": "tinyclip_img",
+      "size_mb": 11.26,
+      "cumulative_mb": 6555.8,
+      "ok": true,
+      "load_s": 0.18,
+      "probe": "ran"
+    }
+  ],
+  "all_ok": true,
+  "total_hef_mb": 6555.8,
+  "ceiling_bounds": {
+    "min": 6523.94,
+    "max": 6555.8
+  },
+  "ceiling_precision": {
+    "lower_bound_mb": 6523.94,
+    "upper_bound_mb": 6555.8,
+    "precision_mb": 31.86
+  }
+}

@@ -56,3 +56,13 @@ bench/results/genai_json_retry_stale523.json
 build/
 dist/
 custom_models/embed_tables/
+
+# fichiers générés par l'automatisation / cron (régénérés, ne pas publier)
+automation_log.txt
+automation_cron.log
+AUTOMATION_REPORT.md
+summary.html
+summary.json
+
+# Info machine générée par build_report() (run_all.py) — propre à la machine
+bench/results/host.json

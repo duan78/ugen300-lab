@@ -1,0 +1,24 @@
+{
+  "vlm_load_s": 11.07,
+  "total_images": 3,
+  "results": [
+    {
+      "image": "invoice_2024_001.jpg",
+      "detect_s": 0.68,
+      "n_detections": 0,
+      "zones": []
+    },
+    {
+      "image": "photo_house.jpg",
+      "detect_s": 0.62,
+      "n_detections": 0,
+      "zones": []
+    },
+    {
+      "image": "screenshot_webapp.jpg",
+      "detect_s": 0.62,
+      "n_detections": 0,
+      "zones": []
+    }
+  ]
+}

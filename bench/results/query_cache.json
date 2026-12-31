@@ -1,0 +1,37 @@
+{
+  "938c796b932b5c8c8ec5ee16983cafb0": {
+    "query": "Comment fonctionne le module UGen300 ?",
+    "result": {
+      "result": "simulated"
+    },
+    "timestamp": 1797971077.7713954
+  },
+  "2a460b24f1b3763a59ba1d74def9a89c": {
+    "query": "Quelle est la latence de l'encodeur Whisper ?",
+    "result": {
+      "result": "simulated"
+    },
+    "timestamp": 1797971077.8717186
+  },
+  "efe5fa655e0909bdaf008d5e59fb8ac6": {
+    "query": "Combien de mod\u00e8les h\u00e9t\u00e9rog\u00e8nes peuvent r\u00e9sider simultan\u00e9ment ?",
+    "result": {
+      "result": "simulated"
+    },
+    "timestamp": 1797971077.9720461
+  },
+  "019604083b9350d8adc41233bda5169a": {
+    "query": "Quelle similarit\u00e9 cosinus obtient MiniLM ?",
+    "result": {
+      "result": "simulated"
+    },
+    "timestamp": 1797971078.0724316
+  },
+  "0e6061221c0240b12955589b5eee2796": {
+    "query": "Pourquoi le bloc 20 de Whisper turbo d\u00e9truit-il la quantification ?",
+    "result": {
+      "result": "simulated"
+    },
+    "timestamp": 1797971078.172734
+  }
+}

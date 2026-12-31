@@ -1,0 +1,22 @@
+{
+  "llm_small_load_s": 7.41,
+  "llm_large_load_s": 0,
+  "document_chars": 14910,
+  "n_chunks": 10,
+  "map_s": 104.64,
+  "reduce_s": 39.23,
+  "total_s": 143.86,
+  "summaries": [
+    "L'IA est un phénomène majeur de notre société. Ces modèles, entraînés sur des milliers de milliers de documents, peuvent faire des tâles sans être programmés pour cela. L'edge AI permet d'obtenir des résultats plus rapidement et avec moins de<|im_end|>",
+    "Les modèles basés sur les langages comme GPT, BERT, et T5 ont montrés des capacités impressionnantes dans la compréhension et la génération de texte grâce à leur entraînement sur des corpus massifs. Ces derniers aident à améliorer l'<|im_end|>",
+    "Les systèmes de langage basés sur les modèles comme GPT, BERT, et T5 ont révélé des compétences significatives en compréhension et génération du langage naturel, grâce à leurs entraînements sur des masses de textes. Ces outils offrent<|im_end|>",
+    "Les systèmes de langage basés sur les modèles comme GPT, BERT, et T5 ont montrés des compétences impressionnantes dans la compréhension et la génération du langage. Ces outils sont entraînés sur des corpus massifs et peuvent effectuer divers<|im_end|>",
+    "Impaccessible à l'électricité, ce devabin the qui'n, this one's its -isher. What for? I'm gonna be be be but but and all in it, everything. Everything? What does? A thing, an end, something, somewhere, just now, just then, just then<|im_end|>",
+    "Impossacit Impossi on 2-3-71200 on60,^\\_~,^\\;x^_ van on, which go to, if athen twice go to, which go to, if athen twice do, which, which, which, which, which<|im_end|>",
+    "React\no\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n[\n][\n]\"1\"\n[heuristic]\n\"1\",\n[the,], \"1\",\"1\", \"1\",\"1\", \"1\", \"1\",\"1\",\"1\",\"1\",\"1\",\"1\",\"1\",\"1\",\"<|im_end|>",
+    "Abusive enemygor--even----Tomb--even--d--,--,--,--,--,--,--,--,--,--,--,--,--,--,--,--,--,--,--,--,--\n--\r\n \r\n   2-3\n\n \n\n   [2-3]\n\n \n   [2-3]\n\n\n\n\n\n�,—> <|im_end|>",
+    "Abusive\n..\n....\n..\n,\n,\n,\n,\n,\n,\n...\n...,\n..\n...\n.... ...\n...\n• ...\n• ...\n... ... \n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n• ...\n•<|im_end|>",
+    "| | |\n#alité|sed|re|in|a|\n\nb:\n\n|:\n\n\n\n\n\n|:\n\n\n\nboro:\n\n                 \r\n\r\n   \r\n\r\n\r\n   \r\n\r\n\r\n\r\n   \r\n\r\n\r\n   \r\n\r\n\r\n   <|endoftext|>"
+  ],
+  "merged_summary": "Abusive\n..:\n...\n...:\n...\n\n\n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n```  \n<|im_end|>"
+}

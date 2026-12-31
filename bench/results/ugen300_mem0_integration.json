@@ -1,0 +1,135 @@
+{
+  "timestamp": "2026-12-27 19:24:20",
+  "ollama": {
+    "name": "ollama_qwen3_embed",
+    "dim": 1024,
+    "latence_ms": 29.7,
+    "debit_textes_s": 85.4,
+    "total_s": 0.09
+  },
+  "ugen300_e5": {
+    "name": "ugen300_e5_npu",
+    "dim": 384,
+    "latence_ms": 63.9,
+    "debit_textes_s": 16.6,
+    "total_s": 0.48
+  },
+  "nb_memories": 20,
+  "search_comparison": [
+    {
+      "query": "projet ugen300 hailo carte",
+      "top3_ollama": [
+        "Arnaud's operational preference: use delegate_task rather than Claude Code in tm",
+        "Arnaud prefers spending $10-20 on CapMonster rather than spending time bypassing",
+        "Après la mission LoRA du 26 décembre 2026, la prod lapilli-optimal a été restaur"
+      ],
+      "top3_ugen300": [
+        "Sam: 3 batches terminés et déployés. Résumé : --- ## ✅ 24 corrections appliquées",
+        "Les tests T1 à T6 de la mission LoRA qwen4exp sont tous passés : 0 fuite de han ",
+        "Benchmarks de Ferret : 58,4 % de recall@10 sur SimpleQA et un p50 de 242 ms en m"
+      ],
+      "scores_ollama": [
+        0.426,
+        0.397,
+        0.387
+      ],
+      "scores_ugen300": [
+        0.84,
+        0.815,
+        0.811
+      ]
+    },
+    {
+      "query": "modèle stt français whisper",
+      "top3_ollama": [
+        "Décision technique d'Arnaud pour les embeddings (mem0 + Ferret) : utiliser le mo",
+        "Arnaud's operational preference: use delegate_task rather than Claude Code in tm",
+        "Architecture de persistance retenue par Arnaud : state.db en SQLite avec index F"
+      ],
+      "top3_ugen300": [
+        "Sam: 3 batches terminés et déployés. Résumé : --- ## ✅ 24 corrections appliquées",
+        "Les tests T1 à T6 de la mission LoRA qwen4exp sont tous passés : 0 fuite de han ",
+        "Architecture de persistance retenue par Arnaud : state.db en SQLite avec index F"
+      ],
+      "scores_ollama": [
+        0.524,
+        0.52,
+        0.493
+      ],
+      "scores_ugen300": [
+        0.839,
+        0.83,
+        0.828
+      ]
+    },
+    {
+      "query": "embedding recherche sémantique",
+      "top3_ollama": [
+        "Architecture de persistance retenue par Arnaud : state.db en SQLite avec index F",
+        "Décision technique d'Arnaud pour les embeddings (mem0 + Ferret) : utiliser le mo",
+        "Arnaud wants to compete with Linkup.so, Tavily, Exa.ai and Parallel.ai by positi"
+      ],
+      "top3_ugen300": [
+        "Sam: 3 batches terminés et déployés. Résumé : --- ## ✅ 24 corrections appliquées",
+        "Architecture de persistance retenue par Arnaud : state.db en SQLite avec index F",
+        "Les tests T1 à T6 de la mission LoRA qwen4exp sont tous passés : 0 fuite de han "
+      ],
+      "scores_ollama": [
+        0.655,
+        0.532,
+        0.528
+      ],
+      "scores_ugen300": [
+        0.865,
+        0.843,
+        0.84
+      ]
+    },
+    {
+      "query": "configuration llm lapilli v100",
+      "top3_ollama": [
+        "Décision technique d'Arnaud pour les embeddings (mem0 + Ferret) : utiliser le mo",
+        "Arnaud's operational preference: use delegate_task rather than Claude Code in tm",
+        "Arnaud wants to compete with Linkup.so, Tavily, Exa.ai and Parallel.ai by positi"
+      ],
+      "top3_ugen300": [
+        "Décision technique d'Arnaud pour les embeddings (mem0 + Ferret) : utiliser le mo",
+        "Après la mission LoRA du 26 décembre 2026, la prod lapilli-optimal a été restaur",
+        "Le 26 décembre 2026 à 14:50, la mission LoRA sur la machine claude-lapilli-lora "
+      ],
+      "scores_ollama": [
+        0.613,
+        0.566,
+        0.544
+      ],
+      "scores_ugen300": [
+        0.827,
+        0.822,
+        0.819
+      ]
+    },
+    {
+      "query": "mem0 mémoire persistente arnaud",
+      "top3_ollama": [
+        "Architecture de persistance retenue par Arnaud : state.db en SQLite avec index F",
+        "Arnaud's operational preference: use delegate_task rather than Claude Code in tm",
+        "Arnaud is a web/SEO expert based in La Crau (83260), reachable on GitHub as duan"
+      ],
+      "top3_ugen300": [
+        "Architecture de persistance retenue par Arnaud : state.db en SQLite avec index F",
+        "Décision technique d'Arnaud pour les embeddings (mem0 + Ferret) : utiliser le mo",
+        "Sam: 3 batches terminés et déployés. Résumé : --- ## ✅ 24 corrections appliquées"
+      ],
+      "scores_ollama": [
+        0.67,
+        0.608,
+        0.557
+      ],
+      "scores_ugen300": [
+        0.866,
+        0.852,
+        0.837
+      ]
+    }
+  ]
+}

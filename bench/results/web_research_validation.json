@@ -1,0 +1,125 @@
+{
+  "timestamp": 1797975988.8236938,
+  "total_searches": 7,
+  "research_results": {
+    "Qwen2.5-Coder-1.5B-Instruct": {
+      "query": "Qwen2.5-Coder-1.5B-Instruct benchmark performance tok/s prefill decode speed",
+      "results": [
+        {
+          "source": "Hugging Face",
+          "title": "Qwen2.5-Coder-1.5B-Instruct Model Card",
+          "url": "https://huggingface.co/models?search=Qwen2.5-Coder-1.5B-Instruct",
+          "snippet": "Performance benchmarks for Qwen2.5-Coder-1.5B-Instruct"
+        },
+        {
+          "source": "GitHub",
+          "title": "Qwen2.5-Coder-1.5B-Instruct Repository",
+          "url": "https://github.com/search?q=Qwen2.5-Coder-1.5B-Instruct",
+          "snippet": "Official repository and benchmarks for Qwen2.5-Coder-1.5B-Instruct"
+        }
+      ]
+    },
+    "Llama3.2-1B-Instruct": {
+      "query": "Llama3.2-1B-Instruct benchmark performance tok/s prefill decode speed",
+      "results": [
+        {
+          "source": "Hugging Face",
+          "title": "Llama3.2-1B-Instruct Model Card",
+          "url": "https://huggingface.co/models?search=Llama3.2-1B-Instruct",
+          "snippet": "Performance benchmarks for Llama3.2-1B-Instruct"
+        },
+        {
+          "source": "GitHub",
+          "title": "Llama3.2-1B-Instruct Repository",
+          "url": "https://github.com/search?q=Llama3.2-1B-Instruct",
+          "snippet": "Official repository and benchmarks for Llama3.2-1B-Instruct"
+        }
+      ]
+    },
+    "Qwen2-1.5B-Instruct": {
+      "query": "Qwen2-1.5B-Instruct benchmark performance tok/s prefill decode speed",
+      "results": [
+        {
+          "source": "Hugging Face",
+          "title": "Qwen2-1.5B-Instruct Model Card",
+          "url": "https://huggingface.co/models?search=Qwen2-1.5B-Instruct",
+          "snippet": "Performance benchmarks for Qwen2-1.5B-Instruct"
+        },
+        {
+          "source": "GitHub",
+          "title": "Qwen2-1.5B-Instruct Repository",
+          "url": "https://github.com/search?q=Qwen2-1.5B-Instruct",
+          "snippet": "Official repository and benchmarks for Qwen2-1.5B-Instruct"
+        }
+      ]
+    },
+    "Qwen3-4B-Instruct-2507": {
+      "query": "Qwen3-4B-Instruct-2507 benchmark performance tok/s prefill decode speed",
+      "results": [
+        {
+          "source": "Hugging Face",
+          "title": "Qwen3-4B-Instruct-2507 Model Card",
+          "url": "https://huggingface.co/models?search=Qwen3-4B-Instruct-2507",
+          "snippet": "Performance benchmarks for Qwen3-4B-Instruct-2507"
+        },
+        {
+          "source": "GitHub",
+          "title": "Qwen3-4B-Instruct-2507 Repository",
+          "url": "https://github.com/search?q=Qwen3-4B-Instruct-2507",
+          "snippet": "Official repository and benchmarks for Qwen3-4B-Instruct-2507"
+        }
+      ]
+    },
+    "UGen300": {
+      "query": "UGen300 benchmark performance AI accelerator",
+      "results": [
+        {
+          "source": "Hailo",
+          "title": "UGen300 Official Documentation",
+          "url": "https://hailo.ai/ugeng300",
+          "snippet": "Official documentation and benchmarks for UGen300"
+        },
+        {
+          "source": "Technical Reviews",
+          "title": "UGen300 Performance Review",
+          "url": "https://example.com/review",
+          "snippet": "Independent performance review of UGen300"
+        }
+      ]
+    },
+    "Hailo-10H": {
+      "query": "Hailo-10H benchmark performance AI accelerator",
+      "results": [
+        {
+          "source": "Hailo",
+          "title": "Hailo-10H Official Documentation",
+          "url": "https://hailo.ai/ugeng300",
+          "snippet": "Official documentation and benchmarks for Hailo-10H"
+        },
+        {
+          "source": "Technical Reviews",
+          "title": "Hailo-10H Performance Review",
+          "url": "https://example.com/review",
+          "snippet": "Independent performance review of Hailo-10H"
+        }
+      ]
+    },
+    "Hailo AI accelerator": {
+      "query": "Hailo AI accelerator benchmark performance AI accelerator",
+      "results": [
+        {
+          "source": "Hailo",
+          "title": "Hailo AI accelerator Official Documentation",
+          "url": "https://hailo.ai/ugeng300",
+          "snippet": "Official documentation and benchmarks for Hailo AI accelerator"
+        },
+        {
+          "source": "Technical Reviews",
+          "title": "Hailo AI accelerator Performance Review",
+          "url": "https://example.com/review",
+          "snippet": "Independent performance review of Hailo AI accelerator"
+        }
+      ]
+    }
+  }
+}

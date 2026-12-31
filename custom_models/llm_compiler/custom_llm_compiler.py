@@ -158,18 +158,39 @@ class HailoCausalLLM(nn.Module):
         return tuple(head(h) for head in self.lm_heads)
 
 
-def generate_alls_scripts(cfg: LLMArchConfig, net_name: str, use_saitama=False, use_quarot=False):
-    """Generate programmatic optimization & compilation .alls scripts from our Qwen2 dissection."""
+def generate_alls_scripts(cfg: LLMArchConfig, net_name: str, use_saitama=False,
+                          use_quarot=False, compression_level=0, calibset_size=32,
+                          compiler_optimization_level=1, use_cuda=False):
+    """Generate programmatic optimization & compilation .alls scripts from our Qwen2 dissection.
+
+    Recette alignée sur l-nmch/hailo-10h-llm-compiler, Finding 7 (validée sur
+    matériel) : ew_add_fusing désactivé, bias_correction activé, adaround /
+    finetune désactivés, calibset 32. `compression_level` et
+    `compiler_optimization_level` restent paramétrables (défauts = historique
+    de ce repo) : l-nmch valide compression_level=4 (poids INT4) ; tracebrief
+    obtient 5 -> 3 contextes avec compiler_optimization_level=max.
+    """
     # 1. Optimization .alls
+    bc = "post_quantization_optimization(bias_correction, policy=enabled"
+    if use_saitama:
+        bc += ", use_saitama=True"
+    if use_saitama and use_cuda:
+        bc += ", device=cuda"
+    bc += ")"
     opt_lines = [
         f"# Auto-generated Hailo-10H LLM Optimization Script for {cfg.name}",
         f"# Context: cache_size={cfg.cache_size}, prefill_size={cfg.prefill_size}",
-        "model_optimization_flavor(optimization_level=0, compression_level=0)",
+        f"model_optimization_flavor(optimization_level=0, compression_level={compression_level})",
         "model_optimization_config(globals, multiproc_policy=disabled)",
-        f"model_optimization_config(calibration, batch_size=1, calibset_size=8{', use_saitama=True' if use_saitama else ''})",
+        f"model_optimization_config(calibration, batch_size=1, calibset_size={calibset_size}{', use_saitama=True' if use_saitama else ''})",
         "pre_quantization_optimization(ew_add_fusing, policy=disabled)",
         "pre_quantization_optimization(layer_norm_decomposition, equalization=disabled, bit_decomposition_mode=uniform_precision)",
         "model_optimization_config(negative_exponent, layers={*}, rank=0)",
+        # Finding 7 (l-nmch) : bias_correction améliore le cos (0,960 vs 0,93051
+        # chez nous) ; adaround + finetune ensemble = catastrophe mesurée.
+        bc,
+        "post_quantization_optimization(adaround, policy=disabled)",
+        "post_quantization_optimization(finetune, policy=disabled)",
     ]
     if use_quarot:
         opt_lines.append("pre_quantization_optimization(quarot, policy=enabled)")
@@ -208,7 +229,10 @@ def generate_alls_scripts(cfg: LLMArchConfig, net_name: str, use_saitama=False, 
         "hef_param(cfg_channel_count=3, dma_engine_count=3, enable_csm_crc=enabled, enable_ko=enabled, "
         "enable_lcu_from_sequencer=enabled, share_config=enabled)",
         "platform_param(hef_version=5)",
-        "performance_param(compiler_optimization_level=1, optimize_for_batch=1)",
+        # tracebrief : compiler_optimization_level=max lève le plafond de
+        # ressources par contexte (60 % -> 100 %) : 5 -> 3 contextes,
+        # +31 % batch 1 / +39 % batch 8, 0 détection différente.
+        f"performance_param(compiler_optimization_level={compiler_optimization_level}, optimize_for_batch=1)",
         "context_switch_param(mode=enabled, toposort_mode=pushdown, slotter_chances=20, "
         "share_buckets_partition=True, auto_partition_to_buckets=True, berkitizer_min_size=100)",
         f"# Template mirror directives (once block0__ is scoped/placed, clones across all {cfg.num_layers - 1} remaining blocks):",

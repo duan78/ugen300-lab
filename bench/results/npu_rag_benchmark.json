@@ -2,16 +2,16 @@
   "embedder_hef": "all_minilm_l6_v2_v2a.hef",
   "llm_hef": "Qwen3-4B-Instruct-2507.hef",
   "shared_vdevice": true,
-  "embedder_load_s": 0.2,
-  "llm_load_s": 19.67,
-  "chunks_indexed": 52,
-  "index_time_s": 0.52,
-  "embed_throughput_chunks_per_s": 99.8,
-  "embed_cosine_sim_vs_pytorch": 0.1763,
+  "embedder_load_s": 0.19,
+  "llm_load_s": 20.07,
+  "chunks_indexed": 56,
+  "index_time_s": 0.61,
+  "embed_throughput_chunks_per_s": 92.2,
+  "embed_cosine_sim_vs_pytorch": 0.1753,
   "qa_results": [
     {
       "question": "Quelle est la latence mesurée de l'encodeur Whisper large-v3-turbo 32 couches sur l'ASUS UGen300 ?",
-      "retrieve_ms": 10.12,
+      "retrieve_ms": 11.05,
       "top_sources": [
         "README.md",
         "REPORT.md",
@@ -22,12 +22,12 @@
         0.87,
         0.869
       ],
-      "gen_s": 12.83,
+      "gen_s": 12.85,
       "answer": "Non spécifiée dans le contexte fourni."
     },
     {
       "question": "Pourquoi les blocs 20 à 31 de Whisper large-v3-turbo posent-ils un problème en INT8 ?",
-      "retrieve_ms": 12.5,
+      "retrieve_ms": 12.92,
       "top_sources": [
         "REPORT.md",
         "REPORT.md",
@@ -38,12 +38,12 @@
         0.895,
         0.893
       ],
-      "gen_s": 46.71,
+      "gen_s": 46.87,
       "answer": "Les blocs 20 à 31 de Whisper large-v3-turbo posent un problème en INT8 parce que **le modèle ne peut pas tourner sur le module** : Hailo ne fournit pas de `.hef` turbo (l'outil GenAI est interne) et le Dataflow Compiler public refuse un encodeur de cette taille (voir `JOURNAL.md`)."
     },
     {
       "question": "How does qwen2_1.5b_instruct_compilation.alls compile 28 transformer layers efficiently?",
-      "retrieve_ms": 12.54,
+      "retrieve_ms": 13.02,
       "top_sources": [
         "README.md",
         "DISSECTION_REPORT.md",
@@ -54,12 +54,12 @@
         0.818,
         0.803
       ],
-      "gen_s": 63.62,
-      "answer": "Le fichier `qwen2_1.5b_instruct_compilation.alls` compile 28 couches transformateurs via une architecture optimisée (probablement en utilisant des `buffers` ou `place`), avec un focus sur l’efficacité de l’espace mémoire et la répartition des tâches (ex: `concat`, `join`, `compilation_param`). La répartition des commandes montre que `buffers` (2 231 lignes) est la plus utilisée, ce qui suggère une gestion effic"
+      "gen_s": 63.85,
+      "answer": "Le fichier `qwen2_1.5b_instruct_compilation.alls` compile 28 couches transformateurs via une architecture optimisée (probablement en utilisant des `buffers` ou `place`), avec des opérations comme `concat` et `join` pour gérer les couches en parallèle. La répartition des commandes montre que `buffers` (2 231 lignes) est la plus utilisée, suggérant un modèle basé sur des buffers pour la compilation. La présence de `mirror` ("
     },
     {
       "question": "What is the latency and cosine similarity of proto_tiny_4k.hef on the UGen300?",
-      "retrieve_ms": 12.17,
+      "retrieve_ms": 12.25,
       "top_sources": [
         "README.md",
         "README.md",
@@ -67,15 +67,15 @@
       ],
       "top_scores": [
         0.808,
-        0.802,
+        0.799,
         0.795
       ],
-      "gen_s": 23.63,
-      "answer": "The latency is 1.07ms and the cosine similarity is 0.9999999999999999."
+      "gen_s": 23.13,
+      "answer": "The latency is **1.28 ms** and the cosine similarity is **0.9999999999999999**."
     },
     {
       "question": "Combien de modèles hétérogènes peuvent tenir en parallèle et quelle est la mémoire DRAM de l'UGen300 ?",
-      "retrieve_ms": 13.38,
+      "retrieve_ms": 12.82,
       "top_sources": [
         "REPORT.md",
         "README.md",
@@ -86,7 +86,7 @@
         0.833,
         0.823
       ],
-      "gen_s": 25.41,
+      "gen_s": 25.49,
       "answer": "Les modèles hétérogènes peuvent tenir en parallèle selon la mémoire DRAM disponible. L'UGen300 dispose de 8 Go de mémoire DRAM."
     }
   ]

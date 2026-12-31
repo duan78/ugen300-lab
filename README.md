@@ -1,7 +1,7 @@
 <h1 align="center">ugen300-lab</h1>
 <p align="center">
   <b>The most complete measured-on-device benchmark & toolkit for the ASUS UGen300 USB AI accelerator (Hailo-10H NPU)</b><br/>
-  <sub>231+ HEF models benchmarked on the module · 336 result files · Pareto fronts · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
+  <sub>231+ HEF models benchmarked on the module · 393 result files · Pareto fronts · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/40_TOPS-INT4-8A2BE2" alt="40 TOPS INT4"/>
   <img src="https://img.shields.io/badge/HailoRT-5.5.0-8A2BE2" alt="HailoRT 5.5.0"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
-  <img src="https://img.shields.io/badge/bench-336_JSON_results-orange" alt="336 results"/>
+  <img src="https://img.shields.io/badge/bench-393_JSON_results-orange" alt="393 results"/>
 </p>
 
 <p align="center"><sub>
@@ -28,8 +28,8 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 
 | 🏆 Headline result (measured on the module, 16–18/12/2026) | Value |
 |---|---|
-| Model zoo coverage | **231 zoo + 24 vision + 17 GenAI + 4 community HEFs downloaded & benchmarked** (33/33 vision categories, 250 result JSONs) |
-| Vision async pipeline speedup over sync | **2.4–4.5×** (squeezenet 515 → 1687 img/s) |
+| Model zoo coverage | **231 zoo + 24 vision + 16 GenAI + 9 community HEFs (280 total)** · 393 result JSONs |
+| Vision async pipeline speedup over sync | **2.4–4.5×** (squeezenet 589 → 1 501 img/s, batch 16) |
 | English STT (Parakeet TDT 0.6B, 100 % on NPU) | **9–11× real time, WER 0–2.6 %** |
 | **French STT, hybrid NPU+CPU (Whisper-Small chunks)** | **3.4–4.9× real time, WER 11–21 %** |
 | LLM on-device | Llama 3.2 1B at **10.2 tok/s** (0.35 s first token); Qwen3-4B = 88 % French, strict JSON 6/6 |
@@ -77,7 +77,7 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 ```
 ugen300-lab/
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 331 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 393 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/, genai/, community/
 ├── apps/             # voice_qa.py — end-to-end VAD → STT → LLM voice assistant
@@ -85,12 +85,17 @@ ugen300-lab/
 │                     # chunked Whisper turbo (hybrid + QuaRot blocked-proof)
 ├── scripts/          # watchdog.py (auto-restart wedged module), …
 ├── repos/            # cloned ASUS ugen300-demos
-├── HOST_ONLY.md      # everything measured WITHOUT the NPU (weak host fallback)
+├── notes/            # archives : status docs (HOST_ONLY, AUDIT_APPROFONDI,
+│                     # AMELIORATIONS, GENAI_BENCHMARK_STATUS) + reports/
 ├── MODEL_INVENTORY.md# full inventory incl. broken / hailo-8-only community HEFs
-├── AUDIT_APPROFONDI.md   # 19 sourced challenges & web research
-├── AMELIORATIONS.md      # 16 prioritized improvement tracks
 └── JOURNAL.md            # full timeline of experiments
 ```
+
+> **Experimental, not measured**: `bench/advanced_cache.py`,
+> `bench/advanced_optimizer.py`, `bench/batch_processor.py`,
+> `bench/performance_monitor.py`, `bench/hardware_optimizer.py` have unit
+> tests but **no measured results** in `bench/results/` — treat as
+> aspirational until benchmarked on the module.
 
 ## Quick start (Windows, module plugged in)
 
@@ -105,7 +110,7 @@ set PATH=C:\Program Files\HailoRT\bin;%PATH%
 `run_all.py` options: `--only vision|llm|vlm|stt`, `--model <name>`, `--quick`.
 Results land in `bench/results/` (one JSON per model + aggregated reports).
 
-**No NPU / weak host?** Everything measurable without the module is in [HOST_ONLY.md](HOST_ONLY.md)
+**No NPU / weak host?** Everything measurable without the module is in [HOST_ONLY.md](notes/HOST_ONLY.md)
 (faster-whisper CPU 2.3–4.7× RT · SmolLM2-135M 15–24 tok/s · BM25+MiniLM RAG).
 
 ## Quick start (Ubuntu 24.04 / Linux, module plugged in)
@@ -147,9 +152,9 @@ Full parity table (249 models): [docs/VISION-5.5.0-RERUN.md](docs/VISION-5.5.0-R
 
 | Use case | Model / method | Measured perf |
 |---|---|---|
-| Sync vision | YOLOv8s | 19 ms, 53 img/s (133 in batches of 8) |
+| Sync vision | YOLOv8s | 19 ms, 53 img/s (130 in batches of 8) |
 | **Async vision pipeline** | any light .hef | **2.4–4.5× sync** — `async_pipeline.json` |
-| Multi-stream | async queue q16 | squeezenet 532→1330 img/s |
+| Multi-stream | async queue q16 | squeezenet 589→1 371 img/s (batch 8) |
 | Detection accuracy | YOLOv8m / YOLOv11m | 49–50 mAP, 26–27 ms |
 | Pose | YOLOv8s pose | 31 ms, 33 img/s |
 | OCR | PaddleOCR v6 small | 44 img/s |
@@ -207,17 +212,35 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed, pyhailort 5.5.0 wheel in `.venv` |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper) |
-| Results | 336 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
+| Results | 393 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap
 
+- **Reliability first**: adopt the `ugen300-watchdog` pattern (child-process isolation + CPU fallback) — the UGen300 drops USB under sustained load, measured 29 kills/h by the community; monitor with `ugentop`. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Whisper-Small FR fine-tune on Common Voice FR → target WER < 19 % at > 1× RT, then chunked HEF compile
 - Hailo forum post: Whisper large-v3-turbo / ministral-3 3B .hef + constrained decoding
 - Cloud GPU for DFC level 2/3 (custom accuracy ≥ 95 %)
 - ASUS demos under Python 3.12 · wattmeter (img/s/W) · watch MODELS.rst / HailoRT / ASUS releases
+- `big_512p` measured 29/12 (9.5 ms, grayscale/enhancement transform, corr 0.977 with input luminance); `yolo11s_kitti` is Hailo-8/8L-only — incompatible with the UGen300 (HAILO10H). Open question: Frigate detector plugin against a USB UGen300 (existing add-ons are PCIe/AI HAT+ only).
 
-Full details: [AUDIT_APPROFONDI.md](AUDIT_APPROFONDI.md) (19 sourced challenges) · [AMELIORATIONS.md](AMELIORATIONS.md) (16 tracks) · [JOURNAL.md](JOURNAL.md) · [MODEL_INVENTORY.md](MODEL_INVENTORY.md).
+## External resources
+
+External projects surveyed 29/12/2026 — what is proven vs open, with links:
+**[`docs/EXTERNAL_RESOURCES.md`](docs/EXTERNAL_RESOURCES.md)** (full plan:
+[`docs/ROADMAP.md`](docs/ROADMAP.md)).
+
+- **Reliability**: `a96020183/ugen300-watchdog` (child-process isolation,
+  687 622 calls / 0 lost, USB-C 1.5 A suspect) — the pattern adopted for
+  `nest-detection/watchdog.py`; `realzombiegeek/ugentop` (stdlib monitor).
+- **Detection**: `eulercodes/yolo2hef-detect` — source of the validated
+  on-chip NMS parser (`parse_nms_by_class`).
+- **LLM compile**: `l-nmch/hailo-10h-llm-compiler` (DFC 5.3.0) vs our DFC
+  5.5.0 dissection; `hailocs/hailo-whisper` (HEF Whisper tiny/base).
+- **Frigate**: `msorenss/hailo-frigate-standalone` is PCIe-only — USB
+  UGen300 plugin still open (see roadmap).
+
+Full details: [AUDIT_APPROFONDI.md](notes/AUDIT_APPROFONDI.md) (19 sourced challenges) · [AMELIORATIONS.md](notes/AMELIORATIONS.md) (16 tracks) · [JOURNAL.md](JOURNAL.md) · [MODEL_INVENTORY.md](MODEL_INVENTORY.md).
 
 ---
 

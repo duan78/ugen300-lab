@@ -1,0 +1,51 @@
+{
+  "timestamp": 1797981952.0698955,
+  "total_tasks": 3,
+  "active_tasks": 3,
+  "automation_log": [
+    {
+      "timestamp": 1797981828.086369,
+      "task_name": "run_benchmarks",
+      "status": "success",
+      "output": "Qwen2.5-Coder-1.5B-Instruct [short] in=12 tok | prefill 36 tok/s | TTFT 335 ms | decode 8.3 tok/s | end-to-end 8.2 tok/s (257 tok)\nQwen2.5-Coder-1.5B-Instruct [medium] in=288 tok | prefill 229 tok/s | TTFT 1259 ms | decode 8.2 tok/s | end-to-end 7.7 tok/s (143 tok)\nQwen2.5-Coder-1.5B-Instruct [long] in=1392 tok | prefill 297 tok/s | TTFT 4691 ms | decode 8.2 tok/s | end-to-end 7.2 tok/s (252 tok)\n[saved] /home/mini/ugen300-lab/bench/results/llm_Qwen2.5-Coder-1.5B-Instruct.json\n"
+    },
+    {
+      "timestamp": 1797981951.9402266,
+      "task_name": "run_rag_benchmarks",
+      "status": "success",
+      "output": "[rag] 367 chunks from 12 docs\n[rag] 20 questions with ground truth (dropped 0: [])\n[rag] index: bm25 32 ms | minilm NPU 18.5s | e5 NPU 38.6s\n[rag] bm25                 NDCG@5=0.499 Hit@5=0.800 MRR@10=0.617 R@5=0.421 lat=4.8 ms\n[rag] minilm_npu           NDCG@5=0.191 Hit@5=0.400 MRR@10=0.327 R@5=0.137 lat=67.3 ms\n[rag] e5_npu               NDCG@5=0.342 Hit@5=0.650 MRR@10=0.579 R@5=0.216 lat=110.5 ms\n[rag] rrf_bm25_e5          NDCG@5=0.422 Hit@5=0.700 MRR@10=0.641 R@5=0.328 lat=115.3 ms\n[rag] rrf_"
+    },
+    {
+      "timestamp": 1797981952.0689828,
+      "task_name": "run_backtesting",
+      "status": "success",
+      "output": "=== RUNNING COMPREHENSIVE BACKTESTING ===\nRunning comprehensive test: Qwen2.5-Coder-1.5B_prefill_tok_s_test for Qwen2.5-Coder-1.5B - prefill_tok_s\n  Improvement: 202.3% (95% CI: [198.1%, 206.5%])\nRunning comprehensive test: Qwen2.5-Coder-1.5B_decode_tok_s_test for Qwen2.5-Coder-1.5B - decode_tok_s\n  Improvement: 203.0% (95% CI: [197.6%, 208.4%])\nRunning comprehensive test: Llama3.2-1B_prefill_tok_s_test for Llama3.2-1B - prefill_tok_s\n  Improvement: 198.5% (95% CI: [192.3%, 204.8%])\nRunning comp"
+    }
+  ],
+  "task_summary": {
+    "run_benchmarks": {
+      "total_runs": 1,
+      "success_count": 1,
+      "failed_count": 0,
+      "timeout_count": 0,
+      "last_run": 1797981828.0853326,
+      "run_count": 1
+    },
+    "run_rag_benchmarks": {
+      "total_runs": 1,
+      "success_count": 1,
+      "failed_count": 0,
+      "timeout_count": 0,
+      "last_run": 1797981951.9402242,
+      "run_count": 1
+    },
+    "run_backtesting": {
+      "total_runs": 1,
+      "success_count": 1,
+      "failed_count": 0,
+      "timeout_count": 0,
+      "last_run": 1797981952.0689816,
+      "run_count": 1
+    }
+  }
+}

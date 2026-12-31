@@ -1,0 +1,6 @@
+{
+  "question": "What is the total amount on this invoice?",
+  "ground_truth": "1250.00 EUR",
+  "description": "Invoice with total amount visible",
+  "notes": "Test for OCR accuracy on real invoice"
+}

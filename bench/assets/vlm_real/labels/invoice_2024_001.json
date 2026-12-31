@@ -1,0 +1,8 @@
+{
+  "question": "What is the total amount on this invoice?",
+  "ground_truth": "5 700,00 €",
+  "description": "Invoice with total amount visible in the bottom right corner",
+  "notes": "Test for OCR accuracy on real invoice",
+  "task_type": "ocr",
+  "difficulty": "easy"
+}

@@ -1,0 +1,35 @@
+{
+  "1": {
+    "retrieval_time_s": 4.291534423828125e-06,
+    "avg_docs_per_query": 1
+  },
+  "5": {
+    "retrieval_time_s": 1.9073486328125e-06,
+    "avg_docs_per_query": 5
+  },
+  "10": {
+    "retrieval_time_s": 1.430511474609375e-06,
+    "avg_docs_per_query": 10
+  },
+  "15": {
+    "retrieval_time_s": 1.1920928955078125e-06,
+    "avg_docs_per_query": 15
+  },
+  "20": {
+    "retrieval_time_s": 1.1920928955078125e-06,
+    "avg_docs_per_query": 20
+  },
+  "rerank_False_0": {
+    "rerank_time_s": 4.76837158203125e-07,
+    "config": {
+      "enabled": false
+    }
+  },
+  "rerank_True_20": {
+    "rerank_time_s": 1.1920928955078125e-06,
+    "config": {
+      "enabled": true,
+      "top_k": 20
+    }
+  }
+}

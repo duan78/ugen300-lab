@@ -1,13 +1,21 @@
 """
 bench_vision.py - latency (ms) and throughput (img/s) for one vision .hef.
 
-Usage: python bench_vision.py <hef> [--frames N] [--warmup N]
+Usage: python bench_vision.py <hef> [--frames N] [--warmup N] [--async-depth N]
+                              [--native-output] [--isolated]
 The input frame is prepared once (resize, as in the ASUS demos) so the timing covers
 only the accelerator call. Models with several outputs (pose, face detection) have
 every output bound; models with several inputs (open-vocabulary detection, text
 encoders) get zeros for the inputs that are not the image, and a model without any
 image input is fed zeros everywhere: its timing covers the accelerator only.
 Results go to bench/results/vision_<name>.json.
+
+--async-depth N : also run a sliding-window async pipeline at depth N
+                  (wait_for_async_ready + run_async, hides the USB latency).
+--native-output : keep the native output format instead of forcing FLOAT32.
+--isolated : run the whole bench in a child process (watchdog.run_isolated),
+so a USB drop kills only the child and the run is retried instead of losing
+the whole session. Default: run in-process (historical behaviour).
 """
 import argparse
 import time
@@ -18,21 +26,20 @@ import numpy as np
 
 import bench_common as bc
 
-parser = argparse.ArgumentParser()
-parser.add_argument("hef")
-parser.add_argument("--frames", type=int, default=200)
-parser.add_argument("--warmup", type=int, default=20)
-parser.add_argument("--async-depth", type=int, default=0, help="optional sliding-window async depth (e.g. 16)")
-parser.add_argument("--native-output", action="store_true", help="keep native output format instead of forcing FLOAT32")
-args = parser.parse_args()
-hef = str(Path(args.hef).resolve())
-name = Path(hef).stem
-
 NP_DTYPE = {"UINT8": np.uint8, "UINT16": np.uint16, "INT16": np.int16, "INT32": np.int32,
             "FLOAT16": np.float16, "FLOAT32": np.float32}
 
-try:
+
+def bench_vision_run(hef: str, frames: int = 200, warmup: int = 20,
+                     native_output: bool = False, async_depth: int = 0) -> dict:
+    """Run one vision bench and return the result row (no save, no exit).
+
+    Isolated-friendly: safe to call from a child process (watchdog).
+    """
     from hailo_platform import FormatType
+
+    hef = str(Path(hef).resolve())
+    name = Path(hef).stem
 
     t0 = time.perf_counter()
     infer_model = bc.get_vdevice().create_infer_model(hef)
@@ -67,7 +74,7 @@ try:
     out_dtypes = []
     for nm in names:
         o = infer_model.output(nm)
-        if not args.native_output:
+        if not native_output:
             try:
                 o.set_format_type(FormatType.FLOAT32)
             except Exception:  # noqa: BLE001
@@ -102,12 +109,12 @@ try:
     def infer():
         configured.run([b0], 10000)
 
-    for _ in range(args.warmup):
+    for _ in range(warmup):
         infer()
 
     latencies = []
     t_start = time.perf_counter()
-    for _ in range(args.frames):
+    for _ in range(frames):
         t = time.perf_counter()
         infer()
         latencies.append((time.perf_counter() - t) * 1000.0)
@@ -120,25 +127,34 @@ try:
     batch_fps = 8 / (time.perf_counter() - t)
 
     async_fps = None
-    if args.async_depth > 0:
+    if async_depth > 0:
         import collections
-        depth = args.async_depth
+        depth = async_depth
         pool = [make_bindings() for _ in range(depth)]
         bc.keep(pool)
-        n_total = max(args.frames, depth * 6)
+        n_total = max(frames, depth * 6)
         q = collections.deque()
         sub = done = 0
+        job_errors = []  # run_async only reports failures via completion_info.exception
+
+        def on_done(completion_info):
+            if completion_info is not None and completion_info.exception is not None:
+                job_errors.append(completion_info.exception)
+
         ta0 = time.perf_counter()
         while done < n_total:
             while sub < n_total and len(q) < depth:
                 configured.wait_for_async_ready(timeout_ms=30000)
-                q.append(configured.run_async([pool[sub % depth]], lambda completion_info: None))
+                q.append(configured.run_async([pool[sub % depth]], on_done))
                 sub += 1
-            q.popleft().wait(30000)
+            idx, job = q.popleft()
+            job.wait(30000)
+            if job_errors:
+                raise RuntimeError(f"async job failed: {job_errors[0]}")
             done += 1
         async_fps = done / (time.perf_counter() - ta0)
 
-    row = {
+    return {
         "model": name,
         "status": "ok",
         "size_mb": round(Path(hef).stat().st_size / 1e6, 1),
@@ -147,20 +163,59 @@ try:
         "output_shape": outs[0] if len(outs) == 1 else outs,
         "load_s": load_s,
         "configure_s": configure_s,
-        "frames": args.frames,
+        "frames": frames,
         "latency_ms": bc.summarize(latencies),
-        "fps_sync": args.frames / total,
+        "fps_sync": frames / total,
         "fps_batch8": batch_fps,
-        **({"fps_async": async_fps, "async_depth": args.async_depth} if async_fps is not None else {}),
+        **({"fps_async": async_fps, "async_depth": async_depth} if async_fps is not None else {}),
     }
-    bc.save(f"vision_{name}", [row])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("hef")
+    parser.add_argument("--frames", type=int, default=200)
+    parser.add_argument("--warmup", type=int, default=20)
+    parser.add_argument("--async-depth", type=int, default=0,
+                        help="optional sliding-window async depth (e.g. 16)")
+    parser.add_argument("--native-output", action="store_true",
+                        help="keep native output format instead of forcing FLOAT32")
+    parser.add_argument("--isolated", action="store_true",
+                        help="run the bench in an isolated child process (watchdog)")
+    parser.add_argument("--timeout", type=float, default=300.0,
+                        help="child timeout in seconds (isolated mode)")
+    parser.add_argument("--retries", type=int, default=2,
+                        help="child retries on USB drop (isolated mode)")
+    args = parser.parse_args()
+
+    try:
+        if args.isolated:
+            from watchdog import run_isolated
+            row = run_isolated(bench_vision_run,
+                               (args.hef, args.frames, args.warmup,
+                                bool(args.native_output), int(args.async_depth)),
+                               timeout_s=args.timeout, max_retries=args.retries,
+                               label=f"vision-{Path(args.hef).stem}")
+        else:
+            row = bench_vision_run(args.hef, args.frames, args.warmup,
+                                   native_output=bool(args.native_output),
+                                   async_depth=int(args.async_depth))
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        bc.fail("vision", args.hef, e)
+        bc.exit_now(1)
+
+    bc.save(f"vision_{row['model']}", [row])
     l = row["latency_ms"]
-    print(f"{name}: input={in_shape} extra_inputs={len(extra_inputs)} outputs={len(names)} "
+    print(f"{row['model']}: input={row['input_shape']} extra_inputs={len(row['extra_inputs'])} "
+          f"outputs={len(row['output_shape']) if isinstance(row['output_shape'], list) else 1} "
           f"latency mean={l['mean']:.2f} ms p95={l['p95']:.2f} ms | "
-          f"{row['fps_sync']:.1f} img/s (sync) | {batch_fps:.1f} img/s (batch 8)", flush=True)
+          f"{row['fps_sync']:.1f} img/s (sync) | {row['fps_batch8']:.1f} img/s (batch 8)"
+          + (f" | {row['fps_async']:.1f} img/s (async {row['async_depth']})" if "fps_async" in row else ""),
+          flush=True)
     bc.exit_now(0)
-except Exception as e:  # noqa: BLE001
-    import traceback
-    traceback.print_exc()
-    bc.fail("vision", hef, e)
-    bc.exit_now(1)
+
+
+if __name__ == "__main__":
+    main()

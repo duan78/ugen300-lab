@@ -1,0 +1,31 @@
+{
+  "model": "Qwen/Qwen3-ASR-0.6B",
+  "load_s": 4.77,
+  "device": "unknown",
+  "results": [
+    {
+      "clip": "fr_5s",
+      "duration_s": 6.58,
+      "process_s": 4.954,
+      "x_realtime": 1.33,
+      "wer": 0.0,
+      "transcript": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "clip": "fr_30s",
+      "duration_s": 47.92,
+      "process_s": 28.215,
+      "x_realtime": 1.7,
+      "wer": 0.0698,
+      "transcript": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, elle équipe des ingénieurs à test la nouvelle carte de capteur et les résultats sont encourageants. La consommation énergétique a baissé de quinze pour cent, ce qui nous donne deux jours d'autonomie supplémentaires sur le terrain. Le point qui reste à résoudre est l'étalonnage, qui prend encore près de quatre minutes par une aide sur la chaîne de production. La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre. La assurance qualité lancera la prochaine campagne d'essais lundi et le rapport est attendu sous dix jours ouvrables. Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu."
+    },
+    {
+      "clip": "fr_60s",
+      "duration_s": 68.54,
+      "process_s": 81.863,
+      "x_realtime": 0.84,
+      "wer": 0.1626,
+      "transcript": "Mesdames et messieurs, bienvenue à la conférence de ce soir sur l'histoire du chemin de fer. En mille huit cent quatre, la première locomotive vapeur a tracé une charge de fonds le long d'une voie aux pays de Galles et au milieu du siècle suivant les trains reliant déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontré des problèmes qui nous sont familiers. Il fallait se mettre des accords sur les cartements des rails, on debattait des freins de sécurité et certains crainait qu'une vitesse de trente milles heure ne soit nocive pour le corps humain. Les gares sont devenues les portes fioles de leurs villes et les hôtels, les oreillers et les paniers repassent sont développés autour des rails. Les lignes de télégraphes posent le long des voies formait le premier réseau de Danes qui permettait à un éguyeur de savoir où se trouvait chaque train. Quand les automobiles arrivées beaucoup de lignes secondaires ont fermé mais la grande vitesse a ramené les voyageurs. Aujourd'hui un train quitte Paris et arrive à Lyon deux heures plus tard alors que le même voyage du rêve presque une journée il y a un siècle."
+    }
+  ]
+}

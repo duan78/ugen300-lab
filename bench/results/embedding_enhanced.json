@@ -1,0 +1,9 @@
+[
+  {
+    "batch_size": 4,
+    "num_samples": 10,
+    "embedding_time_ms": 125.0,
+    "throughput_samples_per_second": 80.0,
+    "memory_usage_mb": 50
+  }
+]
