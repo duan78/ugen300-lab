@@ -9,6 +9,8 @@ from pathlib import Path
 
 from .device import get_device, exit_now
 
+ROOT = Path(__file__).resolve().parent.parent
+
 
 def cmd_doctor(args: argparse.Namespace) -> int:
     dev = get_device()
@@ -22,6 +24,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_models(args: argparse.Namespace) -> int:
+    if getattr(args, "models_cmd", None) == "pull":
+        return cmd_models_pull(args)
+    if getattr(args, "models_cmd", None) == "manifest":
+        return cmd_models_manifest(args)
     dev = get_device()
     cats = dev.list_models()
     for kind in ("llm", "vlm", "stt", "vision", "other"):
@@ -32,6 +38,35 @@ def cmd_models(args: argparse.Namespace) -> int:
         for m in items[: args.limit]:
             print(f"  {m['name']:42s} {m['size_mb']:7.1f} MB  {m['path']}")
     return 0
+
+
+def cmd_models_manifest(args: argparse.Namespace) -> int:
+    from . import models as umodels
+
+    man = umodels.build_manifest(ROOT / "models", hash_files=args.hash)
+    out = Path(args.manifest)
+    out.write_text(json.dumps(man, indent=2, ensure_ascii=False), encoding="utf-8")
+    n = len(man["models"])
+    hashed = sum(1 for e in man["models"].values() if e.get("sha256"))
+    print(f"[ugen300] manifest: {n} models -> {out} ({hashed} hashed)")
+    return 0
+
+
+def cmd_models_pull(args: argparse.Namespace) -> int:
+    from . import models as umodels
+
+    man = umodels.load_manifest(args.manifest)
+    if not man["models"] and not args.names:
+        print("[ugen300] empty/missing manifest — run `ugen300 models manifest` first", flush=True)
+        return 1
+    rows = umodels.pull(args.names, args.manifest, ROOT / "models", manifest=None, fetch_all=args.all)
+    for r in rows:
+        mark = {"ok": "pulled", "exists": "already present", "error": "ERROR"}.get(r["status"], r["status"])
+        extra = f" sha256={r['sha256'][:16]}…" if r.get("sha256") else ""
+        err = f" ({r['error']})" if r.get("error") else ""
+        print(f"  {mark:15s} {r['name']}{extra}{err}", flush=True)
+    bad = sum(1 for r in rows if r["status"] == "error")
+    return 1 if bad else 0
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -150,9 +185,17 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("doctor", help="Show live SoC telemetry and model counts").set_defaults(func=cmd_doctor)
 
-    pm = sub.add_parser("models", help="List discovered .hef models")
+    pm = sub.add_parser("models", help="List discovered .hef models (or manage them: pull/manifest)")
     pm.add_argument("--kind", choices=["llm", "vlm", "stt", "vision", "other"])
     pm.add_argument("--limit", type=int, default=30)
+    pm_sub = pm.add_subparsers(dest="models_cmd")
+    pp = pm_sub.add_parser("pull", help="Download HEFs from models/manifest.json with sha256 verification")
+    pp.add_argument("names", nargs="*", help="model file names, e.g. yolov8n.hef (or --all for everything missing)")
+    pp.add_argument("--all", action="store_true", help="download every manifest entry missing locally")
+    pp.add_argument("--manifest", default=str(ROOT / "models" / "manifest.json"))
+    pmn = pm_sub.add_parser("manifest", help="(Re)build models/manifest.json from the local models tree")
+    pmn.add_argument("--hash", action="store_true", help="also compute each HEF's sha256 (slow on 41 GB)")
+    pmn.add_argument("--manifest", default=str(ROOT / "models" / "manifest.json"))
     pm.set_defaults(func=cmd_models)
 
     ps = sub.add_parser("serve", help="Start OpenAI-compatible HTTP/SSE server + Web UI")
