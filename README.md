@@ -46,7 +46,7 @@ Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-comp
 
 | Capability | Stock / Baseline | **`ugen300` Unlocked** | Gain |
 |---|---|---|---|
-| **Whisper-Small hybrid STT (EN/FR)** | 3.4–4.9× RT, WER FR 11–21 % (HF PyTorch FP32 tail) | **`15.8–22.3× RT`** but WER FR **16.7–40.9 %** (`NPU UINT8` + `CTranslate2 INT8 StorageView`; speed-for-quality trade-off, v2 quality work pending) | **×4–6 speed** |
+| **Whisper-Small STT (EN/FR)** | 3.4–4.9× RT at WER FR 11–21 % (HF decode) or 15.8–22.3× at WER FR 16.7–40.9 % (hybrid v2) | **`25–35× RT` at WER 9.5 % mean** (EN 0–3.5 %, FR 11.1–20.9 %): NPU b00_05 encoder + torch FP32 tail + CTranslate2 INT8 decoder, silence-aware windows + per-window token budget + rep 1.0 (`stt_whisper_small_npu_ct2.json`) | **×6–7 speed at reference quality** |
 | **LLM + STT single-VDevice coexistence** | `Qwen3-4B` + `Whisper-Small` combo | **`Qwen3-4B` + `Whisper-Medium` resident together: `7 045 / 7 408 MB` measured** via `optimize_memory_on_device=True` | bigger STT under the same LLM |
 | **LLM DRAM footprint & load time** | `optimize_memory_on_device=False` era: load `5.5 s` (`kv_snapshot_llama32_1b.json`) | `True`: **`1 268 MB` used** (+916 over idle), **`3.2 s` load** (`Llama3.2-1B`, `unlock_llm_footprint.json`); `Qwen3-4B`: `5 631 MB` vs `6 236 MB` | **`-605 MB` on 4B · ×1.7 load** |
 | **Long-context LLM TTFT (KV snapshots)** | `Qwen3-4B`: `19.90 s` · `Llama3.2-1B`: `4.69 s` | `Qwen3-4B`: **`5.38 s`** · `Llama3.2-1B`: **`1.49 s`** (`save/load_context` + zlib-1 disk store) | **×3.15–3.70** |
@@ -57,7 +57,7 @@ Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-comp
 | **Native HailoRT features stock tools don't expose** | — | on-device **stop tokens** (measured: stop at "7" cut a 1→20 count to 19 tokens), **finish_reason** from `generation_status`, **usage** from `get_context_usage_size`, `/v1/…` server with watchdog IPC (unknown model → OpenAI 404 without killing the worker; stalled generation → 504 + respawn) | unlocked |
 | **NNC clock knob (300 / 450 / 600 MHz)** | 600 MHz is the stock AND maximum: **firmware rejects everything above** (610→3000 MHz tried → `HAILO_INVALID_ARGUMENT`, verified 2026-12-31) | the knob is a **power lever**: 300 MHz = `5.63 tok/s` (−45 %) vs 10.28 tok/s at 600 MHz, settings persist across processes | save power, don't expect speed |
 | **OpenAI Server robustness** | in-process GenAI (release() wedges USB) | isolated worker + hot-swap by `os._exit` respawn, SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, auto-recovery, optional `--api-key` | **no USB-wedging teardown** |
-| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`73` unit tests** (`MOCKUGEN=1`, Win+Linux CI; 2 skipped on Windows) | **Production-ready** |
+| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`83` unit tests** (`MOCKUGEN=1`, Win+Linux CI; 2 skipped on Windows) · `ugen300 models pull` with sha256 | **Production-ready** |
 
 ```bash
 pip install -e . --no-deps

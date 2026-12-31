@@ -34,14 +34,14 @@
 
 | # | Ticket | Gain attendu | Où | Effort | Dépend de |
 |---|---|---|---|---|---|
-| 1 | **Z1** `ugen300 serve --api-key/--cors-origin` | parité CLI/module | [H] | S | — |
-| 2 | **Z2** dépendances déclarées (`faster-whisper`, `av`) | installation reproductible | [H] | S | — |
-| 3 | **Z4** scripts `.ps1` : supprimer les `Stop-Process` aveugles, archiver les leftovers | ne plus tuer le serveur | [H] | M | — |
-| 4 | **S0** matrice STT unifiée | une seule table de référence | [W] | M | — |
-| 5 | **S1** Whisper-Small : encodeur 100 % NPU + décodeur CT2 | WER FR 17–41 % → ≤ 22 %, ≥ 12× RT | [W] | M | S0 |
+| 1 ✅ | **Z1** `ugen300 serve --api-key/--cors-origin` | parité CLI/module | [H] | S | — |
+| 2 ✅ | **Z2** dépendances déclarées (`faster-whisper`, `av`) | installation reproductible | [H] | S | — |
+| 3 ✅ | **Z4** scripts `.ps1` : supprimer les `Stop-Process` aveugles, archiver les leftovers | ne plus tuer le serveur | [H] | M | — |
+| 4 ✅ | **S0** matrice STT unifiée | une seule table de référence | [W] | M | — |
+| 5 ✅ | **S1** Whisper-Small : encodeur 100 % NPU + décodeur CT2 | WER FR 17–41 % → ≤ 22 %, ≥ 12× RT | [W] | M | S0 |
 | 6 | **S3** Parakeet natif `uint8` + async | EN 9–11× → ≥ 13× RT | [W] | M | S0 |
 | 7 | **S2** serveur : backend STT `npu-encoder` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
-| 8 | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
+| 8 ✅ | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
 | 9 | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
 | 10 | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in < 50 ms, `top_p/top_k/frequency_penalty` | [W] | M + M | — |
 | 11 | **M1–M3** mesures Ubuntu (img/s·W, `lsusb -t`, multi-process) | chiffres ⚠ → ✔ | [U] | S | module sur la box |
