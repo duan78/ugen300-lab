@@ -1,0 +1,37 @@
+{
+  "results": [
+    {
+      "mhz": 300,
+      "squeezenet_sync_fps": 417.6,
+      "squeezenet_async16_fps": 1579.3,
+      "yolov8s_sync_fps": 41.3,
+      "yolov8s_async16_fps": 85.9,
+      "llama1b_ttft_ms": 651.9,
+      "llama1b_decode_tok_s": 5.76,
+      "temp_max_c": 35.3,
+      "reply_preview": "Here are 5 European capitals:\n\n1. London, England\n2. Paris, "
+    },
+    {
+      "mhz": 450,
+      "squeezenet_sync_fps": 513.9,
+      "squeezenet_async16_fps": 1500.2,
+      "yolov8s_sync_fps": 48.3,
+      "yolov8s_async16_fps": 125.7,
+      "llama1b_ttft_ms": 438.1,
+      "llama1b_decode_tok_s": 8.27,
+      "temp_max_c": 35.7,
+      "reply_preview": "Here are 5 European capitals:\n\n1. London, England\n2. Paris, "
+    },
+    {
+      "mhz": 600,
+      "squeezenet_sync_fps": 570.1,
+      "squeezenet_async16_fps": 1358.5,
+      "yolov8s_sync_fps": 52.9,
+      "yolov8s_async16_fps": 163.2,
+      "llama1b_ttft_ms": 339.1,
+      "llama1b_decode_tok_s": 10.54,
+      "temp_max_c": 36.0,
+      "reply_preview": "Here are 5 European capitals:\n\n1. London, England\n2. Paris, "
+    }
+  ]
+}

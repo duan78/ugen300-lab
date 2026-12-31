@@ -149,6 +149,9 @@ class TestEmbeddings(unittest.TestCase):
         v2 = emb.embed_one("bonjour")
         np.testing.assert_allclose(v1, v2)
         self.assertAlmostEqual(float(np.linalg.norm(v1)), 1.0, places=5)
+        va = emb.embed_async(["bonjour", "salut"], depth=2)
+        self.assertEqual(va.shape, (2, 384))
+        np.testing.assert_allclose(va[0], v1)
 
 
 class TestServerMock(unittest.TestCase):
@@ -197,6 +200,18 @@ class TestServerMock(unittest.TestCase):
                 sse = r.read().decode("utf-8")
                 self.assertIn("data: [DONE]", sse)
                 self.assertIn("chat.completion.chunk", sse)
+
+            req_e = urllib.request.Request(
+                f"{base}/v1/embeddings",
+                data=json.dumps({"input": ["bonjour", "hello"]}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req_e, timeout=10) as r:
+                emb = json.loads(r.read().decode("utf-8"))
+                self.assertEqual(emb["object"], "list")
+                self.assertEqual(len(emb["data"]), 2)
+                self.assertEqual(len(emb["data"][0]["embedding"]), 384)
         finally:
             sup.shutdown()
             server.shutdown()

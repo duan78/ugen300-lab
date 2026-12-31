@@ -1,0 +1,39 @@
+{
+  "model": "Qwen3-VL-2B-Instruct",
+  "load_s": 8.91,
+  "snapshot_mb": 140.38,
+  "save_ms": 2100.2,
+  "load_ms": 2420.3,
+  "cold_q1": {
+    "answer": "Based on the image provided, the serial number is not visible. The image is a corrupted or \"ghost\" image, which means the text is not clearly readable. The text is mostly obscured by a pattern of light and dark squares, making",
+    "ttft_ms": 1470.7,
+    "total_ms": 10978.8,
+    "tokens": 49
+  },
+  "cold_q2_with_image": {
+    "answer": "Based on the information provided in the image, the value of the `TOTAL POWER` is `4.8` watts.",
+    "ttft_ms": 1463.3,
+    "total_ms": 6526.8,
+    "tokens": 26
+  },
+  "warm_q2_from_kv": {
+    "answer": "Based on the image provided, the TOTAL POWER value is 4.8 WATTS.",
+    "ttft_ms": 626.7,
+    "total_ms": 4475.3,
+    "tokens": 20
+  },
+  "ttft_speedup_q2": 2.33,
+  "ttft_speedup_q2_with_reload": 0.48,
+  "telemetry": {
+    "ram_used_mb": 3273.7,
+    "ram_total_mb": 7408.2,
+    "nnc_util_pct": 0.0,
+    "cpu_util_pct": 0.0,
+    "temp_ts0_c": 36.8,
+    "temp_ts1_c": 36.8,
+    "nnc_mhz": 600,
+    "mock": false,
+    "ram_free_mb": 4134.5,
+    "temp_max_c": 36.8
+  }
+}

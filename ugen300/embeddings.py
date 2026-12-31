@@ -130,7 +130,22 @@ class NpuEmbedder:
             output_buffers={im.output().name: self._out_buf},
         )
         self.device.keep(self._b, self._h_buf, self._m_buf, self._out_buf)
+        self._pool = [(self._b, self._h_buf, self._m_buf, self._out_buf)]
         self.load_s = time.perf_counter() - t0
+
+    def _ensure_pool(self, size: int) -> None:
+        if self.mock or len(self._pool) >= size:
+            return
+        for _ in range(size - len(self._pool)):
+            hb = np.empty(self._h_shape, dtype=np.float32)
+            mb = np.empty(self._m_shape, dtype=np.float32)
+            ob = np.empty(tuple(int(d) for d in self._im.output().shape), dtype=np.float32)
+            b = self._cm.create_bindings(
+                input_buffers={self._h_in.name: hb, self._m_in.name: mb},
+                output_buffers={self._im.output().name: ob},
+            )
+            self.device.keep(b, hb, mb, ob)
+            self._pool.append((b, hb, mb, ob))
 
     def _lookup_and_norm(self, input_ids: np.ndarray, type_ids: np.ndarray) -> np.ndarray:
         x = (
@@ -165,3 +180,42 @@ class NpuEmbedder:
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         return np.stack([self.embed_one(t) for t in texts], axis=0)
+
+    def embed_async(self, texts: Sequence[str], depth: int = 8, timeout_ms: int = 30000) -> np.ndarray:
+        """Embed a batch of texts using sliding-window async NPU execution (zero PyTorch)."""
+        n = len(texts)
+        if n == 0:
+            return np.empty((0, self.dim), dtype=np.float32)
+        if self.mock:
+            return self.embed(texts)
+        import collections
+
+        d = max(1, min(int(depth), n))
+        self._ensure_pool(d)
+        results: list[Optional[np.ndarray]] = [None] * n
+        q: collections.deque[tuple[int, int, np.ndarray, object]] = collections.deque()
+        sub = 0
+        done = 0
+        while done < n:
+            while sub < n and len(q) < d:
+                slot = sub % d
+                b, hb, mb, _ = self._pool[slot]
+                enc = self._tok.encode(texts[sub])
+                ids = np.array(enc.ids, dtype=np.int64)
+                tids = np.array(enc.type_ids, dtype=np.int64)
+                mask = np.array(enc.attention_mask, dtype=np.float32)
+                emb = self._lookup_and_norm(ids, tids)
+                mflat = build_attention_mask(mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0)
+                np.copyto(hb, emb.reshape(self._h_shape))
+                np.copyto(mb, mflat.reshape(self._m_shape))
+                self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
+                job = self._cm.run_async([b], lambda completion_info: None)
+                q.append((sub, slot, mask, job))
+                sub += 1
+            idx, slot, mask, job = q.popleft()
+            job.wait(timeout_ms)
+            _, _, _, ob = self._pool[slot]
+            hidden = ob.reshape(self.seq_len, self.dim)
+            results[idx] = mean_pool_l2(hidden, mask)
+            done += 1
+        return np.stack(results, axis=0)  # type: ignore[arg-type]

@@ -1,0 +1,52 @@
+{
+  "results": [
+    {
+      "model": "Qwen3-1.7B-Instruct.hef",
+      "enable_thinking": true,
+      "prompt": "json_invoice",
+      "ttft_ms": 622.3,
+      "decode_tok_s": 4.87,
+      "output_tokens": 37,
+      "total_ms": 8010.3,
+      "schema_ok": true,
+      "reason": "ok",
+      "preview": "{\"invoice_id\": \"4821\", \"vendor\": \"Acme Corp\", \"amount\": \"1299.50\", \"currency\": \"EUR\"}"
+    },
+    {
+      "model": "Qwen3-1.7B-Instruct.hef",
+      "enable_thinking": true,
+      "prompt": "short_qa",
+      "ttft_ms": 621.9,
+      "decode_tok_s": 4.87,
+      "output_tokens": 8,
+      "total_ms": 2059.9,
+      "schema_ok": true,
+      "reason": "ok",
+      "preview": "The capital of France is Paris."
+    },
+    {
+      "model": "Qwen3-1.7B-Instruct.hef",
+      "enable_thinking": false,
+      "prompt": "json_invoice",
+      "ttft_ms": 620.8,
+      "decode_tok_s": 4.87,
+      "output_tokens": 37,
+      "total_ms": 8010.8,
+      "schema_ok": true,
+      "reason": "ok",
+      "preview": "{\"invoice_id\": \"4821\", \"vendor\": \"Acme Corp\", \"amount\": \"1299.50\", \"currency\": \"EUR\"}"
+    },
+    {
+      "model": "Qwen3-1.7B-Instruct.hef",
+      "enable_thinking": false,
+      "prompt": "short_qa",
+      "ttft_ms": 621.9,
+      "decode_tok_s": 4.86,
+      "output_tokens": 8,
+      "total_ms": 2062.4,
+      "schema_ok": true,
+      "reason": "ok",
+      "preview": "The capital of France is Paris."
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "results": [
+    {
+      "name": "minilm_l6_v2",
+      "load_s": 0.699,
+      "tables_mb": 22.17,
+      "n_texts": 64,
+      "sync_chunks_per_s": 69.9,
+      "async8_chunks_per_s": 183.4,
+      "speedup_async8": 2.62,
+      "cos_sync_vs_async": 1.0
+    },
+    {
+      "name": "multilingual_e5_small",
+      "load_s": 1.556,
+      "tables_mb": 177.59,
+      "n_texts": 64,
+      "sync_chunks_per_s": 16.7,
+      "async8_chunks_per_s": 21.1,
+      "speedup_async8": 1.26,
+      "cos_sync_vs_async": 1.0
+    }
+  ]
+}

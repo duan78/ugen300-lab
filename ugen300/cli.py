@@ -36,7 +36,15 @@ def cmd_models(args: argparse.Namespace) -> int:
 
 def cmd_serve(args: argparse.Namespace) -> int:
     from .server import create_server
-    server, sup = create_server(host=args.host, port=args.port, model=args.model, kv_dir=args.kv_dir)
+    server, sup = create_server(
+        host=args.host,
+        port=args.port,
+        model=args.model,
+        kv_dir=args.kv_dir,
+        embed_hef=args.embed_hef,
+        embed_tables=args.embed_tables,
+        embed_tokenizer=args.embed_tokenizer,
+    )
     print(f"[ugen300] Serving OpenAI API + Dashboard at http://{args.host}:{args.port} (model={sup.active_model})", flush=True)
     try:
         server.serve_forever()
@@ -132,6 +140,9 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--host", default="127.0.0.1")
     ps.add_argument("--port", type=int, default=8470)
     ps.add_argument("--kv-dir", help="Disk directory for persistent KV-cache snapshots")
+    ps.add_argument("--embed-hef", help="Optional NPU embedder HEF for /v1/embeddings")
+    ps.add_argument("--embed-tables", help="Optional static embedding tables .npz")
+    ps.add_argument("--embed-tokenizer", help="Optional tokenizer.json for zero-PyTorch embeddings")
     ps.set_defaults(func=cmd_serve)
 
     pv = sub.add_parser("bench-vision", help="Benchmark vision HEF with reused bindings + async pipeline")

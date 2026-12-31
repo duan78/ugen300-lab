@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "label": "default",
+      "prio": null,
+      "timeout_ms": null,
+      "threshold": null,
+      "llm_tok_s": 9.79,
+      "vision_fps": 0.59
+    },
+    {
+      "label": "high_prio_t1",
+      "prio": 31,
+      "timeout_ms": 1,
+      "threshold": 1,
+      "llm_tok_s": 9.8,
+      "vision_fps": 0.59
+    },
+    {
+      "label": "high_prio_t10",
+      "prio": 31,
+      "timeout_ms": 10,
+      "threshold": 1,
+      "llm_tok_s": 9.78,
+      "vision_fps": 0.59
+    },
+    {
+      "label": "low_prio_t50",
+      "prio": 0,
+      "timeout_ms": 50,
+      "threshold": 4,
+      "llm_tok_s": 9.81,
+      "vision_fps": 0.74
+    }
+  ]
+}

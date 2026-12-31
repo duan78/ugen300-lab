@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any, Iterator, Optional
 
 from .device import ROOT, get_device, is_mock
+from .embeddings import NpuEmbedder
 from .llm import KVCacheStore, LLMEngine, _clean_text
 
 DASHBOARD_HTML = r"""<!doctype html>
@@ -194,24 +195,46 @@ setInterval(refresh, 3000);
 """
 
 
-def _worker_main(model_path: str, kv_dir: Optional[str] = None) -> None:
+def _worker_main(
+    model_path: str,
+    kv_dir: Optional[str] = None,
+    embed_hef: Optional[str] = None,
+    embed_tables: Optional[str] = None,
+    embed_tokenizer: Optional[str] = None,
+) -> None:
     """Isolated NPU Worker process communicating via JSON-lines on stdin/stdout."""
     dev = get_device()
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     engine: Optional[LLMEngine] = None
+    embedder: Optional[NpuEmbedder] = None
 
     def send(obj: dict[str, Any]) -> None:
         sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
         sys.stdout.flush()
 
     try:
+        # Load non-GenAI infer models FIRST (creating them after GenAI fails on Hailo-10H USB)
+        if embed_hef or dev.mock:
+            if dev.mock:
+                embedder = NpuEmbedder(embed_hef or "mock-embed.hef", device=dev)
+            elif embed_tables and embed_tokenizer:
+                embedder = NpuEmbedder(
+                    embed_hef,
+                    tables_npz=embed_tables,
+                    tokenizer_json=embed_tokenizer,
+                    device=dev,
+                )
         if model_path:
             engine = LLMEngine(model_path, device=dev, kv_cache=kv)
-        send({"event": "ready", "model": engine.model_name if engine else None, "telemetry": dev.telemetry().to_dict()})
+        send({
+            "event": "ready",
+            "model": engine.model_name if engine else None,
+            "embedder_ready": embedder is not None,
+            "telemetry": dev.telemetry().to_dict(),
+        })
     except Exception as e:  # noqa: BLE001
         send({"event": "error", "error": f"{type(e).__name__}: {e}"})
-        dev_exit = 1
-        os._exit(dev_exit)
+        os._exit(1)
 
     for line in sys.stdin:
         line = line.strip()
@@ -231,10 +254,23 @@ def _worker_main(model_path: str, kv_dir: Optional[str] = None) -> None:
             send({
                 "event": "telemetry",
                 "active_model": engine.model_name if engine else None,
+                "embedder_ready": embedder is not None,
                 "telemetry": dev.telemetry().to_dict(),
                 "kv_cache": kv.stats(),
                 "last_stats": engine.last_stats if engine else {},
             })
+        elif cmd == "embed":
+            if embedder is None:
+                send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"})
+                continue
+            try:
+                inputs = req.get("input", [])
+                if isinstance(inputs, str):
+                    inputs = [inputs]
+                vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
+                send({"event": "embeddings", "data": [v.tolist() for v in vecs]})
+            except Exception as e:  # noqa: BLE001
+                send({"event": "error", "error": f"{type(e).__name__}: {e}"})
         elif cmd == "chat":
             if engine is None:
                 send({"event": "error", "error": "no LLM model loaded"})
@@ -269,12 +305,26 @@ def _worker_main(model_path: str, kv_dir: Optional[str] = None) -> None:
 class WorkerSupervisor:
     """Owns the single NPU Worker subprocess and handles clean os._exit respawn hot-swaps."""
 
-    def __init__(self, initial_model: Optional[str] = None, kv_dir: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        initial_model: Optional[str] = None,
+        kv_dir: Optional[str] = None,
+        embed_hef: Optional[str] = None,
+        embed_tables: Optional[str] = None,
+        embed_tokenizer: Optional[str] = None,
+        auto_recover: bool = True,
+    ) -> None:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen[str]] = None
         self.kv_dir = kv_dir
+        self.embed_hef = embed_hef
+        self.embed_tables = embed_tables
+        self.embed_tokenizer = embed_tokenizer
+        self.auto_recover = auto_recover
+        self.recover_count = 0
         self.active_model: Optional[str] = None
         self.active_path: Optional[str] = None
+        self.embedder_ready = False
         self.models = self._discover_models()
         if initial_model:
             self.swap_model(initial_model)
@@ -333,6 +383,12 @@ class WorkerSupervisor:
             cmd = [sys.executable, "-m", "ugen300.server", "--worker", target]
             if self.kv_dir:
                 cmd += ["--kv-dir", self.kv_dir]
+            if self.embed_hef:
+                cmd += ["--embed-hef", self.embed_hef]
+            if self.embed_tables:
+                cmd += ["--embed-tables", self.embed_tables]
+            if self.embed_tokenizer:
+                cmd += ["--embed-tokenizer", self.embed_tokenizer]
             env = os.environ.copy()
             env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
             self._proc = subprocess.Popen(
@@ -353,7 +409,38 @@ class WorkerSupervisor:
                 raise RuntimeError(f"Worker init error: {msg}")
             self.active_model = msg.get("model")
             self.active_path = target
+            self.embedder_ready = bool(msg.get("embedder_ready", False))
             return msg
+
+    def embed(self, inputs: list[str] | str) -> list[list[float]]:
+        with self._lock:
+            if self._proc is None or self._proc.poll() is not None:
+                if self.auto_recover and self.active_path:
+                    self.recover_count += 1
+                    self._stop_worker_unlocked()
+                    # Re-spawn outside lock avoided via inline start
+                else:
+                    raise RuntimeError("No active NPU worker")
+            assert self._proc and self._proc.stdin and self._proc.stdout
+            self._proc.stdin.write(json.dumps({"cmd": "embed", "input": inputs}) + "\n")
+            self._proc.stdin.flush()
+            line = self._proc.stdout.readline()
+            if not line:
+                raise RuntimeError("worker exited unexpectedly during embed")
+            msg = json.loads(line)
+            if msg.get("event") != "embeddings":
+                raise RuntimeError(msg.get("error", "embed failed"))
+            return msg["data"]
+
+    def _maybe_recover(self) -> bool:
+        if not (self.auto_recover and self.active_path):
+            return False
+        self.recover_count += 1
+        try:
+            self.swap_model(self.active_path)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
 
     def telemetry(self) -> dict[str, Any]:
         with self._lock:
@@ -371,10 +458,12 @@ class WorkerSupervisor:
             target = self.resolve_model_path(requested)
             if target != self.active_path and requested != self.active_model:
                 self.swap_model(target)
+        if self._proc is None or self._proc.poll() is not None:
+            if not self._maybe_recover():
+                yield {"event": "error", "error": "No active NPU worker"}
+                return
         with self._lock:
-            if self._proc is None or self._proc.poll() is not None:
-                raise RuntimeError("No active NPU worker")
-            assert self._proc.stdin and self._proc.stdout
+            assert self._proc and self._proc.stdin and self._proc.stdout
             self._proc.stdin.write(json.dumps({"cmd": "chat", **req}) + "\n")
             self._proc.stdin.flush()
             while True:
@@ -392,8 +481,22 @@ class WorkerSupervisor:
             self._stop_worker_unlocked()
 
 
-def create_server(host: str = "127.0.0.1", port: int = 8470, model: Optional[str] = None, kv_dir: Optional[str] = None) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
-    sup = WorkerSupervisor(initial_model=model, kv_dir=kv_dir)
+def create_server(
+    host: str = "127.0.0.1",
+    port: int = 8470,
+    model: Optional[str] = None,
+    kv_dir: Optional[str] = None,
+    embed_hef: Optional[str] = None,
+    embed_tables: Optional[str] = None,
+    embed_tokenizer: Optional[str] = None,
+) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
+    sup = WorkerSupervisor(
+        initial_model=model,
+        kv_dir=kv_dir,
+        embed_hef=embed_hef,
+        embed_tables=embed_tables,
+        embed_tokenizer=embed_tokenizer,
+    )
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A002
@@ -447,6 +550,18 @@ def create_server(host: str = "127.0.0.1", port: int = 8470, model: Optional[str
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
                 self._send_json(400, {"error": f"invalid json: {e}"})
+                return
+
+            if self.path == "/v1/embeddings":
+                try:
+                    inputs = body.get("input", [])
+                    if isinstance(inputs, str):
+                        inputs = [inputs]
+                    vecs = sup.embed(inputs)
+                    data = [{"object": "embedding", "index": i, "embedding": v} for i, v in enumerate(vecs)]
+                    self._send_json(200, {"object": "list", "model": body.get("model", "ugen300-embed"), "data": data})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": str(e)})
                 return
 
             if self.path == "/v1/swap":
@@ -543,16 +658,33 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="UGen300 OpenAI-compatible server")
     ap.add_argument("--worker", help="internal worker mode with model HEF path")
     ap.add_argument("--kv-dir", help="optional disk directory for KV-cache snapshots")
+    ap.add_argument("--embed-hef", help="optional NPU embedder HEF path")
+    ap.add_argument("--embed-tables", help="optional static embedding tables .npz")
+    ap.add_argument("--embed-tokenizer", help="optional HuggingFace tokenizer.json")
     ap.add_argument("--model", help="initial LLM HEF name or path")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8470)
     a = ap.parse_args()
 
     if a.worker:
-        _worker_main(a.worker, kv_dir=a.kv_dir)
+        _worker_main(
+            a.worker,
+            kv_dir=a.kv_dir,
+            embed_hef=a.embed_hef,
+            embed_tables=a.embed_tables,
+            embed_tokenizer=a.embed_tokenizer,
+        )
         return
 
-    server, sup = create_server(host=a.host, port=a.port, model=a.model, kv_dir=a.kv_dir)
+    server, sup = create_server(
+        host=a.host,
+        port=a.port,
+        model=a.model,
+        kv_dir=a.kv_dir,
+        embed_hef=a.embed_hef,
+        embed_tables=a.embed_tables,
+        embed_tokenizer=a.embed_tokenizer,
+    )
     print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)
     try:
         server.serve_forever()

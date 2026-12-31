@@ -55,3 +55,4 @@ bench/results/genai_json_retry_stale523.json
 *.egg-info/
 build/
 dist/
+custom_models/embed_tables/
