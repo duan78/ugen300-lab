@@ -12,6 +12,7 @@ export_onnx.py, and calib_set.npy built by make_calib.py.
 """
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -39,6 +40,11 @@ def main():
                          "default without a GPU), 1 + bias correction, 2 + fine-tuning (slow on CPU)")
     a = ap.parse_args()
 
+    # E4 guard (defense in depth, compile.sh also refuses): level 0 skips bias correction
+    if a.level == 0 and os.environ.get("ALLOW_LEVEL0") != "1":
+        sys.exit("[compile] REFUSED: optimization_level=0 (equalization only, no bias "
+                 "correction) degrades INT8 accuracy. Use --level 1, or ALLOW_LEVEL0=1 to force.")
+
     folder = Path(a.model_dir)
     infos = sorted(p for p in folder.glob("*.json"))
     if len(infos) != 1:
@@ -57,6 +63,33 @@ def main():
         # without a GPU the compiler defaults to level 0 ("the accuracy won't be optimized"); a
         # level asked explicitly is kept (hailo_model_optimization acceleras/.../mo_config.py)
         alls += f"model_optimization_flavor(optimization_level={a.level})\n"
+    nms_info = info.get("nms") or {}
+    if nms_info.get("on_chip"):
+        # E4: on-chip NMS for a truncated YOLO export (export_onnx.py ultralytics). The config
+        # template is the SDK's default_nms_config_yolov8.json; reg/cls layers = our output names.
+        names = info.get("output_names") or []
+        if len(names) != 6:
+            sys.exit(f"on-chip NMS expects 6 outputs box_i/cls_i, got {names}")
+        strides = [info["input_shape"][3] // 8, info["input_shape"][3] // 16, info["input_shape"][3] // 32]
+        nms_cfg = {
+            "nms_scores_th": float(nms_info.get("scores_th", 0.2)),
+            "nms_iou_th": float(nms_info.get("iou_th", 0.7)),
+            "image_dims": [info["input_shape"][3], info["input_shape"][2]],
+            "max_proposals_per_class": 100,
+            "classes": int(info.get("classes", 80)),
+            "regression_length": 16,
+            "background_removal": False,
+            "background_removal_index": 0,
+            "bbox_decoders": [
+                {"name": f"bbox_decoder_{s}", "stride": s,
+                 "reg_layer": names[2 * i], "cls_layer": names[2 * i + 1]}
+                for i, s in enumerate([8, 16, 32])
+            ],
+        }
+        del strides
+        nms_path = (out / f"{stem}_nms.json").resolve()
+        nms_path.write_text(json.dumps(nms_cfg, indent=1), encoding="utf-8")
+        alls += f'nms_postprocess(meta_arch=yolov8, engine=cpu, config_path="{nms_path}")\n'
     (out / f"{stem}.alls").write_text(alls, encoding="utf-8")
 
     calib = np.load(folder / a.calib)
@@ -66,7 +99,7 @@ def main():
 
     # 1. parse: ONNX -> Hailo Archive with native weights
     runner = ClientRunner(hw_arch=a.arch)
-    start, end = info["input_name"], [info["output_name"]]
+    start, end = info["input_name"], info.get("output_names") or [info["output_name"]]
     timed("parse", lambda: runner.translate_onnx_model(
         str(onnx), net_name=stem, start_node_names=[start], end_node_names=end,
         net_input_shapes={start: tuple(info["input_shape"])}))
