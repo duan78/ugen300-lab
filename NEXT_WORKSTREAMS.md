@@ -343,7 +343,8 @@ alternées (règle 8). **Fin quand** : un client `websockets` reçoit des détec
 Superviseur, Worker NPU et process STT. **Fin quand** : `/v1/vision/infer` sur une image 4K ne passe plus par du
 JSON base64 ; latence −X % mesurée (`bench/results/server_ipc.json`).
 
-#### V6 · `bench/bench_vs_hailo_ollama.py` · ⬜ [W] M
+#### V6 · `bench/bench_vs_hailo_ollama.py` · ✅ 2026-12-31 — mesuré (2 modèles, wall froid/chaud, mêmes prompts) : **ugen300 plus rapide** (llama 12,8 s vs 19,5 à froid / 12,8 vs 12,9 à chaud ; qwen2.5 18,5 vs 26,7 à froid) · `vs_hailo_ollama.json`
+> hailo-ollama 0.5.1 ne remplit pas les champs de durée de l'API → comparaison par temps mur uniquement ; token counts bornés par EOS (129) des deux côtés. `llama3.2:1b` a été enregistré dans le store officiel (manifests existants sous `HailoRT/share/hailo-ollama`, blob HEF copié dans `%LOCALAPPDATA%/hailo-ollama/models/blob`, serveur redémarré pour rescan). ugen300 apporte en plus TTFT/décodage, snapshots KV et la surface OpenAI complète.
 **Entrées** : `C:\Program Files\HailoRT\bin\hailo-ollama.exe` (0.5.1, lit `OLLAMA_HOST` — racine `hailo_ollama_serve.log`) ;
 le port 8000 est occupé par Docker → lancer avec `OLLAMA_HOST=127.0.0.1:8055`.
 **Étapes** : pour `Llama3.2-1B`, `Qwen3-1.7B`, `Qwen3-4B` : TTFT froid, TTFT KV-cache, tok/s, RAM SoC
