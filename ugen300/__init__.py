@@ -6,6 +6,8 @@ from .llm import (
     LLMEngine,
     VLMEngine,
     KVCacheStore,
+    StopTokenFilter,
+    ThinkSplitter,
     parse_json_strict,
     parse_qwen_tool_call,
 )
@@ -26,6 +28,8 @@ __all__ = [
     "LLMEngine",
     "VLMEngine",
     "KVCacheStore",
+    "StopTokenFilter",
+    "ThinkSplitter",
     "parse_json_strict",
     "parse_qwen_tool_call",
     "NpuEmbedder",

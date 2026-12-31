@@ -1,17 +1,25 @@
 """ugen300.server - Hardened OpenAI-compatible HTTP/SSE server & live Web UI.
 
 Architecture: Supervisor (HTTP server) + 1 isolated NPU Worker subprocess.
-  - Background stderr drainer thread (prevents OS 64 KB pipe deadlock).
+  - Reader-thread IPC: worker stdout lines are consumed through a bounded queue with per-line
+    timeouts, so a wedged generation can no longer block the whole server (watchdog kill + respawn).
   - SSE disconnect-safe IPC (drains/respawns worker on aborted stream, zero desync).
+  - Unknown model names answer OpenAI-style 404 model_not_found WITHOUT killing the worker
+    (previously a bad "model" field respawned the worker on a non-existent HEF).
+  - Streaming deltas are scrubbed of stop/recovery markers (StopTokenFilter); responses carry
+    OpenAI finish_reason + usage derived from on-device generation_status / context usage.
   - Non-blocking cached /v1/telemetry (never blocks behind 30s LLM generation).
   - Zero-PyTorch /v1/embeddings powered by NpuEmbedder async pipeline.
   - OpenAI /v1/chat/completions with ThinkSplitter reasoning_content, prefilled JSON mode,
-    resident KV prefix caching, CORS, Content-Length cap, and clean hot-swap via os._exit(0).
+    resident KV prefix caching (correctness-guarded), CORS, Content-Length cap, optional API key,
+    and clean hot-swap via os._exit(0).
 """
 from __future__ import annotations
 
 import json
 import os
+import queue
+import signal
 import subprocess
 import sys
 import threading
@@ -23,9 +31,23 @@ from typing import Any, Iterator, Optional
 
 from .device import ROOT, get_device, is_mock
 from .embeddings import NpuEmbedder
-from .llm import KVCacheStore, LLMEngine, ThinkSplitter, _clean_text
+from .llm import KVCacheStore, LLMEngine, StopTokenFilter, ThinkSplitter, _clean_text
 
 MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MB safety cap
+
+# generation watchdog: a healthy worker answers the first line after prefill and then one line
+# per token; anything slower than these bounds means the worker/USB is wedged -> kill + respawn.
+GEN_FIRST_LINE_TIMEOUT_S = float(os.environ.get("UGEN_FIRST_TOKEN_TIMEOUT_S", "300"))
+GEN_LINE_STALL_TIMEOUT_S = float(os.environ.get("UGEN_LINE_STALL_TIMEOUT_S", "120"))
+
+
+class ModelNotFoundError(ValueError):
+    """Raised when a request names a model that is neither a known HEF nor an existing path."""
+
+
+class WorkerTimeout(RuntimeError):
+    """Raised when the NPU worker stops answering within the watchdog bounds."""
+
 
 DASHBOARD_HTML = r"""<!doctype html>
 <html lang="en">
@@ -163,16 +185,20 @@ async function send() {
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
     bot.textContent = '';
+    let buf = '';                       // TCP reads can split an SSE line: buffer partial lines
     while (true) {
       const {value, done} = await reader.read();
       if (done) break;
-      const chunk = dec.decode(value, {stream:true});
-      for (const line of chunk.split('\n')) {
+      buf += dec.decode(value, {stream:true});
+      const lines = buf.split('\n');
+      buf = lines.pop();                // keep the trailing partial line for the next read
+      for (const line of lines) {
         if (!line.startsWith('data: ')) continue;
         const payload = line.slice(6).trim();
         if (payload === '[DONE]') continue;
         try {
           const j = JSON.parse(payload);
+          if (j.error) { bot.textContent = 'Error: ' + (j.error.message || JSON.stringify(j.error)); continue; }
           const delta = j.choices?.[0]?.delta?.content || '';
           acc += delta;
           bot.textContent = acc;
@@ -206,7 +232,16 @@ def _worker_main(
     embed_tables: Optional[str] = None,
     embed_tokenizer: Optional[str] = None,
 ) -> None:
-    """Isolated NPU Worker process communicating via JSON-lines on stdin/stdout."""
+    """Isolated NPU Worker process communicating via JSON-lines on stdin/stdout.
+
+    stdout is a strict JSON protocol channel: diagnostics go to stderr only. Every exit path
+    goes through os._exit (HailoRT destructors can wedge the USB dongle).
+    """
+    try:
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # supervisor owns Ctrl-C; a worker must not die by teardown
+    except (ValueError, OSError):  # noqa: BLE001
+        pass
+
     dev = get_device()
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     engine: Optional[LLMEngine] = None
@@ -240,85 +275,101 @@ def _worker_main(
         send({"event": "error", "error": f"{type(e).__name__}: {e}"})
         os._exit(1)
 
-    for line in sys.stdin:
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            req = json.loads(line)
-        except Exception:  # noqa: BLE001
-            send({"event": "error", "error": "bad json"})
-            continue
+    try:
+        for line in sys.stdin:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                req = json.loads(line)
+            except Exception:  # noqa: BLE001
+                send({"event": "error", "error": "bad json"})
+                continue
 
-        cmd = req.get("cmd")
-        if cmd == "shutdown":
-            send({"event": "bye"})
-            os._exit(0)
-        elif cmd == "telemetry":
-            send({
-                "event": "telemetry",
-                "active_model": engine.model_name if engine else None,
-                "embedder_ready": embedder is not None,
-                "telemetry": dev.telemetry().to_dict(),
-                "kv_cache": kv.stats(),
-                "last_stats": engine.last_stats if engine else {},
-            })
-        elif cmd == "embed":
-            if embedder is None:
-                send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"})
-                continue
-            try:
-                inputs = req.get("input", [])
-                if isinstance(inputs, str):
-                    inputs = [inputs]
-                vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
-                send({"event": "embeddings", "data": [v.tolist() for v in vecs]})
-            except Exception as e:  # noqa: BLE001
-                send({"event": "error", "error": f"{type(e).__name__}: {e}"})
-        elif cmd == "chat":
-            if engine is None:
-                send({"event": "error", "error": "no LLM model loaded"})
-                continue
-            try:
-                if req.get("json_mode"):
-                    last_user = str(req["messages"][-1].get("content", ""))
-                    if req.get("prefill_json", False):
-                        res = engine.generate_json_prefilled(
-                            last_user,
-                            required_keys=req.get("required_keys"),
-                            max_tokens=int(req.get("max_tokens", 192)),
-                        )
+            cmd = req.get("cmd")
+            if cmd == "shutdown":
+                send({"event": "bye"})
+                os._exit(0)
+            elif cmd == "telemetry":
+                send({
+                    "event": "telemetry",
+                    "active_model": engine.model_name if engine else None,
+                    "embedder_ready": embedder is not None,
+                    "telemetry": dev.telemetry().to_dict(),
+                    "kv_cache": kv.stats(),
+                    "last_stats": engine.last_stats if engine else {},
+                })
+            elif cmd == "embed":
+                if embedder is None:
+                    send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"})
+                    continue
+                try:
+                    inputs = req.get("input", [])
+                    if isinstance(inputs, str):
+                        inputs = [inputs]
+                    vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
+                    send({"event": "embeddings", "data": [v.tolist() for v in vecs]})
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "chat":
+                if engine is None:
+                    send({"event": "error", "error": "no LLM model loaded"})
+                    continue
+                try:
+                    stop = req.get("stop")
+                    if isinstance(stop, str):
+                        stop = [stop] if stop else []
+                    if req.get("json_mode"):
+                        last_user = str(req["messages"][-1].get("content", ""))
+                        if req.get("prefill_json", False):
+                            res = engine.generate_json_prefilled(
+                                last_user,
+                                required_keys=req.get("required_keys"),
+                                max_tokens=int(req.get("max_tokens", 192)),
+                            )
+                        else:
+                            res = engine.generate_json(
+                                last_user,
+                                required_keys=req.get("required_keys"),
+                                max_tokens=int(req.get("max_tokens", 192)),
+                            )
+                        content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
+                        send({"event": "chunk", "kind": "content", "delta": content})
+                        send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res})
                     else:
-                        res = engine.generate_json(
-                            last_user,
-                            required_keys=req.get("required_keys"),
-                            max_tokens=int(req.get("max_tokens", 192)),
-                        )
-                    content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
-                    send({"event": "chunk", "kind": "content", "delta": content})
-                    send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res})
-                else:
-                    splitter = ThinkSplitter()
-                    for chunk in engine.stream(
-                        req["messages"],
-                        max_tokens=int(req.get("max_tokens", 256)),
-                        temperature=float(req.get("temperature", 0.2)),
-                        prefix_messages=req.get("prefix_messages"),
-                    ):
-                        for kind, text in splitter.feed(chunk):
-                            send({"event": "chunk", "kind": kind, "delta": text})
-                    for kind, text in splitter.flush():
-                        send({"event": "chunk", "kind": kind, "delta": text})
-                    send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
-            except Exception as e:  # noqa: BLE001
-                send({"event": "error", "error": f"{type(e).__name__}: {e}"})
-        else:
-            send({"event": "error", "error": f"unknown cmd: {cmd}"})
+                        splitter = ThinkSplitter()
+                        scrubber = StopTokenFilter(list(engine.default_stop_tokens) + list(stop or []))
+                        for chunk in engine.stream(
+                            req["messages"],
+                            max_tokens=int(req.get("max_tokens", 256)),
+                            temperature=float(req.get("temperature", 0.2)),
+                            prefix_messages=req.get("prefix_messages"),
+                            stop=stop,
+                        ):
+                            for kind, text in splitter.feed(chunk):
+                                clean = scrubber.feed(text)
+                                if clean:
+                                    send({"event": "chunk", "kind": kind, "delta": clean})
+                        for kind, text in splitter.flush():
+                            clean = scrubber.feed(text) + scrubber.flush()
+                            if clean:
+                                send({"event": "chunk", "kind": kind, "delta": clean})
+                        send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            else:
+                send({"event": "error", "error": f"unknown cmd: {cmd}"})
+    except BaseException as e:  # noqa: BLE001  (SystemExit/KeyboardInterrupt must not run HailoRT destructors)
+        try:
+            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"})
+        except Exception:  # noqa: BLE001
+            pass
+        os._exit(1)
     os._exit(0)
 
 
 class WorkerSupervisor:
-    """Owns the single NPU Worker subprocess with stderr draining, safe SSE abort & auto-recovery."""
+    """Owns the single NPU Worker subprocess with watchdog IPC, safe SSE abort & auto-recovery."""
 
     def __init__(
         self,
@@ -331,6 +382,7 @@ class WorkerSupervisor:
     ) -> None:
         self._lock = threading.Lock()
         self._proc: Optional[subprocess.Popen[str]] = None
+        self._resp_q: "queue.Queue[Optional[str]]" = queue.Queue()
         self._stderr_tail: list[str] = []
         self._last_telemetry: dict[str, Any] = {"active_model": None, "telemetry": {}, "kv_cache": {}, "last_stats": {}}
         self.kv_dir = kv_dir
@@ -351,6 +403,8 @@ class WorkerSupervisor:
         elif is_mock():
             self.swap_model("mock-llm.hef")
 
+    # ---------- model resolution ----------
+
     def _discover_models(self) -> list[dict[str, Any]]:
         dev = get_device()
         cat = dev.list_models()
@@ -363,14 +417,31 @@ class WorkerSupervisor:
             out.append({"id": "mock-llm", "kind": "llm", "path": "mock-llm.hef", "size_mb": 0.0})
         return out
 
-    def resolve_model_path(self, name_or_path: str) -> str:
+    def _known_model_path(self, name_or_path: str) -> Optional[str]:
         p = Path(name_or_path)
         if p.exists():
             return str(p.resolve())
         for m in self.models:
             if name_or_path in (m["id"], Path(m["path"]).name):
                 return m["path"]
-        return name_or_path
+        return None
+
+    def resolve_model_path(self, name_or_path: str) -> str:
+        p = self._known_model_path(name_or_path)
+        return p if p is not None else name_or_path
+
+    def require_model_path(self, name_or_path: str) -> str:
+        p = self._known_model_path(name_or_path)
+        if p is None:
+            if is_mock():
+                return name_or_path  # the mock worker accepts any path (CI / dev without hardware)
+            raise ModelNotFoundError(
+                f"The model `{name_or_path}` does not exist. Available: {', '.join(m['id'] for m in self.models[:8])}"
+                + (" ..." if len(self.models) > 8 else "")
+            )
+        return p
+
+    # ---------- worker IPC ----------
 
     def _drain_stderr(self, proc: subprocess.Popen[str]) -> None:
         if proc.stderr is None:
@@ -384,6 +455,26 @@ class WorkerSupervisor:
                         self._stderr_tail.pop(0)
         except Exception:  # noqa: BLE001
             pass
+
+    def _pump_stdout(self, proc: subprocess.Popen[str]) -> None:
+        """Reader thread: worker stdout lines -> queue (None sentinel on EOF)."""
+        try:
+            for line in proc.stdout:
+                self._resp_q.put(line)
+        except Exception:  # noqa: BLE001
+            pass
+        self._resp_q.put(None)
+
+    def _read_line(self, timeout_s: float) -> str:
+        try:
+            line = self._resp_q.get(timeout=timeout_s)
+        except queue.Empty:
+            raise WorkerTimeout(
+                f"NPU worker did not answer within {timeout_s:.0f}s (stalled generation or wedged USB)"
+            )
+        if line is None:
+            raise RuntimeError("worker exited unexpectedly")
+        return line
 
     def _stop_worker_unlocked(self) -> None:
         if self._proc is None:
@@ -407,6 +498,7 @@ class WorkerSupervisor:
                 except Exception:  # noqa: BLE001
                     pass
         self._proc = None
+        self._resp_q = queue.Queue()  # drop any stale lines from the dead worker
 
     def _spawn_worker_unlocked(self, target: str) -> dict[str, Any]:
         self._stderr_tail.clear()
@@ -430,13 +522,15 @@ class WorkerSupervisor:
             bufsize=1,
             env=env,
         )
+        self._resp_q = queue.Queue()
+        threading.Thread(target=self._pump_stdout, args=(proc,), daemon=True).start()
         threading.Thread(target=self._drain_stderr, args=(proc,), daemon=True).start()
-        line = proc.stdout.readline() if proc.stdout else ""
-        if not line:
-            tail = "\n".join(self._stderr_tail[-10:])
+        try:
+            line = self._read_line(GEN_FIRST_LINE_TIMEOUT_S)  # model load can take minutes on large HEFs
+        except WorkerTimeout:
             self._proc = proc
             self._stop_worker_unlocked()
-            raise RuntimeError(f"Worker failed to start: {tail[-400:]}")
+            raise
         msg = json.loads(line)
         if msg.get("event") != "ready":
             self._proc = proc
@@ -466,22 +560,21 @@ class WorkerSupervisor:
             return
         raise RuntimeError("No active NPU worker")
 
+    # ---------- public operations ----------
+
     def swap_model(self, name_or_path: str) -> dict[str, Any]:
+        target = self.require_model_path(name_or_path)
         with self._lock:
-            target = self.resolve_model_path(name_or_path)
             self._stop_worker_unlocked()
             return self._spawn_worker_unlocked(target)
 
     def embed(self, inputs: list[str] | str) -> list[list[float]]:
         with self._lock:
             self._ensure_worker_unlocked()
-            assert self._proc and self._proc.stdin and self._proc.stdout
+            assert self._proc and self._proc.stdin
             self._proc.stdin.write(json.dumps({"cmd": "embed", "input": inputs}) + "\n")
             self._proc.stdin.flush()
-            line = self._proc.stdout.readline()
-            if not line:
-                raise RuntimeError("worker exited unexpectedly during embed")
-            msg = json.loads(line)
+            msg = json.loads(self._read_line(timeout_s=120.0))
             if msg.get("event") != "embeddings":
                 raise RuntimeError(msg.get("error", "embed failed"))
             return msg["data"]
@@ -494,37 +587,38 @@ class WorkerSupervisor:
         try:
             if self._proc is None or self._proc.poll() is not None:
                 return {**self._last_telemetry, "active_model": None, "recover_count": self.recover_count}
-            assert self._proc.stdin and self._proc.stdout
+            assert self._proc.stdin
             self._proc.stdin.write(json.dumps({"cmd": "telemetry"}) + "\n")
             self._proc.stdin.flush()
-            line = self._proc.stdout.readline()
-            if line:
-                data = json.loads(line)
-                data["recover_count"] = self.recover_count
-                self._last_telemetry = data
+            line = self._read_line(timeout_s=30.0)
+            data = json.loads(line)
+            data["recover_count"] = self.recover_count
+            self._last_telemetry = data
             return self._last_telemetry
+        except WorkerTimeout:
+            # telemetry should never take long; a stall here means the worker is wedged
+            self._stop_worker_unlocked()
+            return {**self._last_telemetry, "busy": False, "stalled": True, "recover_count": self.recover_count}
         finally:
             self._lock.release()
 
     def chat_stream(self, req: dict[str, Any]) -> Iterator[dict[str, Any]]:
         requested = req.get("model")
         if requested:
-            target = self.resolve_model_path(requested)
+            target = self.require_model_path(requested)  # unknown model -> ModelNotFoundError, worker untouched
             if target != self.active_path and requested != self.active_model:
                 self.swap_model(target)
         with self._lock:
             self._ensure_worker_unlocked()
-            assert self._proc and self._proc.stdin and self._proc.stdout
+            assert self._proc and self._proc.stdin
             self._proc.stdin.write(json.dumps({"cmd": "chat", **req}) + "\n")
             self._proc.stdin.flush()
             finished = False
+            first = True
             try:
                 while True:
-                    line = self._proc.stdout.readline()
-                    if not line:
-                        yield {"event": "error", "error": "worker exited unexpectedly"}
-                        finished = True
-                        break
+                    line = self._read_line(GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                    first = False
                     msg = json.loads(line)
                     if msg.get("event") == "done":
                         finished = True
@@ -541,10 +635,7 @@ class WorkerSupervisor:
                 if not finished and self._proc is not None and self._proc.poll() is None:
                     try:
                         while True:
-                            line = self._proc.stdout.readline()
-                            if not line:
-                                break
-                            ev = json.loads(line).get("event")
+                            ev = json.loads(self._read_line(GEN_LINE_STALL_TIMEOUT_S)).get("event")
                             if ev in ("done", "error"):
                                 break
                     except Exception:  # noqa: BLE001
@@ -563,6 +654,8 @@ def create_server(
     embed_hef: Optional[str] = None,
     embed_tables: Optional[str] = None,
     embed_tokenizer: Optional[str] = None,
+    api_key: Optional[str] = None,
+    cors_origin: str = "*",
 ) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
     sup = WorkerSupervisor(
         initial_model=model,
@@ -577,9 +670,16 @@ def create_server(
             pass
 
         def _cors_headers(self) -> None:
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Origin", cors_origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+
+        def _authorized(self) -> bool:
+            """API key check for /v1/* when --api-key is set (dashboard & /health stay open)."""
+            if not api_key or not self.path.startswith("/v1/"):
+                return True
+            auth = self.headers.get("Authorization", "")
+            return auth == f"Bearer {api_key}"
 
         def _send_json(self, code: int, obj: Any) -> None:
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -603,6 +703,9 @@ def create_server(
             self.end_headers()
 
         def do_GET(self) -> None:  # noqa: N802
+            if not self._authorized():
+                self._send_json(401, {"error": {"message": "Invalid API key", "type": "invalid_request_error", "code": "invalid_api_key"}})
+                return
             if self.path in ("/", "/index.html"):
                 body = DASHBOARD_HTML.encode("utf-8")
                 self.send_response(200)
@@ -633,6 +736,9 @@ def create_server(
                 self._send_json(404, {"error": "not found"})
 
         def do_POST(self) -> None:  # noqa: N802
+            if not self._authorized():
+                self._send_json(401, {"error": {"message": "Invalid API key", "type": "invalid_request_error", "code": "invalid_api_key"}})
+                return
             try:
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
@@ -655,6 +761,8 @@ def create_server(
                 try:
                     info = sup.swap_model(body["model"])
                     self._send_json(200, {"ok": True, **info})
+                except ModelNotFoundError as e:
+                    self._send_json(404, {"ok": False, "error": {"message": str(e), "type": "invalid_request_error", "code": "model_not_found"}})
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"ok": False, "error": str(e)})
                 return
@@ -663,88 +771,115 @@ def create_server(
                 stream = bool(body.get("stream", False))
                 rf = body.get("response_format") or {}
                 json_mode = isinstance(rf, dict) and rf.get("type") == "json_object"
+                stop = body.get("stop")
+                if isinstance(stop, str):
+                    stop = [stop] if stop else []
                 req = {
                     "model": body.get("model"),
                     "messages": body.get("messages", []),
                     "max_tokens": int(body.get("max_tokens", 256)),
                     "temperature": float(body.get("temperature", 0.2)),
                     "prefix_messages": body.get("prefix_messages"),
+                    "stop": stop,
                     "json_mode": json_mode,
                     "prefill_json": bool(rf.get("prefill", True)) if isinstance(rf, dict) else False,
                     "required_keys": rf.get("required_keys") if isinstance(rf, dict) else None,
                 }
                 cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
                 created = int(time.time())
+                model_id = body.get("model") or sup.active_model or "ugen300"
 
-                if stream:
-                    self.send_response(200)
-                    self.send_header("Content-Type", "text/event-stream")
-                    self.send_header("Cache-Control", "no-cache")
-                    self._cors_headers()
-                    self.end_headers()
-                    try:
-                        for ev in sup.chat_stream(req):
-                            model_id = sup.active_model or body.get("model") or "ugen300"
-                            if ev.get("event") == "chunk":
-                                key = "reasoning_content" if ev.get("kind") == "reasoning" else "content"
-                                pkt = {
-                                    "id": cid,
-                                    "object": "chat.completion.chunk",
-                                    "created": created,
-                                    "model": model_id,
-                                    "choices": [{"index": 0, "delta": {key: ev["delta"]}, "finish_reason": None}],
-                                }
-                                self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
-                                self.wfile.flush()
-                            elif ev.get("event") == "done":
-                                end_pkt = {
-                                    "id": cid,
-                                    "object": "chat.completion.chunk",
-                                    "created": created,
-                                    "model": model_id,
-                                    "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
-                                }
-                                self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                                self.wfile.flush()
-                            elif ev.get("event") == "error":
-                                self.wfile.write(f"data: {json.dumps({'error': ev.get('error')})}\n\n".encode("utf-8"))
-                                self.wfile.flush()
-                    except (BrokenPipeError, ConnectionResetError):
-                        pass
-                    return
+                try:
+                    if stream:
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Cache-Control", "no-cache")
+                        self._cors_headers()
+                        self.end_headers()
+                        finish_reason = None
+                        stats: dict[str, Any] = {}
+                        try:
+                            for ev in sup.chat_stream(req):
+                                if ev.get("event") == "chunk":
+                                    key = "reasoning_content" if ev.get("kind") == "reasoning" else "content"
+                                    pkt = {
+                                        "id": cid,
+                                        "object": "chat.completion.chunk",
+                                        "created": created,
+                                        "model": model_id,
+                                        "choices": [{"index": 0, "delta": {key: ev["delta"]}, "finish_reason": None}],
+                                    }
+                                    self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                                    self.wfile.flush()
+                                elif ev.get("event") == "done":
+                                    stats = ev.get("stats", {})
+                                    finish_reason = stats.get("finish_reason", "stop")
+                                    end_pkt = {
+                                        "id": cid,
+                                        "object": "chat.completion.chunk",
+                                        "created": created,
+                                        "model": model_id,
+                                        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
+                                    }
+                                    self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
+                                    self.wfile.flush()
+                                elif ev.get("event") == "error":
+                                    self.wfile.write(f"data: {json.dumps({'error': {'message': ev.get('error'), 'type': 'server_error'}})}\n\n".encode("utf-8"))
+                                    self.wfile.flush()
+                        except (BrokenPipeError, ConnectionResetError):
+                            pass
+                        return
 
-                parts: list[str] = []
-                reasoning_parts: list[str] = []
-                stats: dict[str, Any] = {}
-                err: Optional[str] = None
-                for ev in sup.chat_stream(req):
-                    if ev.get("event") == "chunk":
-                        if ev.get("kind") == "reasoning":
-                            reasoning_parts.append(ev["delta"])
-                        else:
-                            parts.append(ev["delta"])
-                    elif ev.get("event") == "done":
-                        stats = ev.get("stats", {})
-                    elif ev.get("event") == "error":
-                        err = ev.get("error")
-                if err:
-                    self._send_json(500, {"error": err})
+                    parts: list[str] = []
+                    reasoning_parts: list[str] = []
+                    stats = {}
+                    err: Optional[str] = None
+                    for ev in sup.chat_stream(req):
+                        if ev.get("event") == "chunk":
+                            if ev.get("kind") == "reasoning":
+                                reasoning_parts.append(ev["delta"])
+                            else:
+                                parts.append(ev["delta"])
+                        elif ev.get("event") == "done":
+                            stats = ev.get("stats", {})
+                        elif ev.get("event") == "error":
+                            err = ev.get("error")
+                    if err:
+                        self._send_json(500, {"error": {"message": err, "type": "server_error"}})
+                        return
+                    msg_out: dict[str, Any] = {"role": "assistant", "content": _clean_text("".join(parts))}
+                    if reasoning_parts:
+                        msg_out["reasoning_content"] = _clean_text("".join(reasoning_parts))
+                    out_tokens = int(stats.get("output_tokens") or 0)
+                    ctx_tokens = stats.get("context_tokens")
+                    usage = {"completion_tokens": out_tokens}
+                    if isinstance(ctx_tokens, int):
+                        usage["total_tokens"] = ctx_tokens
+                        usage["prompt_tokens"] = max(0, ctx_tokens - out_tokens)
+                    self._send_json(
+                        200,
+                        {
+                            "id": cid,
+                            "object": "chat.completion",
+                            "created": created,
+                            "model": model_id,
+                            "choices": [{
+                                "index": 0,
+                                "message": msg_out,
+                                "finish_reason": stats.get("finish_reason", "stop"),
+                                "logprobs": None,
+                            }],
+                            "usage": usage,
+                            "ugen300_stats": stats,
+                        },
+                    )
                     return
-                msg_out: dict[str, Any] = {"role": "assistant", "content": _clean_text("".join(parts))}
-                if reasoning_parts:
-                    msg_out["reasoning_content"] = _clean_text("".join(reasoning_parts))
-                self._send_json(
-                    200,
-                    {
-                        "id": cid,
-                        "object": "chat.completion",
-                        "created": created,
-                        "model": sup.active_model or body.get("model") or "ugen300",
-                        "choices": [{"index": 0, "message": msg_out, "finish_reason": "stop"}],
-                        "ugen300_stats": stats,
-                    },
-                )
-                return
+                except ModelNotFoundError as e:
+                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                    return
+                except WorkerTimeout as e:
+                    self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
+                    return
 
             self._send_json(404, {"error": "not found"})
 
@@ -763,6 +898,8 @@ def main() -> None:
     ap.add_argument("--model", help="initial LLM HEF name or path")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8470)
+    ap.add_argument("--api-key", help="require 'Authorization: Bearer <key>' on /v1/* (env UGEN_API_KEY)")
+    ap.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default *)")
     a = ap.parse_args()
 
     if a.worker:
@@ -783,6 +920,8 @@ def main() -> None:
         embed_hef=a.embed_hef,
         embed_tables=a.embed_tables,
         embed_tokenizer=a.embed_tokenizer,
+        api_key=a.api_key or os.environ.get("UGEN_API_KEY") or None,
+        cors_origin=a.cors_origin,
     )
     print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)
     try:

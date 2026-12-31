@@ -236,6 +236,12 @@ class VisionEngine:
         sub = 0
         done = 0
         primary = self.input_names[0]
+        job_errors: list[Exception] = []  # run_async reports failures ONLY via completion_info.exception
+
+        def on_done(completion_info):
+            if completion_info is not None and completion_info.exception is not None:
+                job_errors.append(completion_info.exception)
+
         with self._lock:
             try:
                 while done < n:
@@ -249,11 +255,13 @@ class VisionEngine:
                         else:
                             np.copyto(in_bufs[primary], item)
                         self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
-                        job = self._cm.run_async([b], lambda completion_info: None)
+                        job = self._cm.run_async([b], on_done)
                         q.append((sub, slot, job))
                         sub += 1
                     idx, slot, job = q.popleft()
                     job.wait(timeout_ms)
+                    if job_errors:
+                        raise RuntimeError(f"async vision job failed: {job_errors[0]}")
                     _, _, out_bufs = self._pool[slot]
                     results[idx] = {nm: buf.copy() for nm, buf in out_bufs.items()}
                     done += 1
@@ -288,13 +296,21 @@ class VisionEngine:
             n_total = max(frames, d * 6)
             q: collections.deque[Any] = collections.deque()
             sub = done = 0
+            job_errors: list[Exception] = []
+
+            def on_done(completion_info):
+                if completion_info is not None and completion_info.exception is not None:
+                    job_errors.append(completion_info.exception)
+
             ta0 = time.perf_counter()
             while done < n_total:
                 while sub < n_total and len(q) < d:
                     self._cm.wait_for_async_ready(timeout_ms=30000)
-                    q.append(self._cm.run_async([self._pool[sub % d][0]], lambda completion_info: None))
+                    q.append(self._cm.run_async([self._pool[sub % d][0]], on_done))
                     sub += 1
                 q.popleft().wait(30000)
+                if job_errors:
+                    raise RuntimeError(f"async benchmark job failed: {job_errors[0]}")
                 done += 1
             async_fps = round(done / max(1e-6, time.perf_counter() - ta0), 1)
 

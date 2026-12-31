@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import struct
+
+from .device import HEF_DRAM_MULTIPLIER, HEF_DRAM_OVERHEAD_OPT_MB
 from pathlib import Path
 from typing import Any
 
@@ -123,7 +125,7 @@ def inspect_hef(hef_path: str | Path) -> dict[str, Any]:
         "padding_size_bytes": padding_size,
         "external_resources_count": len(ext_resources),
         "external_resources": [r for r in ext_resources if r.get("name")],
-        "estimated_dram_mb": round((file_size / (1024 * 1024)) * 1.02 + 256.0, 1),
+        "estimated_dram_mb": round((file_size / (1024 * 1024)) * HEF_DRAM_MULTIPLIER + HEF_DRAM_OVERHEAD_OPT_MB, 1),
     }
 
     # Optional enrichment via HailoRT's path-only HEF parser (never opens USB device)

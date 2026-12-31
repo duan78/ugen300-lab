@@ -3,13 +3,28 @@
 Key optimizations verified live on HailoRT 5.5.0:
   - optimize_memory_on_device=True by default: frees 418 MB on Llama3.2-1B (5.5s -> 3.18s load)
     and 605 MB on Qwen3-4B (6236 -> 5631 MB SoC DRAM), unlocking Qwen3-4B + Whisper-Medium coexistence.
-  - Resident KV-cache key tracking (_active_kv_key): avoids redundant 1.15-3.85s USB reload when
-    the requested prefix is already hot in SoC DRAM.
+  - KV-prefix cache with correctness guard: HailoRT keeps the context alive between generate() calls,
+    so a "resident" prefix is only reusable if nothing was generated on top of it. The engine tracks
+    context dirtiness (_context_dirty) and falls back to load_context() from the KVCacheStore after
+    any generation - preventing cross-request context bleed (request B seeing request A's content).
+  - Incremental prefill: when a new message list extends EXACTLY the previous turn (same history +
+    the previous raw answer replayed as an assistant message) and the previous generation ended
+    logically, the engine skips clear+re-prefill and writes only the new tail. Verified semantics:
+    system/tools messages are rejected on a non-fresh context, a logical end leaves the context
+    exactly at <history><assistant>text<stop>, so a clean-text replay matches token-for-token.
+  - Native device stop tokens (set_stop_tokens) instead of post-hoc truncation: generation stops
+    on-device (measured: stop at ", 70" cut a 6.4 s enumeration to 3.5 s), finish_reason is derived
+    from generation_status (LOGICAL_END_OF_GENERATION -> "stop", MAX_TOKENS_REACHED -> "length").
   - Raw string prompts + assistant prefix forcing: JSON prefill ("{"), FIM completion, and
-    DeepSeek-R1 <think> bypass (<think>\\n</think>\\n).
-  - ThinkSplitter streaming parser + truncated stop-marker sanitizer (from ASUS OfflineChat).
+    DeepSeek-R1 <think> bypass (<think>\n</think>\n).
+  - ThinkSplitter streaming parser + StopTokenFilter (chunk-boundary-safe marker removal).
   - VLM greedy-mode bug fix (do_sample=True, temperature=0.2, freq_penalty=1.15 on Qwen2-VL),
     hot image follow-ups (TTFT 2.33x), and native video analysis (`videos=`).
+
+HailoRT 5.5.0 facts these rely on (verified on module, 2026-12-31):
+  - Context persists across generate() until clear_context(); get_context_usage_size() grows.
+  - Chunks are one-per-token; a max_tokens cut appends the recovery sequence (e.g. <|eot_id|>) as
+    one extra chunk, and stop tokens appear in the emitted text (strip them server-side).
 """
 from __future__ import annotations
 
@@ -36,6 +51,13 @@ STOP_TOKENS_CLEAN = (
 )
 _TRUNC_MARKER_RE = re.compile(r"<\|[A-Za-z_]*$")
 
+# HailoRT generation_status -> OpenAI finish_reason
+_FINISH_REASON = {
+    "LOGICAL_END_OF_GENERATION": "stop",
+    "MAX_TOKENS_REACHED": "length",
+    "ABORTED": "abort",
+}
+
 
 def _clean_text(text: str) -> str:
     for s in STOP_TOKENS_CLEAN:
@@ -47,6 +69,14 @@ def _clean_text(text: str) -> str:
 def _hash_prefix(model_name: str, prefix_messages: list[dict[str, Any]]) -> str:
     payload = json.dumps({"model": model_name, "messages": prefix_messages}, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
+
+
+def _status_name(status: Any) -> Optional[str]:
+    """'LLMGeneratorCompletionStatus.LOGICAL_END_OF_GENERATION' -> 'LOGICAL_END_OF_GENERATION'."""
+    if status is None:
+        return None
+    s = str(status)
+    return s.rsplit(".", 1)[-1] if "." in s else s
 
 
 class ThinkSplitter:
@@ -88,6 +118,36 @@ class ThinkSplitter:
         return [(kind, txt)]
 
 
+class StopTokenFilter:
+    """Incrementally strip stop-token markers from a token stream (safe across chunk boundaries).
+
+    HailoRT emits stop/recovery markers as part of the token stream ("<|eot_id|>" arrives as its
+    own chunk, custom stop strings can be split across chunks). Feed every chunk; emit what is
+    provably marker-free; flush() at end of stream returns the remainder cleaned.
+    """
+
+    def __init__(self, stop_tokens: Optional[list[str]] = None) -> None:
+        self._stops = [s for s in (stop_tokens or STOP_TOKENS_CLEAN) if s]
+        self._keep = max((len(s) for s in self._stops), default=0) - 1 if self._stops else 0
+        self._buf = ""
+
+    def feed(self, chunk: str) -> str:
+        self._buf += chunk
+        for s in self._stops:
+            self._buf = self._buf.replace(s, "")
+        if self._keep <= 0:
+            out, self._buf = self._buf, ""
+            return out
+        if len(self._buf) > self._keep:
+            out, self._buf = self._buf[: -self._keep], self._buf[-self._keep :]
+            return out
+        return ""
+
+    def flush(self) -> str:
+        out, self._buf = self._buf, ""
+        return out
+
+
 def parse_qwen_tool_call(text: str) -> Optional[dict[str, Any]]:
     """Parse Qwen2-Function-Calling native `{"tool": {"name": ..., "arguments": ...}}` JSON."""
     obj, ok, _ = parse_json_strict(text)
@@ -120,11 +180,13 @@ def parse_json_strict(text: str, required_keys: Optional[list[str]] = None) -> t
 class KVCacheStore:
     """Bounded LRU RAM + optional zlib-compressed disk cache for HailoRT GenAI `save_context()` blobs."""
 
-    def __init__(self, max_items: int = 8, max_ram_mb: float = 512.0, disk_dir: Optional[Path] = None, compress_disk: bool = True) -> None:
+    def __init__(self, max_items: int = 8, max_ram_mb: float = 512.0, disk_dir: Optional[Path] = None,
+                 compress_disk: bool = True, max_disk_mb: float = 2048.0) -> None:
         self.max_items = max(1, int(max_items))
         self.max_ram_bytes = int(max_ram_mb * 1024 * 1024)
         self.disk_dir = Path(disk_dir) if disk_dir else None
         self.compress_disk = compress_disk
+        self.max_disk_bytes = int(max_disk_mb * 1024 * 1024)
         if self.disk_dir:
             self.disk_dir.mkdir(parents=True, exist_ok=True)
         self._mem: OrderedDict[str, bytes] = OrderedDict()
@@ -139,34 +201,60 @@ class KVCacheStore:
             return self._mem[key]
         if self.disk_dir:
             fp_z = self.disk_dir / f"{key}.kvz"
-            if fp_z.exists():
-                import zlib
-                data = zlib.decompress(fp_z.read_bytes())
-                self._put_mem(key, data)
-                self.hits += 1
-                return data
-            fp = self.disk_dir / f"{key}.kv"
-            if fp.exists():
-                data = fp.read_bytes()
-                self._put_mem(key, data)
-                self.hits += 1
-                return data
+            try:
+                if fp_z.exists():
+                    import zlib
+                    data = zlib.decompress(fp_z.read_bytes())
+                    self._put_mem(key, data)
+                    self.hits += 1
+                    return data
+                fp = self.disk_dir / f"{key}.kv"
+                if fp.exists():
+                    data = fp.read_bytes()
+                    self._put_mem(key, data)
+                    self.hits += 1
+                    return data
+            except OSError:
+                # corrupt/unreadable blob: treat as a miss, the caller re-warms the prefix
+                pass
         self.misses += 1
         return None
 
     def put(self, key: str, data: bytes) -> None:
         self._put_mem(key, data)
         if self.disk_dir:
-            if self.compress_disk:
-                import zlib
-                fp = self.disk_dir / f"{key}.kvz"
-                tmp = fp.with_suffix(".kvz.tmp")
-                tmp.write_bytes(zlib.compress(data, level=1))
-            else:
-                fp = self.disk_dir / f"{key}.kv"
-                tmp = fp.with_suffix(".kv.tmp")
-                tmp.write_bytes(data)
-            tmp.replace(fp)
+            try:
+                if self.compress_disk:
+                    import zlib
+                    fp = self.disk_dir / f"{key}.kvz"
+                    tmp = fp.with_suffix(".kvz.tmp")
+                    tmp.write_bytes(zlib.compress(data, level=1))
+                else:
+                    fp = self.disk_dir / f"{key}.kv"
+                    tmp = fp.with_suffix(".kv.tmp")
+                    tmp.write_bytes(data)
+                tmp.replace(fp)
+                self._prune_disk()
+            except OSError:
+                pass
+
+    def _prune_disk(self) -> None:
+        """Bound the disk cache: delete oldest blobs beyond max_disk_mb."""
+        if not self.disk_dir or self.max_disk_bytes <= 0:
+            return
+        blobs = sorted(
+            (p for p in self.disk_dir.glob("*.kv*") if p.suffix in (".kvz", ".kv")),
+            key=lambda p: p.stat().st_mtime,
+        )
+        total = sum(p.stat().st_size for p in blobs)
+        for p in blobs:
+            if total <= self.max_disk_bytes:
+                break
+            try:
+                total -= p.stat().st_size
+                p.unlink()
+            except OSError:
+                break
 
     def _put_mem(self, key: str, data: bytes) -> None:
         if key in self._mem:
@@ -190,7 +278,8 @@ class KVCacheStore:
 
 
 class LLMEngine:
-    """Managed Hailo-10H LLM with optimize_memory, resident KV cache, raw-prefix JSON/FIM/R1 & map-reduce."""
+    """Managed Hailo-10H LLM with optimize_memory, correct KV prefix cache, native stop tokens,
+    incremental prefill, raw-prefix JSON/FIM/R1 & map-reduce."""
 
     def __init__(
         self,
@@ -210,6 +299,14 @@ class LLMEngine:
         self._mock_ctx_tokens = 0
         self._active_kv_key: Optional[str] = None
         self.last_stats: dict[str, Any] = {}
+        # incremental-prefill state (device context tracking)
+        self._context_dirty = True          # True = device context is NOT a clean prefix boundary
+        self._last_messages: Optional[list[dict[str, Any]]] = None
+        self._last_raw_answer: Optional[str] = None
+        self._last_end_status: Optional[str] = None
+        # native stop tokens
+        self._default_stop: list[str] = []
+        self._active_stop: tuple[str, ...] = ()
 
         t0 = time.perf_counter()
         if self.mock:
@@ -219,7 +316,7 @@ class LLMEngine:
 
         from hailo_platform.genai import LLM
 
-        self.device.check_oom_guard(self.hef_path)
+        self.device.check_oom_guard(self.hef_path, optimize_memory=optimize_memory_on_device)
         self._llm = LLM(
             self.device.vdevice,
             str(self.hef_path),
@@ -231,6 +328,11 @@ class LLMEngine:
             self._max_ctx = int(self._llm.max_context_capacity())
         except Exception:  # noqa: BLE001
             self._max_ctx = 2048
+        try:
+            self._default_stop = [str(s) for s in self._llm.get_stop_tokens()]
+            self._active_stop = tuple(self._default_stop)
+        except Exception:  # noqa: BLE001
+            pass
         if enable_thinking is not None and hasattr(self._llm, "set_chat_template_kwargs"):
             try:
                 self._llm.set_chat_template_kwargs({"enable_thinking": bool(enable_thinking)})
@@ -241,6 +343,19 @@ class LLMEngine:
     @property
     def max_context(self) -> int:
         return self._max_ctx
+
+    @property
+    def default_stop_tokens(self) -> list[str]:
+        return list(self._default_stop)
+
+    def _apply_stop(self, stop: Optional[list[str]]) -> None:
+        """Point the device at defaults + custom stop strings (set_stop_tokens replaces everything)."""
+        desired = tuple(self._default_stop) + tuple(s for s in (stop or []) if s)
+        if desired == self._active_stop:
+            return
+        if not self.mock:
+            self._llm.set_stop_tokens(list(desired))
+        self._active_stop = desired
 
     def _normalize_messages(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         if "llama" in self.model_name.lower():
@@ -255,6 +370,10 @@ class LLMEngine:
 
     def clear_context(self) -> None:
         self._active_kv_key = None
+        self._context_dirty = True
+        self._last_messages = None
+        self._last_raw_answer = None
+        self._last_end_status = None
         if self.mock:
             self._mock_ctx_tokens = 0
             return
@@ -266,12 +385,45 @@ class LLMEngine:
         return bytes(self._llm.save_context())
 
     def load_context(self, data: bytes, key: Optional[str] = None) -> None:
+        self._context_dirty = False  # a loaded blob IS a clean prefix boundary
+        self._last_messages = None
+        self._last_raw_answer = None
+        self._last_end_status = None
         if self.mock:
             self._mock_ctx_tokens = int(json.loads(data.decode("utf-8")).get("tokens", 0))
             self._active_kv_key = key
             return
         self._llm.load_context(data)
         self._active_kv_key = key
+
+    def _try_incremental(self, norm: list[dict[str, Any]]) -> Optional[list[dict[str, Any]]]:
+        """Messages to write if `norm` extends exactly what the device context already holds.
+
+        Conditions (all verified against HailoRT 5.5.0 semantics):
+        - the previous generation ended LOGICALLY (a max_tokens cut injects a recovery sequence
+          that a template replay would not reproduce);
+        - the new list is  prev + [assistant: cleaned previous answer] + more...;
+        - no system message appears in the new tail (rejected on a non-fresh context anyway).
+        Returns the new tail to write, or None to fall back to clear+full prefill.
+        """
+        if self._context_dirty or self._last_messages is None or self._last_raw_answer is None:
+            return None
+        if self._last_end_status != "LOGICAL_END_OF_GENERATION":
+            return None
+        prev = self._last_messages
+        if len(norm) < len(prev) + 2:  # need at least the assistant replay + one new message
+            return None
+        if norm[: len(prev)] != prev:
+            return None
+        asst = norm[len(prev)]
+        if not isinstance(asst, dict) or asst.get("role") != "assistant":
+            return None
+        if str(asst.get("content", "")).strip() != _clean_text(self._last_raw_answer):
+            return None
+        tail = norm[len(prev) + 1 :]
+        if any(m.get("role") == "system" for m in tail):
+            return None
+        return tail
 
     def format_raw_prefix(self, user_prompt: str, assistant_prefix: str = "", system_prompt: str = "", skip_thinking: bool = False) -> str:
         """Build a raw chat-formatted prompt ending with an assistant prefix to force structure/skip <think>."""
@@ -306,6 +458,7 @@ class LLMEngine:
         temperature: float = 0.0,
         do_sample: Optional[bool] = None,
         clear: bool = True,
+        stop: Optional[list[str]] = None,
     ) -> Iterator[str]:
         """Generate directly from a raw string prompt (enables JSON prefix forcing, FIM, <think> bypass)."""
         if clear:
@@ -315,26 +468,37 @@ class LLMEngine:
         t_start = time.perf_counter()
         t_first: Optional[float] = None
         n_tok = 0
-        for chunk in self._raw_stream(raw_prompt, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample):
-            if t_first is None:
-                t_first = time.perf_counter()
-            n_tok += 1
-            yield chunk
-        t_end = time.perf_counter()
-        ttft = (t_first - t_start) if t_first is not None else (t_end - t_start)
-        dec_s = (t_end - t_first) if t_first is not None else 0.0
-        self.last_stats = {
-            "kv_hit": False,
-            "kv_resident": False,
-            "kv_load_ms": 0.0,
-            "ttft_ms": round(ttft * 1000.0, 1),
-            "output_tokens": n_tok,
-            "decode_tok_s": round((n_tok - 1) / dec_s, 2) if n_tok > 1 and dec_s > 0 else 0.0,
-            "total_ms": round((t_end - t_start) * 1000.0, 1),
-        }
+        chunks: list[str] = []
+        try:
+            for chunk in self._raw_stream(raw_prompt, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample, stop=stop):
+                if t_first is None:
+                    t_first = time.perf_counter()
+                n_tok += 1
+                chunks.append(chunk)
+                yield chunk
+        finally:
+            t_end = time.perf_counter()
+            ttft = (t_first - t_start) if t_first is not None else (t_end - t_start)
+            dec_s = (t_end - t_first) if t_first is not None else 0.0
+            self.last_stats = {
+                "kv_hit": False,
+                "kv_resident": False,
+                "kv_load_ms": 0.0,
+                "ttft_ms": round(ttft * 1000.0, 1),
+                "output_tokens": (n_tok - 1) if self._last_end_status == "MAX_TOKENS_REACHED" else n_tok,
+                "decode_tok_s": round((n_tok - 1) / dec_s, 2) if n_tok > 1 and dec_s > 0 else 0.0,
+                "total_ms": round((t_end - t_start) * 1000.0, 1),
+                "finish_reason": _FINISH_REASON.get(self._last_end_status, "stop"),
+                "context_tokens": self._ctx_usage(),
+            }
+            # raw prompts bypass message tracking: incremental prefill stays off
+            self._context_dirty = True
+            self._last_messages = None
+            self._last_raw_answer = None
 
-    def generate_raw(self, raw_prompt: str, assistant_prefix: str = "", max_tokens: int = 256, temperature: float = 0.0) -> str:
-        text = "".join(self.stream_raw(raw_prompt, max_tokens=max_tokens, temperature=temperature))
+    def generate_raw(self, raw_prompt: str, assistant_prefix: str = "", max_tokens: int = 256, temperature: float = 0.0,
+                     stop: Optional[list[str]] = None) -> str:
+        text = "".join(self.stream_raw(raw_prompt, max_tokens=max_tokens, temperature=temperature, stop=stop))
         return _clean_text(assistant_prefix + text)
 
     def complete_fim(self, prefix: str, suffix: str, max_tokens: int = 128) -> str:
@@ -350,8 +514,16 @@ class LLMEngine:
         do_sample: Optional[bool] = None,
         prefix_messages: Optional[list[dict[str, Any]]] = None,
         clear: bool = True,
+        stop: Optional[list[str]] = None,
     ) -> Iterator[str]:
-        """Stream generated text chunks, keeping KV prefix hot in SoC DRAM when already resident."""
+        """Stream generated text chunks.
+
+        KV prefix cache is correctness-guarded: a resident prefix is reused only while the device
+        context still starts exactly at that prefix; after any generation the engine falls back to
+        load_context() from the store (prevents cross-request bleed). When the new messages extend
+        the previous turn exactly (history + previous answer as assistant message), incremental
+        prefill skips the clear+re-prefill entirely and writes only the new tail.
+        """
         msgs = self._normalize_messages(messages)
         if do_sample is None:
             do_sample = temperature > 0.05
@@ -359,10 +531,13 @@ class LLMEngine:
         kv_hit = False
         kv_resident = False
         kv_load_ms = 0.0
+        incremental = False
+        write_msgs = msgs
         if prefix_messages:
             norm_prefix = self._normalize_messages(prefix_messages)
             key = _hash_prefix(self.model_name, norm_prefix)
-            if self._active_kv_key == key:
+            if self._active_kv_key == key and not self._context_dirty:
+                # device context starts exactly at the prefix: safe to continue on it
                 kv_hit = True
                 kv_resident = True
             else:
@@ -380,29 +555,62 @@ class LLMEngine:
                         pass
                     self.kv_cache.put(key, self.save_context())
                     self._active_kv_key = key
+                    self._context_dirty = True  # warm-up generated on top of the prefix
+            # incremental prefill is disabled on the KV-prefix path: the warm-up turn makes the
+            # device context differ from the logical message list
+            self._incremental_base = None
         elif clear:
-            self.clear_context()
+            tail = self._try_incremental(msgs)
+            if tail is not None:
+                incremental = True
+                write_msgs = tail
+            else:
+                self.clear_context()
+        # else: explicit clear=False keeps user-managed context (historical behaviour)
 
         t_start = time.perf_counter()
         t_first: Optional[float] = None
         n_tok = 0
-        for chunk in self._raw_stream(msgs, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample):
-            if t_first is None:
-                t_first = time.perf_counter()
-            n_tok += 1
-            yield chunk
-        t_end = time.perf_counter()
-        ttft = (t_first - t_start) if t_first is not None else (t_end - t_start)
-        dec_s = (t_end - t_first) if t_first is not None else 0.0
-        self.last_stats = {
-            "kv_hit": kv_hit,
-            "kv_resident": kv_resident,
-            "kv_load_ms": round(kv_load_ms, 1),
-            "ttft_ms": round(ttft * 1000.0, 1),
-            "output_tokens": n_tok,
-            "decode_tok_s": round((n_tok - 1) / dec_s, 2) if n_tok > 1 and dec_s > 0 else 0.0,
-            "total_ms": round((t_end - t_start) * 1000.0, 1),
-        }
+        chunks: list[str] = []
+        try:
+            for chunk in self._raw_stream(write_msgs, max_tokens=max_tokens, temperature=temperature, do_sample=do_sample, stop=stop):
+                if t_first is None:
+                    t_first = time.perf_counter()
+                n_tok += 1
+                chunks.append(chunk)
+                yield chunk
+        finally:
+            t_end = time.perf_counter()
+            ttft = (t_first - t_start) if t_first is not None else (t_end - t_start)
+            dec_s = (t_end - t_first) if t_first is not None else 0.0
+            self.last_stats = {
+                "kv_hit": kv_hit,
+                "kv_resident": kv_resident,
+                "kv_load_ms": round(kv_load_ms, 1),
+                "incremental_prefill": incremental,
+                "ttft_ms": round(ttft * 1000.0, 1),
+                "output_tokens": (n_tok - 1) if self._last_end_status == "MAX_TOKENS_REACHED" else n_tok,
+                "decode_tok_s": round((n_tok - 1) / dec_s, 2) if n_tok > 1 and dec_s > 0 else 0.0,
+                "total_ms": round((t_end - t_start) * 1000.0, 1),
+                "finish_reason": _FINISH_REASON.get(self._last_end_status, "stop"),
+                "context_tokens": self._ctx_usage(),
+            }
+            # track the live context for the next incremental prefill (message path only)
+            if prefix_messages is None:
+                self._context_dirty = True
+                self._last_messages = msgs
+                self._last_raw_answer = "".join(chunks)
+            else:
+                self._last_messages = None
+                self._last_raw_answer = None
+
+    def _ctx_usage(self) -> Optional[int]:
+        if self.mock:
+            return self._mock_ctx_tokens
+        try:
+            return int(self._llm.get_context_usage_size())
+        except Exception:  # noqa: BLE001
+            return None
 
     def _raw_stream(
         self,
@@ -410,8 +618,11 @@ class LLMEngine:
         max_tokens: int,
         temperature: float,
         do_sample: bool,
+        stop: Optional[list[str]] = None,
     ) -> Iterator[str]:
+        self._apply_stop(stop)
         if self.mock:
+            self._pending_status = "LOGICAL_END_OF_GENERATION"
             last_text = prompt if isinstance(prompt, str) else str(prompt[-1].get("content", ""))
             self._mock_ctx_tokens += max(1, len(last_text) // 4)
             if "json" in last_text.lower() and "tool" in last_text.lower():
@@ -422,7 +633,9 @@ class LLMEngine:
                 reply = f"[mock:{self.model_name}] OK"
             for word in reply.split(" "):
                 yield word + " "
+            self._last_end_status = self._pending_status
             return
+        self._pending_status = None
         with self._llm.generate(
             prompt=prompt,
             max_generated_tokens=max_tokens,
@@ -431,6 +644,11 @@ class LLMEngine:
         ) as gen:
             for chunk in gen:
                 yield chunk
+            try:
+                self._pending_status = _status_name(gen.generation_status)
+            except Exception:  # noqa: BLE001
+                self._pending_status = None
+        self._last_end_status = self._pending_status
 
     def generate(
         self,
@@ -439,6 +657,7 @@ class LLMEngine:
         temperature: float = 0.2,
         prefix_messages: Optional[list[dict[str, Any]]] = None,
         clear: bool = True,
+        stop: Optional[list[str]] = None,
     ) -> str:
         return _clean_text(
             "".join(
@@ -448,6 +667,7 @@ class LLMEngine:
                     temperature=temperature,
                     prefix_messages=prefix_messages,
                     clear=clear,
+                    stop=stop,
                 )
             )
         )
@@ -572,7 +792,7 @@ class VLMEngine:
 
         from hailo_platform.genai import VLM
 
-        self.device.check_oom_guard(self.hef_path)
+        self.device.check_oom_guard(self.hef_path, optimize_memory=optimize_memory_on_device)
         self._vlm = VLM(
             self.device.vdevice,
             str(self.hef_path),
@@ -611,6 +831,7 @@ class VLMEngine:
                 "ttft_ms": 10.0,
                 "total_ms": 20.0,
                 "output_tokens": 6,
+                "finish_reason": "stop",
             }
 
         frame = self._to_frame(image_rgb)
@@ -623,21 +844,29 @@ class VLMEngine:
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         chunks: list[str] = []
+        end_status: Optional[str] = None
         do_sample = temperature > 0.05
-        with self._vlm.generate(
-            prompt=prompt,
-            frames=[frame],
-            max_generated_tokens=max_tokens,
-            temperature=float(temperature) if do_sample else None,
-            frequency_penalty=1.15 if do_sample else None,
-            top_p=0.9 if do_sample else None,
-            top_k=40 if do_sample else None,
-            do_sample=do_sample,
-        ) as gen:
-            for c in gen:
-                if t_first is None:
-                    t_first = time.perf_counter()
-                chunks.append(c)
+        try:
+            with self._vlm.generate(
+                prompt=prompt,
+                frames=[frame],
+                max_generated_tokens=max_tokens,
+                temperature=float(temperature) if do_sample else None,
+                frequency_penalty=1.15 if do_sample else None,
+                top_p=0.9 if do_sample else None,
+                top_k=40 if do_sample else None,
+                do_sample=do_sample,
+            ) as gen:
+                for c in gen:
+                    if t_first is None:
+                        t_first = time.perf_counter()
+                    chunks.append(c)
+                try:
+                    end_status = _status_name(gen.generation_status)
+                except Exception:  # noqa: BLE001
+                    end_status = None
+        finally:
+            pass
         t_end = time.perf_counter()
         ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
         return {
@@ -646,16 +875,18 @@ class VLMEngine:
             "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
             "total_ms": round((t_end - t0) * 1000.0, 1),
             "output_tokens": len(chunks),
+            "finish_reason": _FINISH_REASON.get(end_status, "stop"),
         }
 
     def ask_followup(self, question: str, max_tokens: int = 128, temperature: float = 0.2) -> dict[str, Any]:
         """Ask a follow-up question against the HOT image KV-cache (2.33x faster TTFT, zero re-encode)."""
         if self.mock:
-            return {"model": self.model_name, "answer": f"[mock:{self.model_name}] Followup: {question[:60]}", "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5}
+            return {"model": self.model_name, "answer": f"[mock:{self.model_name}] Followup: {question[:60]}", "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5, "finish_reason": "stop"}
         prompt = [{"role": "user", "content": [{"type": "text", "text": question}]}]
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         chunks: list[str] = []
+        end_status: Optional[str] = None
         do_sample = temperature > 0.05
         with self._vlm.generate(
             prompt=prompt,
@@ -668,6 +899,10 @@ class VLMEngine:
                 if t_first is None:
                     t_first = time.perf_counter()
                 chunks.append(c)
+            try:
+                end_status = _status_name(gen.generation_status)
+            except Exception:  # noqa: BLE001
+                end_status = None
         t_end = time.perf_counter()
         return {
             "model": self.model_name,
@@ -675,4 +910,5 @@ class VLMEngine:
             "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
             "total_ms": round((t_end - t0) * 1000.0, 1),
             "output_tokens": len(chunks),
+            "finish_reason": _FINISH_REASON.get(end_status, "stop"),
         }

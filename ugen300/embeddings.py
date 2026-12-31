@@ -241,6 +241,12 @@ class NpuEmbedder:
         q: collections.deque[tuple[int, int, np.ndarray, object]] = collections.deque()
         sub = 0
         done = 0
+        job_errors: list[Exception] = []  # run_async reports failures ONLY via completion_info.exception
+
+        def on_done(completion_info):
+            if completion_info is not None and completion_info.exception is not None:
+                job_errors.append(completion_info.exception)
+
         while done < n:
             while sub < n and len(q) < d:
                 slot = sub % d
@@ -256,11 +262,13 @@ class NpuEmbedder:
                 np.copyto(hb, emb.reshape(self._h_shape))
                 np.copyto(mb, mflat)
                 self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
-                job = self._cm.run_async([b], lambda completion_info: None)
+                job = self._cm.run_async([b], on_done)
                 q.append((sub, slot, mask, job))
                 sub += 1
             idx, slot, mask, job = q.popleft()
             job.wait(timeout_ms)
+            if job_errors:
+                raise RuntimeError(f"async embedding job failed: {job_errors[0]}")
             _, _, _, ob = self._pool[slot]
             hidden = ob.reshape(self.seq_len, self.dim)
             results[idx] = mean_pool_l2(hidden, mask)

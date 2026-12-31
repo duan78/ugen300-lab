@@ -22,12 +22,16 @@ os.environ.setdefault("HAILO_REQUEST_TIMEOUT_SECONDS", "120")
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK_PATH = ROOT / "bench" / ".LOCK"
 
-# Empirical DRAM footprint formula calibrated on Hailo-10H with optimize_memory_on_device=True:
+# DRAM footprint calibration (Hailo-10H, HailoRT 5.5.0, measured on module):
 #   - Idle baseline: ~282-496 MB used / 7408 MB total
-#   - Llama3.2-1B (1402 MB HEF): ~1405 MB used (optimize_memory=True) vs ~1824 MB (False)
-#   - Qwen3-4B (5656 MB HEF): ~5631 MB used (optimize_memory=True) vs ~6236 MB (False)
-HEF_DRAM_MULTIPLIER = 1.02
-HEF_DRAM_OVERHEAD_MB = 256.0
+#   - optimize_memory_on_device=True (host-side tokenization) ≈ HEF size + ~30 MB:
+#     Llama3.2-1B (1402 MB HEF) -> ~1405 MB used; Qwen3-4B (5656 MB HEF) -> ~5631 MB used.
+#   - optimize_memory_on_device=False adds ~420-580 MB of device-side buffers.
+# We intentionally stay conservative: the OOM guard may refuse borderline combos, never allow one
+# that would OOM the SoC (an OOM can wedge the USB module, not just raise).
+HEF_DRAM_MULTIPLIER = 1.0
+HEF_DRAM_OVERHEAD_OPT_MB = 30.0   # optimize_memory_on_device=True
+HEF_DRAM_OVERHEAD_STD_MB = 480.0  # optimize_memory_on_device=False (Llama +422, Qwen3-4B +580)
 DRAM_SAFETY_MARGIN_MB = 128.0
 
 _TRANSIENT_ERRORS = (
@@ -150,7 +154,8 @@ class UGenDevice:
                 last_err = e
                 if not is_transient_error(e):
                     raise RuntimeError(f"Non-transient UGen300 open error: {e}") from e
-                print(f"[ugen300] VDevice not ready ({i + 1}/{self._retries}): {e}", flush=True)
+                # stdout carries the JSON-lines IPC protocol in worker mode: log to stderr
+                print(f"[ugen300] VDevice not ready ({i + 1}/{self._retries}): {e}", file=sys.stderr, flush=True)
                 time.sleep(self._delay)
         if self._vdevice is None:
             raise RuntimeError(f"Failed to open UGen300 VDevice: {last_err}") from last_err
@@ -218,22 +223,26 @@ class UGenDevice:
             pass
         return t
 
-    def estimate_hef_dram_mb(self, hef_path: Path | str, multiplier: float = HEF_DRAM_MULTIPLIER) -> float:
+    def estimate_hef_dram_mb(self, hef_path: Path | str, multiplier: float = HEF_DRAM_MULTIPLIER,
+                             optimize_memory: bool = True) -> float:
         p = Path(hef_path)
         if not p.exists():
             return 0.0
         hef_mb = p.stat().st_size / (1024.0 * 1024.0)
-        return round(hef_mb * multiplier + HEF_DRAM_OVERHEAD_MB, 1)
+        overhead = HEF_DRAM_OVERHEAD_OPT_MB if optimize_memory else HEF_DRAM_OVERHEAD_STD_MB
+        return round(hef_mb * multiplier + overhead, 1)
 
-    def can_fit(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB) -> tuple[bool, float, float]:
+    def can_fit(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB,
+                optimize_memory: bool = True) -> tuple[bool, float, float]:
         """Check whether a HEF fits safely in remaining SoC DRAM."""
         tel = self.telemetry()
-        needed = self.estimate_hef_dram_mb(hef_path)
+        needed = self.estimate_hef_dram_mb(hef_path, optimize_memory=optimize_memory)
         free = tel.ram_free_mb
         return (needed + margin_mb <= free), needed, free
 
-    def check_oom_guard(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB) -> None:
-        fits, needed, free = self.can_fit(hef_path, margin_mb=margin_mb)
+    def check_oom_guard(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB,
+                        optimize_memory: bool = True) -> None:
+        fits, needed, free = self.can_fit(hef_path, margin_mb=margin_mb, optimize_memory=optimize_memory)
         if not fits:
             raise MemoryError(
                 f"UGen300 OOM guard: {Path(hef_path).name} needs ~{needed:.0f} MB "

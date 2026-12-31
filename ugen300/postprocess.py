@@ -30,7 +30,23 @@ def decode_yolo_nms(
     """
     h, w = img_hw
     dets: list[dict[str, Any]] = []
-    arr = raw[0] if isinstance(raw, (list, tuple)) else raw
+    if isinstance(raw, dict):
+        # VisionEngine.infer() returns {output_name: array}: pick the output that looks like
+        # on-chip NMS boxes (object array or (..., 5)); fall back to the first array.
+        arr = None
+        for v in raw.values():
+            if isinstance(v, np.ndarray) and v.dtype == object:
+                arr = v
+                break
+        if arr is None:
+            for v in raw.values():
+                if isinstance(v, np.ndarray) and v.ndim >= 2 and v.shape[-1] >= 5:
+                    arr = v
+                    break
+        if arr is None:
+            arr = next((v for v in raw.values() if isinstance(v, np.ndarray)), None)
+    else:
+        arr = raw[0] if isinstance(raw, (list, tuple)) else raw
 
     if isinstance(arr, np.ndarray) and arr.dtype != object:
         if arr.ndim == 4:
