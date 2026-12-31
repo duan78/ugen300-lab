@@ -1,0 +1,80 @@
+{
+  "model": "Qwen2-1.5B-Instruct",
+  "status": "ok",
+  "hef_size_mb": 1657.6,
+  "load_s": 4.21,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 1,
+  "retry_rescued": 3,
+  "first_pass_rate": 0.25,
+  "enable_thinking_probe": null,
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'amount', 'currency']",
+      "ms": 2369,
+      "data": {
+        "invoice_id": 4821,
+        "total": 1299.5
+      },
+      "raw_head": "{\"invoice_id\": 4821, \"total\": 1299.50}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 9553
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['unit', 'condition']",
+      "ms": 2480,
+      "data": {
+        "city": "Paris",
+        "temperature": 18,
+        "weather": "partly cloudy"
+      },
+      "raw_head": "{\"city\":  \"Paris\", \"temperature\": 18, \"weather\": \"partly cloudy\"}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 6785
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['city']",
+      "ms": 2603,
+      "data": {
+        "name": "Marie Curie",
+        "age": 44,
+        "location": "Paris"
+      },
+      "raw_head": "{\"name\":  \"Marie Curie\", \"age\": 44, \"location\": \"Paris\"}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 7985
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": true,
+      "reason": "ok",
+      "ms": 2845,
+      "data": {
+        "id": 7734,
+        "items": 2,
+        "total": 58.9
+      },
+      "raw_head": "{\"id\": 7734, \"items\": 2, \"total\": 58.90}"
+    }
+  ]
+}

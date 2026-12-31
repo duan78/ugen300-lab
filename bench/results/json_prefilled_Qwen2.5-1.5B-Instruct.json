@@ -1,0 +1,91 @@
+{
+  "model": "Qwen2.5-1.5B-Instruct",
+  "status": "ok",
+  "hef_size_mb": 2366.0,
+  "load_s": 6.11,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 0,
+  "retry_rescued": 4,
+  "first_pass_rate": 0.0,
+  "enable_thinking_probe": null,
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'amount', 'currency']",
+      "ms": 2698,
+      "data": {
+        "invoice_id": 4821,
+        "total": 1299.5
+      },
+      "raw_head": "{\"invoice_id\": 4821, \"total\": 1299.5}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 11316
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['unit', 'condition']",
+      "ms": 4139,
+      "data": {
+        "city": 32,
+        "temperature": 18,
+        "weather": [
+          "Partly cloudy",
+          "metric-units"
+        ]
+      },
+      "raw_head": "{\"city\": 32, \"temperature\": 18, \"weather\": [\"Partly cloudy\", \"metric-units\"]}\n</",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 24597
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['city']",
+      "ms": 3701,
+      "data": {
+        "name": "Marie Curie",
+        "age": 44,
+        "description": "Lives in Paris."
+      },
+      "raw_head": "{\"name\":  \"Marie Curie\", \n\"age\": 44,\n\"description\": \"Lives in Paris.\"}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 9590
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['total']",
+      "ms": 6731,
+      "data": {
+        "id": 1,
+        "modelName": "OrderSummary",
+        "orderNumber": "A-7734",
+        "items": [
+          "item 1",
+          "item 2"
+        ],
+        "totalAmount": 58.9
+      },
+      "raw_head": "{\"id\": 1, \"modelName\": \"OrderSummary\", \"orderNumber\": \"A-7734\", \"items\": [\"item ",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 27704
+    }
+  ]
+}

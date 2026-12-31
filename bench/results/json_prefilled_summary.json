@@ -1,0 +1,102 @@
+{
+  "models": 10,
+  "schemas_per_model": 4,
+  "total_first_pass_ok": 8,
+  "total_retries_rescued": 27,
+  "overall_first_pass_rate": 0.2,
+  "overall_any_pass_rate": 0.88,
+  "rows": [
+    {
+      "model": "Qwen3-1.7B-Instruct",
+      "first_pass_ok": 2,
+      "schemas": 4,
+      "retry_rescued": 2,
+      "first_pass_rate": 0.5,
+      "load_s": 7.22,
+      "think_probe": null
+    },
+    {
+      "model": "Gemma4-E2B-Instruct",
+      "first_pass_ok": 1,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.25,
+      "load_s": 8.6,
+      "think_probe": null
+    },
+    {
+      "model": "Llama3.2-1B-Instruct",
+      "first_pass_ok": 1,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.25,
+      "load_s": 3.3,
+      "think_probe": null
+    },
+    {
+      "model": "Llama3.2-3B-Instruct-v5.1.1",
+      "first_pass_ok": 1,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.25,
+      "load_s": 11.37,
+      "think_probe": null
+    },
+    {
+      "model": "Qwen2-1.5B-Instruct",
+      "first_pass_ok": 1,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.25,
+      "load_s": 4.21,
+      "think_probe": null
+    },
+    {
+      "model": "Qwen2.5-Coder-1.5B-Instruct",
+      "first_pass_ok": 1,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.25,
+      "load_s": 4.29,
+      "think_probe": null
+    },
+    {
+      "model": "Qwen3-4B-Instruct-2507",
+      "first_pass_ok": 1,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.25,
+      "load_s": 19.62,
+      "think_probe": null
+    },
+    {
+      "model": "DeepSeek-R1-Distill-Qwen-1.5B",
+      "first_pass_ok": 0,
+      "schemas": 4,
+      "retry_rescued": 0,
+      "first_pass_rate": 0.0,
+      "load_s": 5.69,
+      "think_probe": {
+        "set_error": "HailoRTInvalidArgumentException: chat_template_kwargs must be a dict or None"
+      }
+    },
+    {
+      "model": "Qwen2-1.5B-Instruct-Function-Calling-v1",
+      "first_pass_ok": 0,
+      "schemas": 4,
+      "retry_rescued": 3,
+      "first_pass_rate": 0.0,
+      "load_s": 9.02,
+      "think_probe": null
+    },
+    {
+      "model": "Qwen2.5-1.5B-Instruct",
+      "first_pass_ok": 0,
+      "schemas": 4,
+      "retry_rescued": 4,
+      "first_pass_rate": 0.0,
+      "load_s": 6.11,
+      "think_probe": null
+    }
+  ]
+}

@@ -463,11 +463,8 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 
 ### 4.7 P — Produit & 24/7
 
-- **P1** ⬜ [W] M · Évaluer `generate_json_prefilled()` (`ugen300/llm.py` L702 ; `skip_thinking` est un paramètre
-  **du SDK**, inexistant chez Hailo) sur les 10 LLM (taux *first-pass valid* vs retry) ; `enable_thinking` sans
-  effet mesuré sur Qwen3-1.7B ✔ → à tester sur `DeepSeek-R1-Distill-Qwen-1.5B`.
-- **P2** ⬜ [H] S · Build wheel `ugen300-*.whl` (`pyproject.toml` a déjà `[build-system]` setuptools ; pas de
-  `MANIFEST.in`).
+- **P1** ✅ 2026-12-31 · Mesuré sur les 10 LLM (4 schémas chacun, `bench/bench_json_prefilled.py` + `aggregate_json_prefilled.py` → `json_prefilled_summary.json`) : **first-pass 20 % → 88 % avec le retry warm-KV** (`generate_json`). Qwen3-1.7B meilleur en 1ᵉʳ passe (2/4), DeepSeek-R1 0/4 (modèle à thinking, attendu). Sonde `enable_thinking` sur R1 : le binding exige un **dict** (`{'enable_thinking': False}`), une string JSON est rejetée (`HailoRTInvalidArgumentException`) — bench corrigé ; la mesure complète reste à re-passer sur R1. Note : ces taux dépendent fortement du style de prompt (l'éval `genai_json_*` antérieure donnait 100 % à Qwen3-4B sur d'autres prompts).
+- **P2** ✅ 2026-12-31 · `ugen300-0.1.0-py3-none-any.whl` (82 Ko) construit (`pip wheel . -w dist --no-deps`) et validé dans un venv neuf depuis un cwd neutre : import du paquet installé, stream mock, entrée CLI OK. ATTENTION : valider depuis un cwd hors du dépôt, sinon `import ugen300` prend le paquet source.
 - **P3** 🔒 [H]+[W] M · Services au démarrage : `scripts/windows/install_service.ps1` (SYSTEM, `AtStartup`) — c'est
   aussi ce qui rend V7 possible sans UAC ; validation Ubuntu de `scripts/linux/ugen300-server.service`
   (`ExecStart=%h/ugen300-lab/.venv/bin/ugen300 serve --host 127.0.0.1 --port 8470 --kv-dir …`), `watchdog.sh`,

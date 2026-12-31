@@ -1,0 +1,80 @@
+{
+  "model": "Llama3.2-3B-Instruct-v5.1.1",
+  "status": "ok",
+  "hef_size_mb": 3370.4,
+  "load_s": 11.37,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 1,
+  "retry_rescued": 3,
+  "first_pass_rate": 0.25,
+  "enable_thinking_probe": null,
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'amount', 'currency']",
+      "ms": 8541,
+      "data": {
+        "invoice_id": 4821,
+        "company": "Acme Corp",
+        "total": 1299.5
+      },
+      "raw_head": "{\"invoice_id\": 4821, \"company\": \"Acme Corp\", \"total\": 1299.5}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 41823
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "invalid JSON: Unterminated string starting at: line 1 column 374 (char 373)",
+      "ms": 60666,
+      "data": null,
+      "raw_head": "{\"city\": 4424701, \"country\": \"FR\", \"region\": \"Europe/FR\", \"id\": 4424701, \"name\":",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 118381
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['city']",
+      "ms": 11905,
+      "data": {
+        "name": "Marie Cur",
+        "age": 44,
+        "location": {
+          "city": "Paris",
+          "country": "France"
+        }
+      },
+      "raw_head": "{\"name\":  \"Marie Cur\",  \"age\": 44,  \"location\": {\"city\": \"Paris\",  \"country\": \"F",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 26066
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": true,
+      "reason": "ok",
+      "ms": 7026,
+      "data": {
+        "id": 1,
+        "items": 2,
+        "total": 58.9
+      },
+      "raw_head": "{\"id\": 1, \"items\": 2, \"total\": 58.9}"
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "model": "Qwen2.5-Coder-1.5B-Instruct",
+  "status": "ok",
+  "hef_size_mb": 1678.0,
+  "load_s": 4.29,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 1,
+  "retry_rescued": 3,
+  "first_pass_rate": 0.25,
+  "enable_thinking_probe": null,
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'amount', 'currency']",
+      "ms": 2487,
+      "data": {
+        "invoice_id": 4821,
+        "invoice_total": 1299.5
+      },
+      "raw_head": "{\"invoice_id\": 4821, \"invoice_total\": 1299.50}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 10987
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['unit', 'condition']",
+      "ms": 3440,
+      "data": {
+        "city": 1,
+        "temperature": 18,
+        "weather": "partly cloudy",
+        "units": "metric"
+      },
+      "raw_head": "{\"city\": 1, \"temperature\": 18, \"weather\": \"partly cloudy\", \"units\": \"metric\"}\n</",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 7626
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['city']",
+      "ms": 3080,
+      "data": {
+        "name": "Marie Curie",
+        "age": "44",
+        "location": "Paris"
+      },
+      "raw_head": "{\"name\":  \"Marie Curie\", \"age\":  \"44\", \"location\": \"Paris\"}\n</think>",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 8102
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": true,
+      "reason": "ok",
+      "ms": 7746,
+      "data": {
+        "id": 7734,
+        "items": [
+          {
+            "id": 1,
+            "quantity": 2,
+            "price": 29.45
+          },
+          {
+            "id": 2,
+            "quantity": 1,
+            "price": 29.45
+          }
+        ],
+        "total": 58.9
+      },
+      "raw_head": "{\"id\": 7734, \"items\": [{\"id\": 1, \"quantity\": 2, \"price\": 29.45}, {\"id\": 2, \"quan"
+    }
+  ]
+}

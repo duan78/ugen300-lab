@@ -1,0 +1,85 @@
+{
+  "model": "DeepSeek-R1-Distill-Qwen-1.5B",
+  "status": "ok",
+  "hef_size_mb": 2255.6,
+  "load_s": 5.69,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 0,
+  "retry_rescued": 0,
+  "first_pass_rate": 0.0,
+  "enable_thinking_probe": {
+    "set_error": "HailoRTInvalidArgumentException: chat_template_kwargs must be a dict or None"
+  },
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'currency']",
+      "ms": 2960,
+      "data": {
+        "invoice_id": 4821,
+        "amount": 1299.5
+      },
+      "raw_head": "{\"invoice_id\": 4821, \"amount\": 1299.50}",
+      "retry_ok": false,
+      "retry_attempts": 3,
+      "retry_ms": 54809
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['unit', 'condition']",
+      "ms": 2964,
+      "data": {
+        "city": 18,
+        "weather": "partly cloudy",
+        "units": "metric"
+      },
+      "raw_head": "{\"city\": 18, \"weather\": \"partly cloudy\", \"units\": \"metric\"}",
+      "retry_ok": false,
+      "retry_attempts": 3,
+      "retry_ms": 58923
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['city']",
+      "ms": 6741,
+      "data": {
+        "name": 44,
+        "age": "44",
+        "location": "Paris",
+        "description": "Marie Curie is a renowned scientist who lived in Paris. She made significant contributions to the fields of physics and chemistry."
+      },
+      "raw_head": "{\"name\": 44, \"age\": \"44\", \"location\": \"Paris\", \"description\": \"Marie Curie is a ",
+      "retry_ok": false,
+      "retry_attempts": 3,
+      "retry_ms": 37768
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['total']",
+      "ms": 2698,
+      "data": {
+        "id": 7734,
+        "items": 58.9
+      },
+      "raw_head": "{\"id\": 7734, \"items\": 58.90}",
+      "retry_ok": false,
+      "retry_attempts": 3,
+      "retry_ms": 43350
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "model": "Gemma4-E2B-Instruct",
+  "status": "ok",
+  "hef_size_mb": 3340.6,
+  "load_s": 8.6,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 1,
+  "retry_rescued": 3,
+  "first_pass_rate": 0.25,
+  "enable_thinking_probe": null,
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'amount', 'currency']",
+      "ms": 6956,
+      "data": {
+        "invoice_id": 1,
+        "total": 1,
+        "status": "complete"
+      },
+      "raw_head": "{\"invoice_id\": 1, \"total\": 1, \"status\": \"complete\"}\n{\"invoice_id\": 1, \"total\": 1",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 21848
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['unit', 'condition']",
+      "ms": 2220,
+      "data": {
+        "city": 1,
+        "temp": 1.1
+      },
+      "raw_head": "{\"city\": 1, \"temp\": 1.1}.",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 11189
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": true,
+      "reason": "ok",
+      "ms": 11051,
+      "data": {
+        "name": 1,
+        "age": 1,
+        "city": "Paris"
+      },
+      "raw_head": "{\"name\": 1, \"age\": 1, \"city\": \"Paris\"}\n{\"name\": \"1\", \"age\": \"1\", \"city\": \"Paris\""
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['items']",
+      "ms": 4751,
+      "data": {
+        "id": 1,
+        "item": "Order A",
+        "total": "Order A"
+      },
+      "raw_head": "{\"id\": 1, \"item\": \"Order A\", \"total\": \"Order A\", \"total\": \"Order A\"}agma",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 12403
+    }
+  ]
+}

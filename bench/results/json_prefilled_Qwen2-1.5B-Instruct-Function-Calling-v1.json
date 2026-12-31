@@ -1,0 +1,102 @@
+{
+  "model": "Qwen2-1.5B-Instruct-Function-Calling-v1",
+  "status": "ok",
+  "hef_size_mb": 3365.6,
+  "load_s": 9.02,
+  "hailo_rt": "5.5.0",
+  "nnc_mhz": 600,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "schemas": 4,
+  "first_pass_ok": 0,
+  "retry_rescued": 3,
+  "first_pass_rate": 0.0,
+  "enable_thinking_probe": null,
+  "rows": [
+    {
+      "schema": "invoice",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['vendor', 'amount', 'currency']",
+      "ms": 4719,
+      "data": {
+        "invoice_id": 4821,
+        "name": "Acme Corp",
+        "total": 1299.5,
+        "release_year": null
+      },
+      "raw_head": "{\"invoice_id\": 4821, \"name\": \"Acme Corp\", \"total\": 1299.5, \"release_year\": null}",
+      "retry_ok": false,
+      "retry_attempts": 3,
+      "retry_ms": 27134
+    },
+    {
+      "schema": "weather",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['unit', 'condition']",
+      "ms": 2994,
+      "data": {
+        "city": 18,
+        "name": "Paris",
+        "temperature": 18.0
+      },
+      "raw_head": "{\"city\": 18, \"name\": \"Paris\", \"temperature\": 18.0}",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 9724
+    },
+    {
+      "schema": "person",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['age', 'city']",
+      "ms": 4283,
+      "data": {
+        "name": "Marie Curie",
+        "rating": 4,
+        "genres": [
+          "explore"
+        ],
+        "platforms": [
+          "PC"
+        ]
+      },
+      "raw_head": "{\"name\":  \"Marie Curie\", \"rating\": 4, \"genres\": [\"explore\"], \"platforms\": [\"PC\"]",
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 10442
+    },
+    {
+      "schema": "order",
+      "first_pass_ok": false,
+      "reason": "missing keys: ['items', 'total']",
+      "ms": 8288,
+      "data": {
+        "id": 4,
+        "name": "inform",
+        "arguments": {
+          "name": "A-7734",
+          "rating": "average",
+          "genres": [
+            "driving/racing"
+          ],
+          "player_perspective": [
+            "third person"
+          ],
+          "platforms": [
+            "PlayStation"
+          ]
+        }
+      },
+      "raw_head": "{\"id\": 4, \"name\": \"inform\", \"arguments\": {\"name\": \"A-7734\", \"rating\": \"average\",",
+      "retry_ok": true,
+      "retry_attempts": 3,
+      "retry_ms": 44186
+    }
+  ]
+}
