@@ -47,8 +47,12 @@ def main():
                 "native_har": NATIVE}
 
     def alls_norm(scope_input=None):
-        n = f"norm_{scope_input} = normalization({mean}, {std}"
-        return n + (f", {scope_input})" if scope_input else ")")
+        # the op name must live INSIDE an existing scope: naming it norm_<scope> creates
+        # a new scope and InvalidHNError fires (mismatch net_params vs HN scopes)
+        if scope_input and "/" in scope_input:
+            op = scope_input.rsplit("/", 1)[0] + "/norm1"
+            return f"{op} = normalization({mean}, {std}, {scope_input})"
+        return f"norm1 = normalization({mean}, {std}" + (f", {scope_input})" if scope_input else ")")
 
     def build_single(tag):
         p = f"{out}/single_{tag}.hef"

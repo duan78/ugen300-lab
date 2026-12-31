@@ -1,0 +1,29 @@
+{
+ "level": 1,
+ "calib_n": 64,
+ "mean": [
+  123.675,
+  116.28,
+  103.53
+ ],
+ "std": [
+  58.395,
+  57.12,
+  57.375
+ ],
+ "native_har": "/ugen300/custom_models/_downloads/mobilenetv4_conv_small/build/mobilenetv4_conv_small.e2400_r224_in1k_hailo_model.har",
+ "joined": {
+  "hef_mb": 7.79,
+  "optimize_s": 386.8,
+  "compile_s": 266.0,
+  "inputs": [
+   "mnv4a/input_layer1",
+   "mnv4b/input_layer1"
+  ]
+ },
+ "single_a": {
+  "hef_mb": 3.55,
+  "optimize_s": 196.2,
+  "compile_s": 15.9
+ }
+}
