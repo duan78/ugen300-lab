@@ -21,40 +21,45 @@ import numpy as np
 
 
 def wrap(in_path: Path, out_path: Path) -> int:
+    """Insert Mul(x, 1.0) after each attention Softmax.
+
+    Why not a Transpose sandwich: DFC's legacy fuser composes consecutive Transposes and
+    REMOVES identity chains before _update_vertices_info, so any identity sandwich is
+    transparent and the softmax becomes the predecessor again. Mul(x, 1.0) is numerically
+    an exact identity but a real elementwise layer the fuser keeps.
+    """
     import onnx
-    from onnx import TensorProto, helper, numpy_helper
+    from onnx import helper, numpy_helper
 
     m = onnx.load(str(in_path))
     g = m.graph
-    perm_attr = [helper.make_attribute("perm", [0, 2, 1, 3])]  # Transpose perm is an attribute
+    one = numpy_helper.from_array(np.array(1.0, dtype=np.float32), name="softmax_wrap_one")
+    g.initializer.append(one)
 
     n_wrapped = 0
     new_nodes = []
     for n in g.node:
         if n.op_type == "Softmax":
             succs = [x for x in g.node if n.output[0] in x.input]
-            if succs and succs[0].op_type == "Transpose":
-                base = n.output[0].replace("/", "_").replace(".", "_")
-                ta_out = f"{base}__wrapA_out"
-                tb_out = f"{base}__wrapB_out"
-                ta = helper.make_node("Transpose", [n.output[0]], [ta_out],
-                                      name=f"{base}__wrapA", perm=[0, 2, 1, 3])
-                tb = helper.make_node("Transpose", [ta_out], [tb_out],
-                                      name=f"{base}__wrapB", perm=[0, 2, 1, 3])
-                for s in succs:
-                    for k, inp in enumerate(s.input):
-                        if inp == n.output[0]:
-                            s.input[k] = tb_out
-                new_nodes.append((n, ta, tb))
-                n_wrapped += 1
+            if not succs or succs[0].op_type != "Transpose":
+                continue
+            base = n.output[0].replace("/", "_").replace(".", "_")
+            mul_out = f"{base}__ident_out"
+            mul = helper.make_node("Mul", [n.output[0], "softmax_wrap_one"], [mul_out],
+                                   name=f"{base}__ident")
+            for s in succs:
+                for k, inp in enumerate(s.input):
+                    if inp == n.output[0]:
+                        s.input[k] = mul_out
+            new_nodes.append((n, mul))
+            n_wrapped += 1
 
     rebuilt = []
     for n in g.node:
         rebuilt.append(n)
-        for softmax, ta, tb in new_nodes:
+        for softmax, mul in new_nodes:
             if n is softmax:
-                rebuilt.append(ta)
-                rebuilt.append(tb)
+                rebuilt.append(mul)
     del g.node[:]
     g.node.extend(rebuilt)
     onnx.checker.check_model(m)
