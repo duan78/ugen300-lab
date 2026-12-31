@@ -42,7 +42,7 @@
 | 6 ✅ | **S3** Parakeet natif + pipeline | EN 9–11× → 12,7–13,1×, WER FR ÷2 | [W] | M | S0 |
 | 7 ✅ | **S2** serveur : backend STT `npu-ct2` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
 | 8 ✅ | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
-| 9 | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
+| 9 ✅ | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
 | 10 | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in < 50 ms, `top_p/top_k/frequency_penalty` | [W] | M + M | — |
 | 11 | **M1–M3** mesures Ubuntu (img/s·W, `lsusb -t`, multi-process) | chiffres ⚠ → ✔ | [U] | S | module sur la box |
 | 12 | **L0 → L2** compilateur LLM : référence, A/B recettes, décision | décider si la voie 4k/7B continue | [D]+[W] | L·L·L | — |
@@ -300,7 +300,8 @@ branche `cmd == "xxx"` dans `_worker_main` (L402-455) qui répond `{"event": "xx
 `WorkerTimeout` 504. **Test** : `_server()` de `TestVisionVlmEndpoints` (L476-486, `create_server(host="127.0.0.1",
 port=0, model="mock-llm.hef")`), `_png_b64()` L488-497, `try/finally: server.shutdown(); sup.shutdown()`.
 
-#### V1 · Endpoints vision métier · ⬜ [W] L
+#### V1 · Endpoints vision métier · ✅ 2026-12-31 — DoD ATTEINT (pose = 2 personnes × 17 clés sur zidane ; OCR = pipeline det→rec sur l'invoice, chiffres/dates/total lus ; 9 tâches servies, JSON `vision_tasks.json`) · `bench/bench_vision_tasks.py`, décodeurs dans `ugen300/postprocess.py`
+> `POST /v1/vision/infer` accepte `task=detect|pose|face|segment|depth|restore|ocr|hand` (HEF par défaut par tâche, surchargeable ; `embed=true` ajoute les vecteurs ArcFace 512-d alignés sur les 5 points SCRFD). Décodeurs portés des démos ASUS : pose DFL 3 échelles (Classroom), SCRFD anchors + NMS (FaceCheckIn), DB boxes + CTC 18 385 (Traffic/ppocrv5_dict). Toutes les sorties natives sont déquantifiées via `VisionEngine.output_quant` (secours `quant_infos`). Métaux (LLM résident) : detect 453 ms, pose 597 ms, face 545 ms, segment 421 ms, depth 365 ms, restore 334–959 ms, ocr 2,9 s (tuilage 3×3 + fusion IoU), hand 198 ms. Limites notées : (1) `paddle_ocr_v6_small_detection` absent de `models/vision` → OCR = v5_mobile det + v6_small rec écarté au profit du pair v5 (dictionnaire disponible) ; (2) le petit prose (< ~10 px sur le canvas 544×960) fragmente — le tuilage 3×3 le compense partiellement, un det doc-résolution serait à compiler pour mieux ; (3) `hand` sur une photo sans main renvoie bien une liste vide.
 **But** : le serveur n'expose que la détection YOLO ; `models/vision/` contient 25 HEFs prêts.
 **Entrées** : `ugen300/postprocess.py` (`decode_yolo_nms`, `ctc_greedy_decode`, `tile_blend`, `l2_normalize`) ;
 `ugen300/vision.py` (`prepare_image` L250, `infer` L259, `infer_batch_async` L281) ; `_find_vision_hef` L515-521 ;

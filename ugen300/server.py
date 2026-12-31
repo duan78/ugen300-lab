@@ -300,7 +300,7 @@ def _dequant_outputs(eng, outs: dict) -> dict:
     """Dequantize native outputs with the engine's per-output (scale, zp)."""
     import numpy as np
 
-    from .postprocess import dequantize
+    from .vision import dequantize
 
     res = {}
     for nm, arr in outs.items():
@@ -398,31 +398,73 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
         det = get_engine("paddle_ocr_v5_mobile_detection", native=True, pool=2)
         rec = get_engine("paddle_ocr_v5_mobile_recognition", native=False, pool=1)
         charset = load_ocr_dict(_find_ocr_dict())
-        dprep = det.prepare_image(img)
-        prob = np.asarray(det.infer(dprep)[det.output_names[0]]).reshape(dprep.shape[0], dprep.shape[1])
-        prob = prob.astype(np.float32) / 255.0
-        regions = []
-        for x1, y1, x2, y2, s in sorted(ocr_db_boxes(prob), key=lambda b: (round(b[1] / 20), b[0])):
-            sx, sy = iw / prob.shape[1], ih / prob.shape[0]
-            gx1, gy1, gx2, gy2 = int(x1 * sx), int(y1 * sy), int(x2 * sx), int(y2 * sy)
-            crop = img[max(0, gy1):gy2, max(0, gx1):gx2]
-            if crop.size == 0:
-                continue
-            rh, rw = crop.shape[0], crop.shape[1]
-            nw = min(320, max(8, int(rw * 48 / max(1, rh))))
-            import cv2
 
-            rs = cv2.resize(crop, (nw, 48))
-            canvas = np.full((48, 320, 3), 255, np.uint8)
-            canvas[:, :nw] = rs
-            rprep = rec.prepare_image(canvas)
-            logits = np.asarray(rec.infer(rprep)[rec.output_names[0]])
-            logits = logits.reshape(logits.shape[-3] if logits.ndim == 3 and logits.shape[0] == 1 else -1, logits.shape[-1]) \
-                if logits.ndim == 3 else logits
-            text, conf = ocr_ctc_decode(logits.reshape(-1, logits.shape[-1]), charset)
-            if text:
-                regions.append({"box": [gx1, gy1, gx2, gy2], "text": text,
-                                "conf": round(conf, 3)})
+        def read_tile(tile, ox, oy):
+            """det+rec on one tile; boxes offset back into the full image."""
+            tprep = det.prepare_image(tile)
+            prob = np.asarray(det.infer(tprep)[det.output_names[0]]).reshape(
+                tprep.shape[0], tprep.shape[1]).astype(np.float32) / 255.0
+            out = []
+            th_, tw_ = tile.shape[0], tile.shape[1]
+            sx, sy = tw_ / prob.shape[1], th_ / prob.shape[0]
+            for x1, y1, x2, y2, s in sorted(ocr_db_boxes(prob, thresh=0.25, box_thresh=0.35, unclip=2.0),
+                                            key=lambda b: (round(b[1] / 20), b[0])):
+                gx1, gy1 = int(x1 * sx) + ox, int(y1 * sy) + oy
+                gx2, gy2 = int(x2 * sx) + ox, int(y2 * sy) + oy
+                crop = tile[max(0, int(y1 * sy)):int(y2 * sy), max(0, int(x1 * sx)):int(x2 * sx)]
+                if crop.size == 0:
+                    continue
+                rh, rw = crop.shape[0], crop.shape[1]
+                if min(rh, rw) < 6:
+                    continue
+                nw = min(320, max(8, int(rw * 48 / max(1, rh))))
+                import cv2
+
+                rs = cv2.resize(crop, (nw, 48))
+                canvas = np.full((48, 320, 3), 255, np.uint8)
+                canvas[:, :nw] = rs
+                rprep = rec.prepare_image(canvas)
+                # (1, T, C) or (T, C) -> (T, C); argmax of an affine-quantized tensor equals
+                # the float argmax, so native uint8 logits decode correctly
+                logits = np.asarray(rec.infer(rprep)[rec.output_names[0]]).reshape(-1, 18385)
+                text, conf = ocr_ctc_decode(logits, charset)
+                if text:
+                    out.append({"box": [gx1, gy1, gx2, gy2], "text": text, "conf": round(conf, 3)})
+            return out
+
+        def _iou(a, b):
+            ax1, ay1, ax2, ay2 = a["box"]
+            bx1, by1, bx2, by2 = b["box"]
+            ix = max(0, min(ax2, bx2) - max(ax1, bx1))
+            iy = max(0, min(ay2, by2) - max(ay1, by1))
+            inter = ix * iy
+            ua = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter
+            return inter / ua if ua > 0 else 0.0
+
+        # full image first (big text), then a 3x3 grid of overlapping tiles so small
+        # document text keeps ~3x more resolution on the det canvas; duplicate hits
+        # across tiles are merged by IoU
+        tiles = [(img, 0, 0)]
+        th_, tw_ = ih // 3, iw // 3
+        ov_y, ov_x = int(th_ * 0.2), int(tw_ * 0.2)
+        for ty in range(3):
+            for tx in range(3):
+                y0 = max(0, min(ih - 1, ty * th_ - (ov_y if ty else 0)))
+                x0 = max(0, min(iw - 1, tx * tw_ - (ov_x if tx else 0)))
+                y1 = min(ih, y0 + th_ + ov_y)
+                x1 = min(iw, x0 + tw_ + ov_x)
+                tiles.append((img[y0:y1, x0:x1], x0, y0))
+        regions = []
+        for tile, ox, oy in tiles:
+            if tile.size == 0:
+                continue
+            for r in read_tile(tile, ox, oy):
+                dup = next((k for k, q in enumerate(regions) if _iou(r, q) > 0.5), None)
+                if dup is None:
+                    regions.append(r)
+                elif r["conf"] > regions[dup]["conf"]:
+                    regions[dup] = r
+        regions.sort(key=lambda r: (round(r["box"][1] / 20), r["box"][0]))
         return {"task": "ocr", "hef": "paddle_ocr_v5", "text_regions": regions,
                 "text": " ".join(r["text"] for r in regions)}
 
@@ -447,7 +489,8 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
                              conf_thresh=score_thresh)
         if req.get("embed") and faces:
             emb_eng = get_engine("arcface_mobilefacenet", native=True, pool=2)
-            from .postprocess import arcface_align, dequantize
+            from .postprocess import arcface_align
+            from .vision import dequantize
 
             for f in faces:
                 aligned = arcface_align(img, f["kps"])
