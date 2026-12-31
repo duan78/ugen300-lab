@@ -1,245 +1,486 @@
-# NEXT_WORKSTREAMS.md — Guide de délégation vérifié (débridage ASUS UGen300 / Hailo-10H)
+# NEXT_WORKSTREAMS.md — Plan d'exécution vérifié (débridage ASUS UGen300 / Hailo-10H)
 
-> **Historique** : version originale rédigée par l'agent parallèle sur la base `516ae70` ; relue ligne à ligne,
-> mesurée sur le métal et augmentée le 2026-12-31 sur `origin/main @ 58c1ac0` (après la fusion `ubuntu-support`,
-> les correctifs P0 du serveur, les endpoints vision/VLM/STT et la sémantique HailoRT 5.5.0).
-> **Légende** : ✔ vérifié (source indiquée) · ⚠ non adossé (aucun fichier du dépôt ne le soutient — à mesurer) ·
-> ✗ faux (corrigé ici) · ⟂ obsolète (fait depuis) · 🔒 nécessite une décision d'Arnaud.
-> **Matériel cible** : ASUS UGen300 USB-8G (Hailo-10H, 40 TOPS INT4, **`7 408,2 Mo`** de DRAM SoC utilisable ✔ télémétrie,
-> NNC `600 MHz` = stock **et plafond firmware** ✔, FW & HailoRT `5.5.0`, lien USB-C **≥ 5 Gbps constaté** ✔ —
-> les « 10 Gbps » annoncés sont ⚠ non vérifiés).
-> **Objectif** : dépasser les limites du stack Hailo-10H stock (modèles officiels, contexte 2 048 tokens, runtime
-> boîte noire) sur **vitesse, mémoire, précision, capacités multimodales et robustesse 24/7**.
+> **Historique** : guide rédigé par l'agent parallèle sur la base `516ae70`, relu ligne à ligne et mesuré sur le
+> métal le 2026-12-31 (commit `db4f991`), puis transformé en **plan d'exécution par tickets** le même jour :
+> chaque tâche a ses vrais fichiers, ses étapes, sa commande de vérification et son critère de fin.
+> **Matériel cible** : ASUS UGen300 USB-8G (Hailo-10H, 40 TOPS INT4, **`7 408,2 Mo`** de DRAM SoC ✔, NNC `600 MHz`
+> = stock **et plafond firmware** ✔, FW & HailoRT `5.5.0`, lien USB-C **≥ 5 Gbps constaté** ✔, « 10 Gbps » ⚠ non vérifié).
+> **Objectif** : dépasser les limites du stack stock (modèles officiels, contexte 2 048 tokens, runtime boîte noire)
+> sur **vitesse, mémoire, précision, capacités multimodales et robustesse 24/7**.
 
----
-
-## 0. Corrections apportées au document externe (à lire en premier)
-
-| # | Affirmation d'origine | Verdict | Correction / source |
-|---|---|---|---|
-| 1 | « Lien USB-C **vérifié** 10 Gbps SuperSpeedPlus » | ⚠ | Aucun artifact dans le dépôt (`notes/AUDIT_APPROFONDI.md` parle de « théoriques »). Windows n'expose pas la vitesse négociée (propriétés PnP du module lues le 31/12). Le chargement HEF mesure **438 Mo/s** (Llama 1 402 Mo en 3,2 s) → lien **≥ 5 Gbps**. À trancher par `lsusb -t` sur la box Ubuntu (WS-G2). |
-| 2 | « `7 408,2 Mo` DRAM utilisable » | ✔ | `ram_total_mb` de la télémétrie dans 5 JSON + re-mesure 31/12 (`kv_transfer_probe.json`). |
-| 3 | « compression disque `zlib-1` (`-73 %`) » | ⚠ mesuré | Le blob `save_context()` a une **taille fixe** (tout le cache 2 048 tokens) : ratio **−96 % à 81 tokens, −87 % à 465, −76 % à 929, −57 % à 1 681** (`kv_transfer_probe.json`). |
-| 4 | « `squeezenet` 586 sync / 1 716 async16 » | ✗ | Le JSON cité (`unlock_clock_sweep.json`) dit **570,1 / 1 358,5** à 600 MHz (et 1 579 à 300 MHz : l'async16 léger est limité par l'hôte, pas par le NNC). |
-| 5 | « Sweep 300→600 MHz : +83 % LLM » | ✔ | TTFT 652 → 339 ms **et** décodage 5,76 → 10,54 tok/s (+83 %). Mais 600 MHz est le **plafond** : levier d'économie d'énergie uniquement (300 MHz = −45 % tok/s). |
-| 6 | « `33/33` tests unitaires » | ⟂ | **73** tests (40 audit + 11 linux + 12 pkg + 10 unlock), 2 ignorés sous Windows ; CI Ubuntu + Windows. |
-| 7 | « Sous Linux 5.5.0, 4 procs = `1 681 fps` avec `group_id="SHARED"` » | ⚠ | Aucun artifact Linux dans le dépôt. Sous Windows `SHARED` est rejeté (`HailoRTInvalidOperationException` ×3, `multiprocess_group_id.json`). À mesurer sur la box Ubuntu (WS-G3). |
-| 8 | « Hot-swap `os._exit(0)` en `7,59 s` 0 fuite » | ⚠ | Aucun JSON. |
-| 9 | « **Cause racine** des échecs `hidden ≥ 576` (Findings #14/#16) = recette de quantification par défaut » | ✗ | Les findings disent l'inverse : « **Status: open, not investigated further yet** », « **Root cause … is not yet found** ». La quantification y est le *candidat non testé*. |
-| 10 | « Pattern `_handle_tiling_conv` : **÷4 à ÷6 RAM KV** » (Finding #9) | ⚠ | Introuvable dans les findings. Le `_handle_tiling_conv` n'y est qu'une expérience **optionnelle non intégrée** ; la moitié validée du Finding #9 est le `format_conversion` des couches `cache` (silicium, TinyStories-25M, 8/8). |
-| 11 | « `lm_head_split` (`N=4` ou `8`) » (Finding #12) | ~ | `N=4` = défaut du pipeline ; `N=5` a réellement servi pour Qwen2.5-0.5B (`ceil(151936/32000)`) ; `N=8` est une valeur empirique pour `VOCAB=32000`. |
-| 12 | « `s4` : partir de `recipes/hailo-llm.alls` (`quarot`, `token_equalization`, `smart_softmax_stats`…) » présenté comme la solution | ✗ | Toutes les directives existent bien dans ce fichier ✔, mais le `recipes/README.md` du compilateur **mesure la recette complète plus mauvaise que la recette par défaut** sur TinyStories-25M sur puce (cos `0,936`, 7/16 vs `0,982`) ; `set_input_mask_to_softmax()` seul coûte `0,985 → 0,945`. L'effet sur `hidden ≥ 576` n'a **jamais** été A/B testé → c'est la première expérience à mener (jalon C0). |
-| 13 | Référence `reference/qwen2_1.5b_instruct_compilation.alls` pour `s4` | ✗ | Ce fichier (4 481 lignes) est la recette de **placement**. La quantification officielle est dans `reference/qwen2_1.5b_instruct.alls` et `recipes/hailo-qwen2-1.5b-instruct.alls`. |
-| 14 | « Le serveur ne sert pas encore l'audio, la vision ni le VLM » | ⟂ | Livrés (commit `2aa76da`) : `POST /v1/audio/transcriptions`, `/v1/vision/infer`, `/v1/vlm/analyze`. Restent `image_url` dans le chat, `/v1/vision/{detect,pose,ocr}`, WebSocket, IPC zéro-copie, auto-recovery. |
-| 15 | WS-A.3 « un thread NPU … pendant que le CPU **ORT/CT2** traite le chunk *i* » | ✗ tel quel | **ctranslate2 + VDevice ouvert = mort native du process** (vérifié 31/12, dans les deux ordres). Le pipeline chevauché doit être **2 process** (NPU ↔ pipe ↔ CT2) ou **ORT seul** dans le worker NPU. |
-| 16 | WS-D.2 « Diagnostiquer le plafond `47–71 Mo/s` » | ✔ fait | Blob de taille fixe (50,73 Mo Llama-1B / 180 Mo Qwen3-4B / 140 Mo VLM-2B) ; save 63–75 Mo/s, load 42–61 Mo/s ; **7 configurations de knobs `HAILO_*` sans effet** (`kv_knobs.json`) → goulot **interne au module** (firmware), pas l'USB ni l'hôte. |
-| 17 | WS-E.5 « `ClientRunner.join()` … **+40,3 %** déjà mesuré » | ⚠ | Aucune mesure dans le dépôt. `join_two_hars.py` en est à `optimization_level=0` et sans normalisation par scope. |
-| 18 | WS-F.1 « évaluer `DeepSeek-R1-1.5B` avec `skip_thinking=True` » | ✗ | `skip_thinking` n'existe pas dans le binding. L'API réelle est `set_chat_template_kwargs({"enable_thinking": …})`, **sans effet mesuré** sur Qwen3-1.7B (sorties identiques, `unlock_qwen3_think.json`). `generate_json_prefilled()` existe, mais dans **notre SDK** (`ugen300/llm.py`), pas chez Hailo. |
-| 19 | WS-F.2 « `host.json` optionnel », « `bench_multinet.py` profondeur `depth/2` » | précision | `host.json` est **obligatoire** (`load_json` sans try) — la correction reste donc à faire ; `bench_multinet.py` n'a pas de `depth/2` (profondeur fixe 8). |
-| 20 | WS-F.2 « `Qwen3-1.7B = 4,90 tok/s` » | ✔ | 4,87 tok/s mesuré (`unlock_qwen3_think.json`) ; la prose de `build_master_report.py` annonce encore « ~7,4 tok/s ». |
-| 21 | `scripts/configure_usb_power.ps1` | chemin | Fichier réel : `scripts/windows/configure_usb_power.ps1` (existe ✔, exige une session élevée). |
-| 22 | `unlock_embed_minilm_l6_v2.json`, `unlock_embed_multilingual_e5_small.json`, `kv_snapshot_qwen3-4b.json` | noms faux | `unlock_embed_zero_pt.json`, `unlock_embed_cosine_verified.json`, `kv_snapshot_qwen3_4b.json`. |
-| 23 | WS-D.2 « logs HailoRT (`HAILO_logger_level`, `HAILO_RT_LOG_LEVEL`) » | ✗ | Noms réels dans `libhailort.dll` : `HAILORT_CONSOLE_LOGGER_LEVEL`, `HAILORT_SYSLOG_LOGGER_LEVEL`. |
-| 24 | WS-B.5 « auto-recovery via `scripts/restart_device.ps1` » | 🔒 | Ce script exige une session **élevée** et ne s'auto-élève pas ; `scripts/watchdog.py` l'appelle sans élévation → **inopérant depuis un shell normal** (31/12 : `pnputil` → « Accès refusé », `sudo` Windows désactivé, tâche `UGen300Runner` supprimée en décembre). |
-| 25 | Règle 4 « charger les modèles non-GenAI **avant** le GenAI » | recommandation | L'ordre inverse fonctionne aussi (31/12 : moteur vision créé dans un worker où le LLM est déjà chargé, zidane détecté). C'est un conseil de robustesse, pas une contrainte. |
-| 26 | §5 « `bench\preflight.py --probe` » comme contrôle systématique | ✔ corrigé | Sous un environnement `PYTHONUTF8=1` (shells d'agent, futur défaut Windows de Python) le préflight affichait un **faux** `FAIL` sur « USB3 Link Power Management » (sortie `powercfg` en code page OEM décodée en UTF-8). Corrigé le 31/12 (`encoding="oem"`) : `PREFLIGHT OK` dans les deux modes ; valeurs réelles LPM = 0 / suspend = 0. |
+**Légende des faits** : ✔ vérifié (source indiquée) · ⚠ non adossé (à mesurer) · ✗ faux · ⟂ obsolète.
+**Légende des tickets** : statut ⬜ à faire · ▶ en cours · ✅ fait · 🔒 décision d'Arnaud requise avant de commencer.
+**Où exécuter** : `[H]` hôte seul (aucun matériel, ni Docker) · `[W]` PC Windows + dongle · `[D]` Docker `ugen300_dfc`
+(DFC 5.5.0) · `[U]` box Ubuntu + dongle.
+**Effort** : S < 1 h · M ½ journée · L 1–2 jours · XL une semaine ou plus.
 
 ---
 
-## 1. État actuel acquis (vérifié — ne pas refaire)
+## 0. Mode d'emploi de ce plan
 
-| Domaine | Résultat mesuré sur le dongle | Source | Statut |
-|---|---|---|---|
-| **SDK installable** | Package `ugen300` (`pip install -e . --no-deps`) : `device.py`, `vision.py`, `llm.py`, `embeddings.py`, `server.py`, `cli.py`, `hef.py`, `postprocess.py`, `stt.py`, **`transcribe.py`** ; CLI `doctor·models·serve·bench-vision·bench-kv·inspect·clock·export-embed` | `ugen300/` | ✔ |
-| **DRAM LLM & coexistence** | `optimize_memory_on_device=True` par défaut : Llama3.2-1B **+916 Mo au-dessus de l'idle**, chargé en **3,2 s** (5,5 s avant) ; Qwen3-4B 5 631–5 644 Mo (6 236 avant). **`Qwen3-4B` + `Whisper-Medium` résidents : `7 045,2 / 7 408,2 Mo`** | `unlock_llm_footprint.json`, `unlock_qwen4b_whisper_med.json`, `kv_snapshot_*.json` | ✔ |
-| **KV-Cache Snapshots** | `save_context()` / `load_context()` + cache résident gardé (`_active_kv_key`, `_context_dirty`) + store disque borné. TTFT `Qwen3-4B` **19 896 → 5 383 ms (×3,70)** ; `Llama3.2-1B` **4 694 → 1 490 ms (×3,15)** ; VLM `Qwen3-VL-2B` follow-up **1 463 → 627 ms (×2,33, contexte résident seulement** — avec reload depuis le store c'est ×0,48, donc plus lent qu'un préfill à froid) | `kv_snapshot_llama32_1b.json`, `kv_snapshot_qwen3_4b.json`, `unlock_vlm_kv.json` | ✔ |
-| **Préfill incrémental** | Un tour qui prolonge exactement le tour précédent ne re-préfillle que la queue (vérifié sur le module, garde de correction) | `ugen300/llm.py` `_try_incremental` | ✔ |
-| **API natives HailoRT exposées** | Stop tokens on-device (remplacent les défauts, le texte est nettoyé côté serveur), `finish_reason`/`usage` depuis `generation_status` et `get_context_usage_size`, `seed`, `tools` (function-calling natif), `lora_name`, `set_chat_template_kwargs` | `tests/test_ugen300_audit.py`, CLAUDE.md | ✔ |
-| **Embeddings zéro-PyTorch** | `NpuEmbedder` : `minilm_l6_v2` **183,4 chunks/s** async8 (69,9 sync), `0,70 s` de chargement, `cos 0,959` ; `multilingual_e5_small` `cos 0,988` (fix XLM-R `pad_id=1, pos_offset=2`) | `unlock_embed_zero_pt.json`, `unlock_embed_cosine_verified.json` | ✔ |
-| **Whisper-Small hybride v2** | **15,8–22,3× RT** sur clips 30/60 s, mais WER EN 0–33 %, **FR 16,7–40,9 %** (découpe fixe toutes les 10,0 s) | `unlock_whisper_small_hybrid_v2.json` | vitesse ✔ · qualité KO (WS-A) |
-| **Vision & horloges** | Bindings pré-alloués + async + sortie native : `yolov8s` 52,9 → **163,2 fps** async16, `squeezenet` **570 / 1 359 fps**. NNC 300/450/600 MHz : Llama 5,76 / 8,27 / 10,54 tok/s, +0,7 °C seulement | `unlock_clock_sweep.json` | ✔ |
-| **Serveur OpenAI** | `ugen300 serve` (Superviseur HTTP/SSE + Worker isolé, respawn `os._exit`) : `/v1/chat/completions`, `/v1/embeddings`, **`/v1/audio/transcriptions`**, **`/v1/vision/infer`** (NMS on-chip décodé, zidane = 2 personnes 0,818/0,758), **`/v1/vlm/analyze`**, `/v1/models`, `/v1/telemetry`, `/v1/kv/stats`, `/v1/swap`, dashboard. Watchdog IPC 300 s / 120 s, modèle inconnu → 404 sans tuer le worker, `ThinkSplitter`, `--api-key`/`--cors-origin` (via `python -m ugen300.server` uniquement) | `ugen300/server.py` | ✔ (hot-swap 7,59 s ⚠) |
-| **Inspecteur HEF & Ops** | `ugen300 inspect <hef>` (v0–v3, zéro-OOM), `ugen300 clock <300·450·600>`, scripts Linux en LF + polkit + `watchdog.sh` + `scripts/windows/configure_usb_power.ps1` | `ugen300/hef.py`, `scripts/` | ✔ |
-| **Tests & CI** | **73** tests sans matériel (`MOCKUGEN=1`), 2 ignorés sous Windows ; CI GitHub Ubuntu + Windows, Python 3.12 | `tests/`, `.github/workflows/ci.yml` | ✔ |
-| **Robustesse longue durée** | Soak 30 min à 600 MHz en charge async-16 continue : **zéro drop, drift +0,36 %**, la dégradation CMA du forum 19218 n'apparaît pas sous 5.5.0 ; 1 drop USB ponctuel capturé sur un run précédent (MTBF observé ≥ 42 min) | `bench/results/soak_power.json`, `SOAK_ANALYSIS.md` | ✔ |
-| **Transferts KV-cache** | Blob de taille fixe, 63–75 Mo/s en save / 42–61 en load, insensible aux knobs `HAILO_*` ; un seul `generate()` à la fois par LLM (sinon `HAILO_INVALID_OPERATION(6)` et l'objet LLM reste mort) | `kv_transfer_probe.json`, `kv_knobs.json`, `llm_concurrent_generate.json` | ✔ |
+1. **Un ticket = une session de travail.** On lance un ticket en dictant son identifiant (ex. « fais S1 ») ; le
+   ticket est auto-suffisant : but, entrées réelles (fichiers et lignes relevés le 31/12), étapes, vérification.
+2. **Un ticket terminé = un commit + (si mesure) un JSON dans `bench/results/` portant `model`, `status`, `host`,
+   `hailo_rt`, `nnc_mhz` et le nombre d'échantillons + (si code SDK/serveur) un test unitaire** (`MOCKUGEN=1`).
+3. **Avant de toucher au dongle** : lire les 18 règles (§2), lancer `bench\preflight.py --probe` (§6), vérifier
+   qu'aucun process ne tient `bench/.LOCK`.
+4. **Un chiffre sans artifact n'existe pas.** Si un ticket produit une mesure, elle va dans un JSON ; si un chiffre
+   du README n'est pas reproduit, on le retire.
+5. Les tickets `[H]` tournent en parallèle de tout le reste et n'ont aucune dépendance matérielle.
 
-### Environnement local (relevé le 31/12)
-- **Python** : `.venv\Scripts\python.exe` (3.12) avec `hailort 5.5.0`, `onnxruntime 1.32.0`, `faster-whisper 1.2.1`, `ctranslate2 4.9.3`, `tokenizers 0.23.3`, `opencv-python 5.1.0`, `torch 2.15.0+cpu`, `transformers 5.27.1`, `av 12.3.0`.
-- **HailoRT C++ SDK** : `C:\Program Files\HailoRT\include\hailo\genai\{llm,vlm,speech2text,common.hpp}` et `lib\libhailort.lib` ; `bin\` contient `hailo-ollama.exe` (0.5.1), `hailortcli.exe`, `hailo_usb_loader.exe`, `hailo_usb_service.exe`, `usb_fw_update.exe`.
-- **Outils C++** : `cmake`, `g++` (Strawberry) et `ninja` présents.
-- **Docker Desktop** : image **`hailo_ai_sw_suite_2026-10:1`** (DFC 5.5.0, 29,3 Go) ; le conteneur persistant **`ugen300_dfc`** tourne (chaîne éprouvée : `scripts/wsl_dfc_start.sh` puis `scripts/wsl_dfc_exec.sh <script.sh> [args]` — le montage direct ci-dessous convient pour un script ponctuel) :
-  ```bash
-  docker run --rm -v "c:/Users/Arnaud/Desktop/ugen300:/ugen300" -w /ugen300 hailo_ai_sw_suite_2026-10:1 /local/workspace/hailo_virtualenv/bin/python <script>
-  ```
-- **Tables embeddings générées (gitignorées)** : `custom_models/embed_tables/{minilm_l6_v2,multilingual_e5_small}_{tables.npz,tokenizer.json}` (regénérables via `ugen300 export-embed`).
-- **Piège d'encodage** : les shells d'agent posent `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8`. Les outils Windows (`powercfg`…) écrivent en code page **OEM** : décoder explicitement (`encoding="oem"`), sinon les espaces insécables deviennent U+FFFD et les regex échouent en silence (cas vécu : `bench/preflight.py`, corrigé ✔).
+---
+
+## 1. Par quoi commencer — les 12 prochains tickets
+
+| # | Ticket | Gain attendu | Où | Effort | Dépend de |
+|---|---|---|---|---|---|
+| 1 | **Z1** `ugen300 serve --api-key/--cors-origin` | parité CLI/module | [H] | S | — |
+| 2 | **Z2** dépendances déclarées (`faster-whisper`, `av`) | installation reproductible | [H] | S | — |
+| 3 | **Z4** scripts `.ps1` : supprimer les `Stop-Process` aveugles, archiver les leftovers | ne plus tuer le serveur | [H] | M | — |
+| 4 | **S0** matrice STT unifiée | une seule table de référence | [W] | M | — |
+| 5 | **S1** Whisper-Small : encodeur 100 % NPU + décodeur CT2 | WER FR 17–41 % → ≤ 22 %, ≥ 12× RT | [W] | M | S0 |
+| 6 | **S3** Parakeet natif `uint8` + async | EN 9–11× → ≥ 13× RT | [W] | M | S0 |
+| 7 | **S2** serveur : backend STT `npu-encoder` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
+| 8 | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
+| 9 | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
+| 10 | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in < 50 ms, `top_p/top_k/frequency_penalty` | [W] | M + M | — |
+| 11 | **M1–M3** mesures Ubuntu (img/s·W, `lsusb -t`, multi-process) | chiffres ⚠ → ✔ | [U] | S | module sur la box |
+| 12 | **L0 → L2** compilateur LLM : référence, A/B recettes, décision | décider si la voie 4k/7B continue | [D]+[W] | L·L·L | — |
+
+Ensuite : V2 (`image_url`), S5 (Turbo), E1–E6, V4–V7 (WebSocket, IPC, benchmark `hailo-ollama`, auto-recovery 🔒),
+P1–P3, puis L3–L7.
 
 ---
 
 ## 2. Règles matérielles non négociables (à lire avant toute modification)
 
-1. **Un seul processus hôte possède le dongle USB** (`bench/.LOCK`). Sous Windows 5.5.0, un second processus tue le premier (`HAILO_LIBUSB_FAILURE 98`) et `group_id="SHARED"` est rejeté. *(Linux 5.5.0 : ⚠ à mesurer, WS-G3.)*
-2. **Ne jamais appeler `.release()` / destructeurs HailoRT sur USB** : utiliser `ugen300.device.exit_now()` (`os._exit`). `llm.release()` ne libère qu'une petite partie de la mémoire et casse le chargement du LLM suivant (`HAILO_INTERNAL_FAILURE 8`).
-3. **Toujours utiliser `VDeviceParams.default()`** (`scheduling_algorithm=1`, ROUND_ROBIN) et `HAILO_REQUEST_TIMEOUT_SECONDS=120` positionné **avant** la création du VDevice.
-4. **Ordre de chargement sur 1 `VDevice`** : de préférence les modèles non-GenAI (`InferModel` : vision, embeddings, STT custom) **avant** le GenAI (`LLM`/`VLM`/`Speech2Text`). *(Recommandation : l'ordre inverse fonctionne aussi ✔.)*
-5. **1 seul `LLM` ou `VLM` par `VDevice`** (le 2ᵉ lève le statut 6). En revanche `1 LLM + 1 STT + N InferModel` coexistent (`Qwen3-4B + Whisper-Medium` prouvé ✔).
-6. **Garde-fou DMA** : sur `HailoRTTimeout` / abort, marquer le binding `broken` et jeter ses buffers (le DMA USB peut encore écrire dedans).
-7. **`temperature=None` quand `do_sample=False`** (HailoRT 5.5.0 rejette `temperature=0.0`).
-8. **Ne jamais paralléliser LLM + Vision/STT** : même à `prio=31`, le GenAI monopolise le silicium et réduit la vision à `0,59–0,74 fps` ✔ (`unlock_scheduler.json`). Toujours **alterner les phases**.
-9. **Ne pas lancer `hailortcli` depuis un process Python qui pilote aussi le module** (sa fermeture de session propre wedge le module).
-10. **Fins de ligne `LF` obligatoires** sur `scripts/linux/*` (vérifié par `tests/test_ugen300_linux.py`).
-11. **Un seul `generate()` à la fois par objet LLM** ✔ : un second flux concurrent lève `HAILO_INVALID_OPERATION(6)` (« Failed to read generator ») et **l'objet LLM reste inutilisable** (même erreur après `clear_context()`) jusqu'au respawn du process. Pas de batching multi-utilisateur côté hôte ; le worker isolé du serveur absorbe ce cas.
-12. **Jamais de `ctranslate2` dans un process qui a ouvert le VDevice** ✔ : mort native du process, sans traceback, dans les deux ordres de chargement. STT hôte = process dédié ; STT hybride dans le worker LLM = décodeur torch (`decoder="hf"`). `torch`/`transformers` cohabitent sans problème avec GenAI.
-13. **Les vstreams (`ConfigureParams` + `InferVStreams`) lèvent `HAILO_NOT_IMPLEMENTED` sur le device USB** ✔ : passer par `InferModel`/`ConfiguredInferModel`. La sortie NMS on-chip est un **vecteur plat de `n_classes × 501` floats**, par classe `[count, count × (y_min, x_min, y_max, x_max, score)]` (score en dernier), coordonnées normalisées sur le canvas letterboxé → `ugen300/postprocess._decode_flat_hailo_nms`, puis remap letterbox.
-14. **`abort()` n'existe pas dans le binding Python** ✔ (C++ seulement) ; on l'émule avec `set_stop_tokens()` — qui **remplace** les défauts (rajouter `get_stop_tokens()`) et dont les marqueurs apparaissent dans le texte émis (à filtrer).
-15. **Le contexte LLM persiste entre `generate()` jusqu'à `clear_context()`** ; messages système/tools refusés sur un contexte déjà utilisé ; une coupure `max_tokens` émet un chunk de récupération en trop ; `run_async` ne signale ses erreurs que via `completion_info.exception`.
-16. **NNC : `600 MHz` est le stock ET le plafond** ✔ (points {300, 450, 600} ; 610 → 3 000 MHz rejetés `HAILO_INVALID_ARGUMENT` ; le réglage persiste entre processus). Sous 600 MHz le décodage LLM est linéaire avec l'horloge.
-17. **Sous Windows, `power_measurement()` (erreur 13) et `set_throttling_state()` (erreur 16) sont indisponibles** sur le firmware USB ; `query_performance_stats()` fonctionne (unités KiB, `-1` = erreur). Les img/s·W se mesurent sur la box Ubuntu.
-18. **`save_context()` transfère toujours tout le cache** (taille fixe par modèle) à ~50–75 Mo/s, goulot interne au module ✔. Garder les contextes chauds résidents ; raisonner en **delta** de DRAM (l'idle résiduel varie de 351 à 511 Mo selon les runs précédents ✔).
+1. **Un seul processus hôte possède le dongle** (`bench/.LOCK`). Sous Windows 5.5.0, un second process tue le
+   premier (`HAILO_LIBUSB_FAILURE 98`) et `group_id="SHARED"` est rejeté. *(Linux : ⚠ M3.)*
+2. **Ne jamais appeler `.release()` / destructeurs HailoRT sur USB** : `exit_now()` (`os._exit`). `llm.release()`
+   ne libère quasiment rien et casse le chargement du LLM suivant (`HAILO_INTERNAL_FAILURE 8`).
+3. **`VDeviceParams.default()`** et `HAILO_REQUEST_TIMEOUT_SECONDS=120` **avant** la création du VDevice.
+4. **Charger de préférence les modèles non-GenAI avant le GenAI** (recommandation : l'inverse fonctionne ✔).
+5. **1 seul `LLM`/`VLM` par `VDevice`** ; en revanche `1 LLM + 1 STT + N InferModel` coexistent ✔.
+6. **Garde-fou DMA** : sur timeout/abort, marquer le binding `broken` et jeter ses buffers.
+7. **`temperature=None` quand `do_sample=False`** (5.5.0 rejette `temperature=0.0`).
+8. **Ne jamais paralléliser LLM + Vision/STT** (vision réduite à `0,59–0,74 fps` ✔) : alterner les phases.
+9. **Pas de `hailortcli` depuis un process Python qui pilote le module.**
+10. **LF obligatoire** sur `scripts/linux/*` (`tests/test_ugen300_linux.py`).
+11. **Un seul `generate()` à la fois par objet LLM** ✔ : un second flux lève `HAILO_INVALID_OPERATION(6)` et
+    **l'objet LLM reste mort** jusqu'au respawn du process (`llm_concurrent_generate.json`).
+12. **Jamais de `ctranslate2` dans un process qui a ouvert le VDevice** ✔ (mort native du process, sans traceback).
+    `torch`/`transformers` cohabitent sans problème avec GenAI.
+13. **Vstreams → `HAILO_NOT_IMPLEMENTED` sur USB** ✔ : `InferModel`/`ConfiguredInferModel`. La sortie NMS on-chip
+    est un **vecteur plat `n_classes × 501`**, par classe `[count, count × (y_min, x_min, y_max, x_max, score)]`,
+    normalisé sur le canvas letterboxé → `postprocess._decode_flat_hailo_nms` + remap letterbox.
+14. **`abort()` absent du Python** ✔ ; on l'émule par `set_stop_tokens()` (remplace les défauts, texte à filtrer).
+15. **Le contexte LLM persiste entre `generate()` jusqu'à `clear_context()`** ; système/tools refusés sur un contexte
+    utilisé ; une coupure `max_tokens` émet un chunk de récupération ; `run_async` ne signale ses erreurs que via
+    `completion_info.exception`.
+16. **NNC : 600 MHz = stock et plafond** ✔ (610 → 3 000 MHz rejetés ; le réglage persiste entre processus).
+17. **Sous Windows USB** : `power_measurement()` (13) et `set_throttling_state()` (16) indisponibles ;
+    `query_performance_stats()` fonctionne (KiB, `-1` = erreur).
+18. **`save_context()` transfère toujours tout le cache** (blob de taille fixe, 63–75 Mo/s save / 42–61 load,
+    insensible aux knobs `HAILO_*`) ✔. Garder les contextes chauds résidents ; raisonner en **delta** de DRAM
+    (idle résiduel 351 → 511 Mo).
 
 ---
 
-## 3. Chantiers à exécuter (prêts à déléguer)
+## 3. État acquis (vérifié — ne pas refaire)
 
-### WS-A — Whisper Hybride propre (`>18× RT` + bas WER FR/EN) — **Priorité P0**
-- **Problème actuel** ✔ : `bench/bench_whisper_hybrid_v2.py` atteint `15,8–22,3× RT` mais découpe brutalement toutes les `10,0 s` (coupure en plein mot → WER FR `16,7–40,9 %`, EN `0–33 %`) alors que `Whisper-Small` entièrement sur NPU donne **WER moyen 9,85 %** (`stt_whisper_small_fr_npu.json`) mais seulement `3,4–4,9× RT`. Le stem et la queue (`b6–b11` Small / `b16–b31` Turbo) tournent en PyTorch FP32. **Ligne de base CPU à battre** : `faster-whisper small` INT8 sur l'hôte = `10,7× RT` à qualité ≈ Medium-sur-module (mémoire du 16/12).
-- **Contrainte d'architecture** (✗ correction du plan d'origine) : `ctranslate2` ne peut pas vivre dans le process NPU (règle 12). Deux schémas possibles :
-  - **S1 — 2 process** : worker NPU (stem + HEFs `b00–05` / `b00–15`) → pipe (`multiprocessing.shared_memory`) → process CT2 (queue + décodeur). Le serveur a déjà un process STT dédié pour les backends hôte : étendre ce découpage.
-  - **S2 — ORT seul dans le worker NPU** : queue encodeur + décodeur en ONNX Runtime (zéro CT2, zéro torch). Plus simple, un seul process, mais tout le CPU est dans le worker LLM.
-- **Fichiers concernés** : `ugen300/stt.py`, `ugen300/transcribe.py`, `bench/bench_whisper_hybrid_v2.py`, `apps/voice_qa.py` (importe `torch` au top du module ✔), `custom_models/whisper_turbo/whisper_turbo_hybrid.py` (où vit `split_audio_smart`).
-- **Tâches** :
-  1. `vad_energy_causal()` (`ugen300/stt.py` ✔ existe) + découpe sur silences (`split_audio_smart`, max 10 s, sans couper les mots) **avant** tout découpage fixe.
-  2. Ajouter `suppress_blank` à `CTranslate2WhisperDecoder.decode()` (n'existe pas aujourd'hui ✔) ; mêmes options dans le décodeur ORT.
-  3. Exporter les queues encodeur `b6–b11` (Small) et `b16–b31` (Turbo) + `conv1/conv2 + pos_emb` en ONNX Runtime Dynamic INT8. *Hypothèse à valider* (⚠ non testée) : la quantification d'activations per-token « immuniserait » contre le sink ±278 / ±790 — un sink concentré sur une dimension domine le scale per-token ; **mesurer le cosinus bloc par bloc** avant d'y croire, avec repli QuaRot.
-  4. Pipeline chevauché S1 ou S2 (chunk *i+1* sur NPU pendant que le CPU traite le chunk *i*).
-  5. Même pipeline pour **`Whisper-Large-v3-Turbo`** hybride.
-  6. Brancher dans `apps/voice_qa.py` et dans `/v1/audio/transcriptions` (backend `npu-hybrid`, déjà routé).
-- **Critères d'acceptation (DoD)** : `Whisper-Small` **≥ 18× RT** sur `en_30s/60s` et `fr_30s/60s`, **WER EN ≤ 4 %**, **WER FR ≤ 21 %**, `0 import torch` **et `0 import ctranslate2`** dans le process NPU. `Whisper-Turbo` **≥ 10× RT**, **WER FR ≤ 16 %** sur `fr_60s`. Résultats dans `bench/results/unlock_whisper_{small,turbo}_hybrid_v3.json` (avec `status`, `host`, `n` échantillons).
+| Domaine | Résultat mesuré | Source |
+|---|---|---|
+| SDK `ugen300` | `device·vision·llm·embeddings·server·cli·hef·postprocess·stt·transcribe` ; CLI `doctor·models·serve·bench-vision·bench-kv·inspect·clock·export-embed` | `ugen300/` |
+| DRAM LLM & coexistence | Llama3.2-1B +916 Mo au-dessus de l'idle, chargé en 3,2 s (5,5 s avant) ; **Qwen3-4B + Whisper-Medium résidents : 7 045 / 7 408 Mo** | `unlock_llm_footprint.json`, `unlock_qwen4b_whisper_med.json` |
+| KV snapshots / préfill incrémental | TTFT Qwen3-4B 19,9 → 5,4 s (×3,70), Llama 4,7 → 1,5 s (×3,15), VLM 1 463 → 627 ms (×2,33, contexte résident) ; tour suivant = préfill de la queue seulement | `kv_snapshot_*.json`, `unlock_vlm_kv.json` |
+| API natives | stop tokens on-device, `finish_reason`/`usage` (`generation_status`, `get_context_usage_size`), `seed`, `tools`, `lora_name` | `tests/test_ugen300_audit.py` |
+| Embeddings zéro-PyTorch | `minilm_l6_v2` 183,4 chunks/s (0,70 s), `cos 0,959` ; `e5-small` `cos 0,988` | `unlock_embed_zero_pt.json`, `unlock_embed_cosine_verified.json` |
+| Vision & horloges | `yolov8s` 52,9 → 163,2 fps async16 ; `squeezenet` 570 / 1 359 fps ; NNC 300/450/600 : 5,76 / 8,27 / 10,54 tok/s | `unlock_clock_sweep.json` |
+| Serveur OpenAI | `/v1/chat/completions` (SSE), `/v1/embeddings`, `/v1/audio/transcriptions`, `/v1/vision/infer`, `/v1/vlm/analyze`, `/v1/models`, `/v1/telemetry`, `/v1/kv/stats`, `/v1/swap`, dashboard ; watchdog IPC 300 s / 120 s ; 404 sans tuer le worker | `ugen300/server.py` |
+| NMS on-chip | zidane = 2 personnes (0,818 / 0,758) via `/v1/vision/infer` | commit `e8d610b` |
+| Tests & CI | 73 tests (`MOCKUGEN=1`), CI Ubuntu + Windows, Python 3.12 | `tests/`, `.github/workflows/ci.yml` |
+| Soak | 30 min à 600 MHz, charge async-16 continue : zéro drop, drift +0,36 % ; drop USB ponctuel (MTBF ≥ 42 min) | `soak_power.json`, `SOAK_ANALYSIS.md` |
+| Transferts KV & concurrence | blob fixe ; knobs sans effet ; `generate()` concurrent refusé | `kv_transfer_probe.json`, `kv_knobs.json`, `llm_concurrent_generate.json` |
 
----
-
-### WS-B — Serveur multimodal complet + auto-recovery USB + benchmark vs `hailo-ollama` — **Priorité P1**
-- **Problème actuel** ✔ (mis à jour) : audio, vision et VLM sont servis. Manquent : `image_url` dans le chat, les endpoints métier de vision, une WebSocket, l'IPC zéro-copie, et `_ensure_worker_unlocked()` **respawne le process sans reset USB** quand le dongle est mort. `--api-key`/`--cors-origin` n'existent que via `python -m ugen300.server`, pas via `ugen300 serve` (gain rapide : 2 options à ajouter à `cli.py`).
-- **Fichiers concernés** : `ugen300/server.py`, `ugen300/cli.py`, `tests/test_ugen300_audit.py`, `tests/test_ugen300_pkg.py`, nouveau `bench/bench_vs_hailo_ollama.py`.
-- **Tâches** :
-  1. `POST /v1/vision/detect`, `/v1/vision/pose`, `/v1/vision/ocr` via `VisionEngine` async + `ugen300/postprocess.py` (`decode_yolo_nms`, `ctc_greedy_decode` ✔ existants) ; `image_url` (base64) dans `/v1/chat/completions` routé vers le VLM (une seule image → `/v1/vlm/analyze`).
-  2. **IPC zéro-copie** : `multiprocessing.shared_memory` pour les frames vision / images VLM entre Superviseur et Worker.
-  3. **Auto-recovery USB réel** 🔒 : dans `_ensure_worker_unlocked()`, sur `COMMUNICATION_CLOSED` / `LIBUSB_FAILURE`, appeler le restart avec backoff exponentiel (`scripts/restart_device.ps1` sous Windows, `scripts/linux/recover_ugen300.sh` sous Linux). **Blocage connu** ✔ : sous Windows `pnputil /restart-device` exige une élévation qui n'est plus disponible de façon non interactive. Options à faire valider par Arnaud : (a) recréer une tâche planifiée élevée (`UGen300Runner`, comme en décembre) que le superviseur déclenche par `schtasks /run` ; (b) service Windows SYSTEM au démarrage (WS-F.5) ; (c) sans élévation : replug manuel uniquement.
-  4. **WebSocket `/v1/ws/live`** (alternance de phases caméra `Vision → Crop → VLM` et voix `VAD → STT → LLM`, règle 8).
-  5. Test unitaire « `generate()` concurrent » : l'erreur 6 doit tuer le worker et déclencher le respawn (règle 11).
-  6. `bench/bench_vs_hailo_ollama.py` : `ugen300 serve` vs `C:\Program Files\HailoRT\bin\hailo-ollama.exe` (0.5.1) sur `Llama3.2-1B`, `Qwen3-1.7B`, `Qwen3-4B` (TTFT froid, TTFT KV-cache, decode tok/s, RAM SoC, temps de hot-swap). ⚠ Le port `8000` est aujourd'hui occupé par Docker : lancer `hailo-ollama` avec `OLLAMA_HOST=127.0.0.1:<port libre>` (variable lue par le binaire, cf. `hailo_ollama_serve.log`).
-- **Critères d'acceptation (DoD)** : tests `MOCKUGEN=1` couvrant chaque nouvel endpoint (dont multipart et crash worker) ; comparaison mesurée dans `bench/results/vs_hailo_ollama.json`.
+**Environnement local** : `.venv\Scripts\python.exe` (3.12) — `hailort 5.5.0`, `onnxruntime 1.32.0`,
+`faster-whisper 1.2.1`, `ctranslate2 4.9.3`, `tokenizers 0.23.3`, `opencv-python 5.1.0`, `torch 2.15.0+cpu`,
+`transformers 5.27.1`, `av 12.3.0`. SDK C++ : `C:\Program Files\HailoRT\{include,lib,bin}` (`hailo-ollama.exe`
+0.5.1). **Visual Studio Build Tools 2022** (C++) installé, `cl.exe` hors PATH ; `cmake`, `g++` (MinGW), `ninja`.
+Docker : image `hailo_ai_sw_suite_2026-10:1`, conteneur `ugen300_dfc` —
+`MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -u arnaud -- bash -c "bash /mnt/c/Users/Arnaud/Desktop/ugen300/scripts/wsl_dfc_exec.sh <script.sh> [args]"`
+(`scripts/wsl_dfc_start.sh` pour le recréer). **Piège** : les shells d'agent posent `PYTHONUTF8=1` — décoder
+explicitement les sorties d'outils Windows (`encoding="oem"`), et `powercfg /q` depuis Git Bash exige
+`powershell -NoProfile -Command "…"`.
 
 ---
 
-### WS-C — Compilateur LLM custom DFC 5.5.0 : casser le mur `2 048 tokens` & viser `7B INT4` — **Priorité P2 (R&D, haut risque)**
-- **Contexte vérifié** ✔ : Docker `hailo_ai_sw_suite_2026-10:1` fonctionne (`ugen300_dfc` actif). Hailo ne fournit **aucun compilateur GenAI public** (forum, thread 19368) ; le compilateur communautaire `repos/hailo-10h-llm-compiler` est « hautement expérimental ». Mécanismes disséqués dans `custom_models/llm_compiler/DISSECTION_REPORT.md` et `repos/hailo-10h-llm-compiler/docs/findings/`.
-- **Où en est réellement le compilateur** ✔ (d'après ses propres findings) :
-  - Modèles **cohérents sur le silicium** : `hidden ≤ 288` uniquement (TinyStories-25M, tinyllama-15M), cache de **128 tokens**, KV exact vs FP32 (8/8).
-  - **Plus gros modèle ayant tourné** : `Qwen2.5-0.5B-Instruct` (24 couches, `hidden=896`, `VOCAB=151936`) — compilé, servi via GenAI, mais **dégradé : cos préfill `0,858`, argmax faux**.
-  - **Échecs** : tous les checkpoints `hidden ≥ 576` (SmolLM2-135M compilé en 4 h 16 mais dégradé ; TinyMistral-248M, llama-160m…) ; `Qwen3-0.3B-distil` (`hidden=1024`) : placement lm_head infaisable.
-  - **Findings** : #4 (masque) ✔ fixé en pipeline, validé en émulateur ; #5 (`prefill_input_tokens_count`) ✔ ; #9 : la moitié `format_conversion` des couches `cache` ✔ validée sur silicium, la moitié « cache non expansé » = expérience optionnelle (⚠ « ÷4–÷6 » introuvable) ; #12 (lm_head shardé) ✔ ; #17 (`allocator_param(enable_auto_spatial_reshapes=False)` : `__tbt` 1 h 22 → 15 min sur SmolLM2-135M ✔, mais la même compile échoue ensuite sur `__prefill` « Reshape input/output factor is not supported » — ouvert).
-- **Ce que le plan d'origine affirmait à tort** ✗ : la « cause racine » n'est **pas** identifiée (#14/#16 « open ») ; la recette avancée `hailo-llm.alls` a été mesurée **moins bonne** que la recette par défaut sur TinyStories ; l'effet de `quarot`/`token_equalization`/`a16_w16` sur `hidden ≥ 576` n'a **jamais** été testé.
-- **Fichiers concernés** : `custom_models/llm_compiler/` (dont le runtime hôte `har_cache_rewrite.py`, `multi_group_kv.py`, `WISHLIST369_RECIPE.md` ✔), `repos/hailo-10h-llm-compiler/pipeline/`, `recipes/hailo-llm.alls` (toutes les directives citées y existent ✔), `custom_models/llm_compiler/reference/qwen2_1.5b_instruct_compilation.alls` (placement) et `reference/qwen2_1.5b_instruct.alls` (quantification).
-- **Recette candidate** (directives ✔ présentes dans `recipes/hailo-llm.alls`, efficacité ⚠ à établir) :
-  - `s1–s3` : export matmul-trick (`AutoConfig`, GQA/MHA, biais QKV, QK-Norm, last-position slice) + chirurgie `lm_head_split` (N=4 par défaut) + câblage direct du masque + clé `prefill_input_tokens_count`.
-  - `s4` (quantification) — **en A/B, une directive à la fois** : `ew_add_fusing=disabled`, `llm_modifications(conv_splits=4)`, `quarot`, `layer_norm_decomposition(token_equalization=enabled)`, `smart_softmax_stats(force_zero_centered=True, optimize_bias=enabled, MSE, use_saitama=True)`, `matmul_correction(zp_comp_block_3)`, `a16_w16` sur `input_layer1`/résiduels/SwiGLU/`final_slice`, `a8_w4` (`weight_group_size=128`) sur les projections, `a16_w4_a16` sur `down_proj`. **Ne pas activer `set_input_mask_to_softmax()`** ✔ (0,985 → 0,945 sur puce). `calibset_size=64` sur texte réel, positions `[0..SEQ)`, `compilation_only=True, compressed=True`.
-  - `s6` : ne compiler que `__prefill` et `__tbt` ; `allocator_param(enable_auto_spatial_reshapes=False)` ✔ ; `format_conversion` sur toutes les couches `io_type == "cache"` ✔ ; scoping `block0__..block{L-1}__` + `spatial_reshape(..., collapse=True)` + `mirror()` calqué sur `reference/qwen2_1.5b_instruct_compilation.alls`.
-- **Jalons séquentiels (validation sur silicium UGen300 à chaque jalon)** :
-  0. **Jalon C0 — trancher l'hypothèse quantification** (nouveau, le plus important) : sur un checkpoint `hidden=576–896` (SmolLM2-135M ou Qwen2.5-0.5B), A/B directive par directive en mesurant le cos préfill. Si aucune directive ne bouge `0,858`, la cause est ailleurs (topologie/placement) et **il faut le savoir avant d'investir** dans C1–C4.
-  0b. **Jalon C0b — mécanique KV multi-chunk** (parallèle, indépendant de la qualité) : première compile DFC d'un chunk KV de **3 blocs max** avec `har_cache_rewrite.py` (offset des `cache_id`, net par chunk) et `multi_group_kv.py` (runtime ✔ selftesté) ; valider sur TinyStories-25M en 2 chunks chaînés, sortie exacte vs mono-bloc ; résoudre le handoff préfill→tbt (aujourd'hui contourné par `mode="tbtonly"`).
-  1. **Jalon C1** : `Qwen2.5-0.5B-Instruct` — préfill **cos ≥ 0,99** (aujourd'hui `0,858`) et génération cohérente.
-  2. **Jalon C2** : `Llama3.2-1B-Instruct` ou `Qwen2.5-1.5B-Instruct` avec `cache_size=4096` puis `8192` (+ YaRN) → needle-in-a-haystack 100 % à 4k/8k.
-  3. **Jalon C3** : `Ministral-3B` avec `sliding_cache_size=2048/4096`.
-  4. **Jalon C4** : `Qwen2.5-7B-Instruct` W4A8/GPTQ (`~4,5 Go` de poids + `~0,4 Go` de KV 8k ≈ `5,8–6,2 Go < 7,4 Go` — arithmétique plausible ✔, mais à deux ordres de grandeur de l'état actuel).
-- **Critères d'acceptation (DoD)** : `.hef` validés sur le dongle via `bench/bench_genai_limits.py context-scaling` étendu à `4096/8192`, JSON dans `bench/results/custom_llm_*.json`.
+## 4. Tickets
+
+### 4.0 Z — Quick wins sans matériel
+
+#### Z1 · `ugen300 serve --api-key` / `--cors-origin` · ⬜ [H] S
+**But** : les deux options n'existent que via `python -m ugen300.server` (`main()` L1371-1372, repli `UGEN_API_KEY`
+L1404) ; `ugen300 serve` ne les transmet pas.
+**Entrées** : `ugen300/cli.py` parser `serve` L156-168 ; `cmd_serve` L37-59 (appel `create_server(...)` L39-50).
+**Étapes** : 1) ajouter `ps.add_argument("--api-key")` et `ps.add_argument("--cors-origin", default="*")` ; 2) les
+passer à `create_server(api_key=…, cors_origin=…)` ; 3) test : lancer `cli.cmd_serve` en mock et vérifier qu'une
+requête sans `Authorization` renvoie 401.
+**Fin quand** : `ugen300 serve --model mock-llm.hef --api-key toto` → 401 sans clé, 200 avec ; suite verte.
+
+#### Z2 · Dépendances déclarées · ⬜ [H] S
+**But** : `faster-whisper` et `av` sont importés paresseusement (`ugen300/transcribe.py` L44-49, L112) mais
+déclarés nulle part ; `requirements.txt` ne les épingle pas.
+**Étapes** : ajouter `faster-whisper>=1.0` et `av>=12` à l'extra `stt` de `pyproject.toml` (L15-20) et au profil
+TOOLING de `requirements.txt` ; `ct2-transformers-converter` vient avec ctranslate2.
+**Fin quand** : `pip install -e ".[stt]"` suffit pour le backend `host` ; `ugen300 doctor` toujours vert en CI.
+
+#### Z3 · Hygiène `bench/` et tests · ⬜ [H] S
+**Entrées** : one-off dans `bench/` (`probe.py`, `tryopen.py`, `probe_big_512p.py`, `test_*.py` hors unittest,
+`ugeng300_monitor.py`, `ugeng300_scheduler.py`, `bench_single_session.py` déprécié) ; une cinquantaine de `.log`/`.out` non suivis ;
+**`tests/test_ugen300_audit.py` : `if __name__ == "__main__": unittest.main()` au milieu du fichier (L214-215)**
+— lancé seul, le fichier n'exécute que la moitié des classes.
+**Étapes** : déplacer les one-off vers `bench/attic/` (ou supprimer), remonter le bloc `__main__` en fin de fichier,
+supprimer les logs, remplacer les chemins en dur de `bench/` (`probe.py:27`, `tryopen.py:3`, `test_french_model.py:4`,
+`test_qwen3_asr_fr.py:15-16`, `test_ugen300_mem0_integration.py`, `ugeng300_monitor.py:20`, `ugeng300_scheduler.py:21,31`)
+par `Path(__file__).resolve().parent`.
+**Fin quand** : `python tests/test_ugen300_audit.py` exécute 40 tests ; `grep -rn "Users.Arnaud\|home/mini" bench/` vide.
+
+#### Z4 · Scripts PowerShell sûrs · ⬜ [H] M
+**Entrées** : `Get-Process python … | Stop-Process -Force` dans **6** scripts — `kill_and_run_night.ps1`,
+`flash_recover.ps1`, `night_bench.ps1`, `on_replug.ps1`, `register_night_task.ps1`, `watch_reboot_and_bench.ps1` ;
+chemins `C:\Users\Arnaud\…` dans **14 des 19** `scripts/*.ps1` ; leftovers de décembre (`bench_when_ready`,
+`diag_on_replug`, `provision_and_bench`, `run_bench_elevated`, `swap_image_and_restart`, `watch_replug`,
+`watch_reboot_and_bench`, `kill_and_run_night`, `flash_recover`, `on_replug`, `register_night_task`, `stop_hailo_service`,
+`cleanup_unbind`, `wsl_check.sh`, `wsl_step9.sh`, `wsl_dfc_probe.sh`, `wsl_dfc_fix.sh`…).
+**Étapes** : 1) remplacer chaque kill aveugle par un ciblage de ligne de commande (`Get-CimInstance Win32_Process`
+filtré sur `run_all.py|bench_` et en excluant `$PID`) ; 2) remplacer les chemins par `$PSScriptRoot\..` ; 3) créer
+`scripts/attic/` et y déplacer les leftovers (à conserver : `restart_device.ps1`, `restart_hailo.ps1`,
+`restart_module.ps1`, `watchdog.py`, `wsl_dfc_start.sh`, `wsl_dfc_exec.sh`, `scripts/windows/configure_usb_power.ps1`,
+les `download_*`, `register_runner_task.ps1`, `elevated_runner.ps1`, `elev.sh`).
+**Fin quand** : `grep -rn "Get-Process python" scripts/` vide ; `grep -rln "Users.Arnaud" scripts/*.ps1` vide.
+
+#### Z5 · Rapports et benchs résiduels · ⬜ [H] M
+| Fichier | Correction |
+|---|---|
+| `bench/build_master_report.py` | `host.json` obligatoire (`load_json` L70-71) → optionnel ; `genai_vlm_3models_deep.json` chargé (L203-205) mais jamais utilisé ; `next()` sans défaut (L337-346) ; prose « ~7,4 tok/s » pour Qwen3-1.7B → 4,87 mesuré ; compteurs en dur (L252) |
+| `bench/bench_multinet.py` | profondeur async fixe 8 (`async_rate(..., depth=8)` L56) → profondeur par modèle |
+| `bench/bench_vad_stt.py` | YAMNet en synchrone (L148) ; `mask_to_segments` sans bornage (L107) ; silence pur mal géré (seuil relatif L86-87) ; `wave.open` sans `with` (L34) |
+| `apps/npu_rag.py` | `overlap=80` déclaré, jamais utilisé (L25) ; dépend de `torch` → `ugen300.embeddings.NpuEmbedder` |
+**Fin quand** : chaque script relancé produit son JSON sans exception ; chiffres en dur supprimés ou sourcés.
+
+#### Z6 · Manifeste de modèles + `ugen300 models pull` · ⬜ [H] M
+**Entrées** : `scripts/download_models*.sh` (4 scripts) + `download_zoo_suite.py` + `dl_community.py` — **aucune
+vérification de somme**. URL : Zoo `https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/<name>.hef`,
+GenAI `https://dev-public.hailo.ai/v5.5.0/blob/<Name>.hef`, communauté HF.
+**Étapes** : `models/manifest.json` (nom, catégorie, url, sha256, taille) ; `ugen300 models pull [nom]` dans
+`cli.py` (L151) avec reprise `.part` et vérification SHA-256 ; génération du manifeste depuis les fichiers présents
+(`sha256sum` des 231 HEFs de `models/zoo_bench/` + 25 de `models/vision/` + 15 GenAI).
+**Fin quand** : `ugen300 models pull yolov8n` télécharge, vérifie et refuse un fichier corrompu (test avec un faux hash).
 
 ---
 
-### WS-D — Extension C++ `ugen300_native` — **Priorité P1** (le diagnostic USB est terminé ✔)
-- **API C++ présentes dans les headers et absentes du binding Python** ✔ (`C:\Program Files\HailoRT\include\hailo\genai\`) :
-  - `LLMGeneratorCompletion::abort()` (`llm/llm.hpp`) — interruption instantanée (barge-in).
-  - toute l'API **write-then-generate** : `LLMGenerator::write()` ×2 + `generate()`, `VLMGenerator`, `LLM::create_generator_params()` / `create_generator()` — piste pour un **préfill par morceaux natif** (à inspecter avant de promettre).
-  - `VLM::generate_from_embeddings(prompt, image_embeddings)` ×2 (`vlm/vlm.hpp`) — injection d'embeddings visuels pré-calculés.
-- **Plafond `save_context` : diagnostic terminé** ✔ (31/12) — blob de taille fixe, 63–75 Mo/s en save et 42–61 en load sur tous les modèles (Llama-1B 50,73 Mo ; Qwen3-4B 180 Mo, soit 3,0 s / 3,8 s ; VLM-2B 140 Mo), alors que le chargement HEF tourne à ≥ 438 Mo/s. **Sept configurations de knobs `HAILO_*` testées sans effet** (`HAILO_ENABLE_IDLE_OPT` 0/1, `HAILO_ALIGNED_CCWS_MAPPED_BUFFER_SIZE` 64/256 MiB, `HAILO_CACHE_DESC_LISTS_COUNT=1024`, `HAILO_DISABLE_ALIGNED_CCWS`, `HAILO_DISABLE_NOTIFICATION`). Variables existantes mais non testées : `HAILO_DISABLE_MULTIPLEXER_INTERNAL`, `HAILO_DISABLE_PP`, `HAILO_FORCE_CONF_CHANNEL_OVER_DESC`, `HAILO_FORCE_INFER_CONTEXT_CHANNEL_OVER_DESC`, `HAILO_HW_INFER_BOUNDARY_CHANNELS_OVER_CCB`, `HAILO_CUSTOM_DMA_ALIGNMENT` ; logs : `HAILORT_CONSOLE_LOGGER_LEVEL`. Verdict : goulot **côté firmware/module** — rien à gagner côté hôte, la tâche « rapport sur la cause exacte » est close.
-- **Tâches** :
-  1. Module `pybind11` minimal (`native/`, lié à `libhailort.lib`) exposant `abort()` et `generate_from_embeddings()`.
-  2. `abort()` branché dans le serveur : `POST /v1/abort` + coupure du stream SSE à la déconnexion client. Aujourd'hui, sur une déconnexion SSE, le superviseur **draine le reste de la génération** (`server.py`, `chat_stream`, « drain remainder so IPC stays synchronized ») : le NPU continue de décoder jusqu'à `max_tokens` avant de servir la requête suivante — c'est le gain concret du barge-in.
-  3. Cache d'embeddings visuels + VLM haute résolution par 4 tuiles via `generate_from_embeddings()`.
-  4. Évaluer `LLMGenerator::write()` comme préfill incrémental natif (remplacerait le contournement « contexte persistant »).
-- **Critères d'acceptation (DoD)** : `abort()` interrompt un stream long en **< 50 ms** sans corrompre le KV-cache (génération suivante correcte) ; test métal dans `bench/results/native_abort.json`.
+### 4.1 S — Reconnaissance vocale (le plus gros gain fonctionnel)
+
+**Ligne de base mesurée sur `bench/audio/{en,fr}_{5s,30s,60s}.wav` (références `.txt`, langue `.lang`)**
+
+| Pipeline | Encodeur | Décodeur | Vitesse | WER EN | WER FR | Source |
+|---|---|---|---|---|---|---|
+| hybride v2 (`bench_whisper_hybrid_v2.py`, `transcribe.py`) | b00-05 NPU + b6-11 torch FP32 | CT2 INT8 | 15,8–22,3× RT | 0–32,6 % | 16,7–40,9 % | `unlock_whisper_small_hybrid_v2.json` |
+| NPU complet + HF (`whisper_small_npu_eval.py`, modèle FR fine-tuné) | **b00_05 + 6 HEFs QuaRot b6–b11, 59 ms / 10 s** | HF torch (CPU) | 3,4–4,9× RT | 0–3,5 % | 11–21 % | `stt_whisper_small_fr_npu.json` |
+| Parakeet TDT 0.6B (6 HEFs) | NPU | NPU (7,6 ms/appel) | 8,7–11× RT | 0–2,6 % | 27,6–30,2 % | `stt_fluid_parakeet_tdt.json` |
+| Turbo hybride | b00-15 NPU + b16-31 FP32 | CPU | 3,0–4,2× RT | 2,3–3,5 % | 14,3–31,8 % | `stt_whisper_turbo_hybrid.json` |
+| faster-whisper CPU (`fw_*_ct2`) | CPU | CT2 | 10,7× (small) | — | ≈ Medium-module | mémoire 16/12 |
+
+Les HEFs QuaRot de Small existent déjà sur disque (`custom_models/_downloads/whisper_small_enc_chunks_quarot/b{6..11}_{b}/build/wtsm_encq_b{b}_{b}.hef`,
+6,8–7,4 Mo chacun, rapport `fp32_fold_cos ≈ 0,99999`, `out_peak ≈ 790`) : **aucune compilation ni export n'est
+nécessaire pour le ticket S1.**
+
+#### S0 · Matrice STT unifiée · ⬜ [W] M
+**But** : une seule table, mêmes clips, même WER (`bc.wer` + `bc.normalize_text`), même xRT, tous backends.
+**Entrées** : `bench/bench_common.py` (`AUDIO` L22, `wer` L172, `normalize_text` L161, `save` L138, `fail` L145,
+`exit_now` L106) ; patron de bench : `bench/bench_whisper_penalty.py` (verrou, `Speech2Text`, `bc.save`,
+`bc.exit_now()`).
+**Étapes** : 1) écrire `bench/bench_stt_matrix.py` qui **agrège d'abord les JSON existants** (lignes du tableau
+ci-dessus) en `bench/results/stt_matrix.json` ; 2) ajouter un mode `--run <backend>` qui lance chaque backend dans
+un sous-process (règle 12 : les backends CT2 CPU dans un process sans device, les backends module dans un process
+avec device, comme `run_all.py`) ; 3) backends : `module-small`, `module-medium` (`models/genai/Whisper-{Small,Medium}.hef`
+via `Speech2Text`), `fw-small|medium|turbo` (`FasterWhisperTranscriber`), `hybrid-v2`, `npu-enc-hf`, `parakeet`.
+**Fin quand** : `stt_matrix.json` contient 6 clips × N backends avec `x_rt`, `wer`, `n` ; le README cite ce fichier.
+
+#### S1 · Whisper-Small : encodeur 100 % NPU + décodeur CTranslate2 · ⬜ [W] M · après S0
+**But** : joindre la qualité du pipeline NPU complet (WER FR 11–21 %) à la vitesse du décodeur CT2.
+**Entrées** : `custom_models/whisper_fr_finetune/whisper_small_npu_eval.py` (stem hôte → `wtsm_enc_b00_05.hef` →
+rotation → 6 HEFs QuaRot → contre-rotation → `ln_post` → décodeur ; découpe `split_audio_smart`) ;
+`ugen300/stt.py` `CTranslate2WhisperDecoder` L61, `decode()` L82-89 ; `custom_models/whisper_turbo/whisper_turbo_hybrid.py`
+`split_audio_smart` L49 ; `custom_models/whisper_turbo/whisper_turbo_quarot_eval2.py` `run_stages` L60 (sous-process) ;
+`custom_models/_downloads/fw_small_ct2`.
+**Étapes** :
+1. Créer `bench/bench_whisper_small_npu_ct2.py` à partir de `whisper_small_npu_eval.py` : remplacer le décodeur HF
+   (`hf.generate`) par `CTranslate2WhisperDecoder(ct2_dir, compute_type="int8")`. **Légal** : ce process n'ouvre jamais
+   le VDevice (les HEFs tournent dans les sous-process de `run_stages`).
+2. Cohérence de modèle — le LoRA FR touche l'attention de **l'encodeur et du décodeur**
+   (`finetune_whisper_small_fr.py` L4, L76-77) : mesurer en A/B (A) `fw_small_ct2` (OpenAI small) et (B) le
+   fine-tuné converti : fusionner (`merge_and_unload()`) puis `ct2-transformers-converter --model <fusionné>
+   --output_dir custom_models/_downloads/fw_small_fr_ct2 --quantization int8`. Garder le meilleur WER.
+3. Garder VAD + `split_audio_smart` ; mesurer xRT et WER sur les 6 clips → `bench/results/stt_whisper_small_npu_ct2.json`.
+4. Comparer à `stt_whisper_small_fr_npu.json` (même encodeur, décodeur HF).
+**Fin quand** : xRT ≥ 12 (vs 3,4–4,9), WER FR ≤ 22 %, WER EN ≤ 4 % sur les 6 clips ; JSON écrit.
+**Pièges** : `run_stages` lance un process par groupe d'HEFs (coût fixe de 1 à 3 s → pénalise les clips courts,
+c'est normal en bench, réglé en serveur par S2) ; jamais de CT2 dans un process qui a ouvert le VDevice.
+
+#### S2 · Serveur : backend STT `npu-encoder` (le worker NPU encode, le process STT décode) · ⬜ [W] L · après S1
+**Entrées** : `ugen300/server.py` — worker `cmd == "transcribe"` L386, `get_transcriber` L298-309, warm-up
+L329-337, patron InferModel dans le worker L402-440, process STT `_stt_worker_main` L536-594 (cmd `transcribe`),
+`_resolve_stt_architecture` L828-848, `_spawn_stt_worker_unlocked` L850-882, `WorkerSupervisor.transcribe` L910-954,
+`--stt-backend` L1374 ; `ugen300/transcribe.py` `HybridWhisperTranscriber` L130 (`_encode_window` L210) ;
+`ugen300/cli.py` L165 ; test modèle `TestTranscriptionsEndpoint` (`tests/test_ugen300_audit.py` L324-363).
+**Étapes** :
+1. `ugen300/transcribe.py` : `class NpuEncoderWhisperTranscriber(HybridWhisperTranscriber)` — configure aussi les 6
+   HEFs QuaRot (même patron que L158-176 : `create_infer_model`, UINT8 entrée / FLOAT32 sortie, `configure`,
+   bindings, `keep`) ; `_encode_window` = stem → b00_05 → rotation → 6 × QuaRot → contre-rotation → `ln_post` ;
+   publique `encode_windows(audio, language) -> list[np.ndarray]` (float16, `[500, 768]` par fenêtre de 10 s).
+2. Worker NPU : nouveau `cmd == "stt_encode"` → `{"event": "stt_embeddings", "enc": [b64…], "shape": [500, 768], "language": …}`.
+3. Process STT : nouveau mode `--stt-worker decode` — charge `CTranslate2WhisperDecoder` ; `cmd == "decode"` avec
+   `{enc_b64, language}` → `{"event": "transcription", "text", …}`.
+4. `WorkerSupervisor.transcribe()` : backend `npu-encoder` → `_worker_request(payload, event="stt_embeddings")`
+   puis envoi au process STT ; `--stt-backend npu-encoder` dans `server.py` et `cli.py`.
+5. Test mock (patron L324-363) : requête multipart → réponse contenant `backend: npu-encoder-whisper-small:ct2`.
+**Fin quand** : `curl -F file=@bench/audio/fr_30s.wav -F language=fr http://127.0.0.1:8470/v1/audio/transcriptions`
+donne WER ≤ 22 % et xRT ≥ 12 sur les 6 clips ; tests verts ; résultat `bench/results/stt_server_npu_encoder.json`.
+**Pièges** : 1 Mo par fenêtre en float16+base64 (`MAX_REQUEST_BYTES` = 16 Mo) → V5 si besoin ; 7 HEFs = 7 contexts
+USB de plus (~64 max, partagés avec le LLM et la vision) ; CT2 reste interdit dans le worker (règle 12).
+
+#### S3 · Parakeet : sortie native + async · ⬜ [W] M · après S0
+**Entrées** : `bench/bench_fluid_parakeet.py` — float32 forcé L44-47, appel synchrone L60 (`self.cm.run([self.bindings], 30000)`) ;
+HEFs `models/community/fluid_speech_pro/nets/{front,cleaner,enc00,enc01,enc02,decoder}.hef` ; timings actuels :
+encodeur ≈ 390 ms par fenêtre de 10 s, décodeur 7,6 ms par appel (34–41 appels par fenêtre) → le temps se partage
+~50 % encodeur / ~45 % décodeur.
+**Étapes** : 1) retirer `set_format_type(FormatType.FLOAT32)`, garder le format natif (uint8/int16) et appliquer
+`quant_infos` (scale/zp) côté hôte — patron `bench_whisper_hybrid_v2.py` L71-78 ; 2) async sur
+`front/cleaner/enc00-02` (`run_async` + `wait_for_async_ready`, callback capturant `completion_info.exception` —
+patron `ugen300/vision.py` `infer_batch_async` L281-335) ; 3) bench → `bench/results/stt_fluid_parakeet_native.json`.
+**Fin quand** : EN ≥ 13× RT sur `en_30s`/`en_60s`, WER EN ≤ 2,6 % (inchangé). Gain attendu ~15–20 % (l'appel
+synchrone coûte 12–25 ms d'USB par net, le décodeur reste séquentiel).
+
+#### S4 · Parakeet en français : diagnostiquer 27–30 % de WER · ⬜ [W] S·M
+**Étapes** : 1) lire les transcriptions du champ `transcript` de `stt_fluid_parakeet_tdt.json` et les comparer aux
+`.txt` ; 2) hypothèses à trancher une à une — silences longes → hallucinations (tester VAD + découpe par segment),
+langue non précisée, chiffres vs nombres écrits (piège connu : plier via `bc.normalize_text`), casse/ponctuation.
+**Fin quand** : cause identifiée ; soit WER FR ≤ 20 %, soit conclusion « réservé à l'anglais » et routage automatique
+EN → Parakeet / FR → Whisper dans `/v1/audio/transcriptions`.
+
+#### S5 · Whisper-Large-v3-Turbo : queue `b16–b31` en ONNX Runtime + décodeur CT2 turbo · ⬜ [W] L
+**Entrées** : `custom_models/whisper_turbo/whisper_turbo_hybrid.py` (`HailoEncoder` L76, `decode_cpu` L115,
+`transcribe_hybrid` L140) ; `whisper_turbo_quarot_eval2.py` (`run_stages` L60, HEFs `wturbo_enc_b00_07.hef`,
+`wturbo_enc_b08_15.hef`) ; `custom_models/_downloads/fw_turbo_ct2` ; poids `custom_models/_downloads/whisper_openai_pt/large-v3-turbo.pt`.
+**Impasse à ne pas retenter** ✔ : blocs 16–31 en HEF QuaRot 2-blocs → cos 0,049 (`stt_whisper_turbo_quarot_2blk.json`).
+**Étapes** : 1) exporter les blocs 16–31 depuis le `.pt` (openai-whisper) en ONNX opset ≥ 13, entrée `[1,500,1280]`
+fixe ; valider cos > 0,999 vs torch ; 2) ORT FP32 → ms/bloc vs torch FP32 ; 3) INT8 dynamique
+(`onnxruntime.quantization.quantize_dynamic`, poids per-channel) → **cos par bloc** (sink ±278 au bloc 20 : si un
+bloc s'effondre, le laisser en FP32) ; 4) décodeur `fw_turbo_ct2` ; 5) bench 6 clips → `stt_whisper_turbo_hybrid_v3.json`.
+**Fin quand** : ≥ 8× RT, WER EN ≤ 4 %, FR ≤ 16 %.
+
+#### S6 · `apps/voice_qa.py` sur le pipeline S1 · ⬜ [W] S · après S1
+**Entrées** : `apps/voice_qa.py` `stt_hybrid` L66 (VAD → `split_audio_smart` → `run_stages` → queue FP32 → décodeur HF).
+**Étapes** : remplacer queue FP32 + décodeur HF par le pipeline S1 ; garder `--host-only` (L186). **Fin quand** :
+`python apps/voice_qa.py bench/audio/fr_30s.wav` affiche xRT ≥ 12 et WER ≤ 22 %.
 
 ---
 
-### WS-E — Écosystème Audio/Vision additionnel & compilation DFC — **Priorité P2/P3**
-- **Tâches indépendantes (parallélisables)** :
-  1. **Parakeet TDT 0.6B** ✔ (`bench/bench_fluid_parakeet.py`, 6 HEFs) : aujourd'hui en **float32 forcé et synchrone** ; EN `8,7–11,0× RT` (WER 0–2,6 %), FR `9,4–10,1× RT` mais **WER 27,6–30,2 %** sur 30/60 s → réservé à l'anglais. Passer en natif `UINT8/INT16` + pipeline async sur `enc00–02` → cible `13–15× RT` EN.
-  2. **TTS hybride Kokoro-82M** ✔ (`models/community/kokoro_82m_enc/`) : `cos moyen 0,724` sur 16 échantillons (min 0,547, max 0,800, `kokoro-eval-results.json`). Extraire `kokoro-pre.onnx` / `kokoro-post.onnx` (vocoder en ORT INT8 CPU), recalibrer l'encodeur ALBERT NPU sur de vraies séquences `misaki` → cible `cos > 0,90`.
-  3. **Moonshine-Base NPU** ✔ : `models/community/kokoro_82m_enc/recipe/compile_moonshine_ruvector.py` existe ; le parse DFC échoue sur `UnsupportedSoftmaxLayerError` → re-exporter depuis PyTorch avec eager attention + `OldMHA` rank-4 + RoPE matmul-trick.
-  4. **Export Ultralytics natif** : `custom_models/export_onnx.py` ne sait aujourd'hui que `timm` ✔ (le mode `ultralytics <weights.pt>` est **à créer**) : troncature des nœuds `cv2`/`cv3` (`YOLO26 one2one` NMS-free ou `YOLOv8/11` + `nms_postprocess`), calibration *letterbox* ; ajouter le **build guard anti-`optimization_level=0`** dans `scripts/dfc/compile.sh` (n'existe pas ✔ — sans GPU le DFC se met silencieusement au niveau 0).
-  5. **Multi-Net `ClientRunner.join()`** ✔ (`custom_models/tools/join_two_hars.py`) : passer de `optimization_level=0` à `1`, ajouter la `normalization` par scope ; mesurer le gain (le « +40,3 % » d'origine ⚠ n'est adossé par rien).
-  6. **GPU cloud 2 h (RunPod/Vast.ai)** 🔒 (coût) : compiler les modèles vision custom en DFC niveaux 2/3/4 (AdaRound) → cible ≥ 95 % d'accord (vs ~70–72 % au niveau 1 ⚠).
-  7. **Piste** (non vérifiée) : exposer le reranker MS-MARCO déjà benché sur NPU comme `/v1/rerank` pour un RAG 100 % NPU via le serveur.
+### 4.2 V — Serveur & vision
+
+**Patron d'un nouvel endpoint** (relevé du code) : bloc `if self.path == "/v1/xxx":` dans `do_POST` de
+`create_server()` (`ugen300/server.py`, modèle `/v1/vision/infer` L1179-1188) → `body = self._read_json()` →
+méthode `WorkerSupervisor.xxx()` qui appelle `self._worker_request(payload, event="xxx", timeout_s=…)` (L899-908) →
+branche `cmd == "xxx"` dans `_worker_main` (L402-455) qui répond `{"event": "xxx", …}` ou `{"event": "error", …}` →
+échelle d'erreurs du `/v1/vlm/analyze` (L1206-1212) : `ModelNotFoundError` 404, `RuntimeError` 409, autre 500,
+`WorkerTimeout` 504. **Test** : `_server()` de `TestVisionVlmEndpoints` (L476-486, `create_server(host="127.0.0.1",
+port=0, model="mock-llm.hef")`), `_png_b64()` L488-497, `try/finally: server.shutdown(); sup.shutdown()`.
+
+#### V1 · Endpoints vision métier · ⬜ [W] L
+**But** : le serveur n'expose que la détection YOLO ; `models/vision/` contient 25 HEFs prêts.
+**Entrées** : `ugen300/postprocess.py` (`decode_yolo_nms`, `ctc_greedy_decode`, `tile_blend`, `l2_normalize`) ;
+`ugen300/vision.py` (`prepare_image` L250, `infer` L259, `infer_batch_async` L281) ; `_find_vision_hef` L515-521 ;
+HEFs : `yolov8s_pose`, `yolov8m_pose`, `paddle_ocr_v6_small_detection`, `paddle_ocr_v6_small_recognition`,
+`yolo26s_seg`, `depth_anything_v2_vits`, `real_esrgan_x2`, `zero_dce`, `dncnn_color_blind`, `scrfd_10g`,
+`arcface_mobilefacenet`, `hand_landmark_lite` ; images de test `bench/assets/zidane.jpg`,
+`bench/assets/vlm_real/images/invoice_2024_001.jpg`.
+**Étapes** : 1) `POST /v1/vision/infer` accepte `task` (`detect|pose|segment|depth|restore|ocr|face`) ; 2) sonder
+sur le métal la forme de sortie de chaque HEF (une inférence, modèle `bench/probe_yolov8n_nms.py`) et écrire les
+postprocesseurs manquants dans `postprocess.py` (`decode_pose_nms` — même vecteur plat 501 avec 17 clés par boîte,
+à confirder ; masques de `yolo26s_seg` ; `ctc_greedy_decode` avec le charset PaddleOCR) ; 3) worker : `task` dans
+`cmd == "vision_infer"` ; 4) tests mock + test métal.
+**Fin quand** : `task=pose` sur zidane → 17 clés pour 2 personnes ; `task=ocr` sur l'invoice → texte lisible ;
+`bench/results/vision_tasks.json` ; tests verts.
+
+#### V2 · `image_url` dans `/v1/chat/completions` · ⬜ [W] M
+**Entrées** : `chat_stream` L979 ; `VLMEngine.analyze` (`ugen300/llm.py` L845) ; garde « no VLM resident » L442-445.
+**Étapes** : extraire les `image_url` (data URL base64) des messages, les retirer, router vers `vlm_analyze` si le
+VLM est résident, sinon 409 `wrong_engine_resident` (ou hot-swap si `model` est un `-vl`). Test mock
+`TestLLMAndKV.test_vlm_engine_mock` (L126-130).
+**Fin quand** : une requête OpenAI SDK avec `image_url` renvoie une description ; sans VLM → 409 ; tests verts.
+
+#### V3 · Robustesse : erreur 6 → respawn du worker · ⬜ [W] S
+**Entrées** : `_worker_main` sortie fatale L506-512 ; `_ensure_worker_unlocked` L797-805 ; `_TRANSIENT_ERRORS`
+(`ugen300/device.py` L37-45) ; fait ✔ règle 11.
+**Étapes** : traiter comme fatale toute `HailoRTInvalidOperationException` survenue pendant `chat`/`vlm_analyze`
+(`os._exit(1)` → respawn automatique) ; test mock : worker tué en cours de requête → `recover_count == 1` et
+requête suivante servie.
+**Fin quand** : le test passe ; scénario reproduit sur le métal (deux requêtes concurrentes → la 3ᵉ est servie).
+
+#### V4 · WebSocket `/v1/ws/live` · ⬜ [W] L — caméra `Vision → Crop → VLM` et voix `VAD → STT → LLM` en phases
+alternées (règle 8). **Fin quand** : un client `websockets` reçoit des détections puis une description VLM ; test mock.
+
+#### V5 · IPC zéro-copie · ⬜ [W] M — `multiprocessing.shared_memory` pour les images et les embeddings STT entre
+Superviseur, Worker NPU et process STT. **Fin quand** : `/v1/vision/infer` sur une image 4K ne passe plus par du
+JSON base64 ; latence −X % mesurée (`bench/results/server_ipc.json`).
+
+#### V6 · `bench/bench_vs_hailo_ollama.py` · ⬜ [W] M
+**Entrées** : `C:\Program Files\HailoRT\bin\hailo-ollama.exe` (0.5.1, lit `OLLAMA_HOST` — racine `hailo_ollama_serve.log`) ;
+le port 8000 est occupé par Docker → lancer avec `OLLAMA_HOST=127.0.0.1:8055`.
+**Étapes** : pour `Llama3.2-1B`, `Qwen3-1.7B`, `Qwen3-4B` : TTFT froid, TTFT KV-cache, tok/s, RAM SoC
+(`/v1/telemetry` vs `hailortcli fw-control` côté ollama — hors process Python, règle 9), temps de hot-swap.
+**Fin quand** : `bench/results/vs_hailo_ollama.json` avec `status`, `host`.
+
+#### V7 · Auto-recovery USB réel · 🔒 [W] M
+**Constat** ✔ : `scripts/restart_device.ps1` exige une session élevée et ne s'auto-élève pas ; `scripts/watchdog.py`
+(`--interval 60`, `--once`, log `notes/logs/watchdog.log`) l'appelle sans élévation → « Accès refusé » ;
+`restart_device.ps1` ne cible que `VID_0B05&PID_1D6F` (pas `17AB`). Le superviseur ne vérifie aucun type
+d'exception Hailo : une panne remonte seulement en chaîne (`"error"` → `RuntimeError`) ou par mort du worker.
+**Décision demandée à Arnaud** : (a) recréer une tâche planifiée élevée `UGen300Runner` (`scripts/register_runner_task.ps1`)
+déclenchée par `schtasks /run` ; (b) service Windows SYSTEM (P3) ; (c) ne rien installer (replug manuel).
+**Étapes (une fois (a) ou (b) choisi)** : dans `_ensure_worker_unlocked`, si le respawn échoue avec une chaîne
+`COMMUNICATION_CLOSED|LIBUSB|OUT_OF_PHYSICAL_DEVICES`, lancer le restart avec backoff exponentiel (3 tentatives) ;
+sous Linux `scripts/linux/recover_ugen300.sh` (usbreset, droits par `50-ugen300.rules`).
+**Fin quand** : module tué par une charge continue → serveur rétabli sans intervention ; `bench/results/auto_recovery.json`.
 
 ---
 
-### WS-F — Finitions produit, benchmarks résiduels & déploiement 24/7 — **Priorité P2**
-- **Tâches** :
-  1. Évaluer `generate_json_prefilled()` (SDK ✔) sur les 10 LLM (taux *first-pass valid* vs retry) ; tester `set_chat_template_kwargs({"enable_thinking": False})` sur un HEF qui émet des `<think>` (ex. `DeepSeek-R1-Distill-Qwen-1.5B`) — sans effet mesuré sur Qwen3-1.7B ✔.
-  2. **Réparer les scripts de bench/rapports restants** (état vérifié ✔ par lecture) :
-     - `bench/build_master_report.py` : `host.json` obligatoire (rendre optionnel), `genai_vlm_3models_deep.json` chargé mais jamais utilisé, `next()` sans valeur par défaut (StopIteration si un JSON manque), compteurs et chiffres en dur à resynchroniser (« ~7,4 tok/s » pour Qwen3-1.7B → 4,87 mesuré ; cas `medium` déjà corrigé).
-     - `bench/bench_multinet.py` : profondeur async fixe 8 pour tous les modèles → profondeur par modèle.
-     - `bench/bench_vad_stt.py` : YAMNet appelé en synchrone, `mask_to_segments` sans bornage à la longueur, silence pur mal géré (seuil relatif), `wave.open` sans `with`.
-     - `apps/npu_rag.py` : `overlap=80` déclaré mais jamais utilisé, dépend de `torch` → basculer sur `ugen300.embeddings.NpuEmbedder`.
-     - `bench/bench_single_session.py` : déprécié (bugs `temperature=0` / Llama corrigés ✔), à supprimer ou à rediriger vers `run_all.py`.
-  3. **Nettoyage & portabilité** ✔ : 52 fichiers `.log`/`.out` orphelins (16 racine, 36 `bench/`, tous non suivis) ; chemins hardcodés `C:\Users\Arnaud\…` / `/home/mini/…` dans **14 des 19** scripts `scripts/*.ps1`, 7 `scripts/dfc/*.sh`, 2 `scripts/linux/*.sh` et 7 fichiers `bench/` ; **six scripts `.ps1` contiennent `Get-Process python … | Stop-Process -Force`** (`kill_and_run_night`, `flash_recover`, `night_bench`, `on_replug`, `register_night_task`, `watch_reboot_and_bench`) — ils tueraient le serveur `ugen300` ou tout autre process Python : à remplacer par un filtrage sur la ligne de commande.
-  4. **Manifeste modèles + `ugen300 models pull`** (URLs S3 Zoo v5.5.0 / HF + SHA-256 ; n'existe pas ✔) + build wheel `ugen300-*.whl`.
-  5. **Services auto-boot** 🔒 : `scripts/windows/install_service.ps1` (`AtStartup`, SYSTEM) — c'est aussi ce qui rendrait l'auto-recovery de WS-B.3 possible sans UAC ; validation Ubuntu 24.04 de `scripts/linux/ugen300-server.service`, `watchdog.sh`, `preflight.sh`, `50-ugen300.rules`.
+### 4.3 N — Binding natif recompilé (`abort()`, `top_p/top_k`, `generate_from_embeddings`)
+
+**Constat** ✔ : `_pyhailort.cp312-win_amd64.pyd` est compilé avec **MSVC `_MSC_VER` 1929, pybind11 internals v5** ;
+une extension séparée devrait forcer le partage des internals (fragile). **Voie propre** : recompiler le binding
+depuis les sources HailoRT v5.5.0 et y ajouter les méthodes — procédure validée dans `docs/HAILORT-5.5.0-UPGRADE.md`
+L46-70 (`pip wheel .` dans `hailort/libhailort/bindings/python/platform`, `CMAKE_ARGS="-DLIBHAILORT_PATH=…
+-DHAILORT_INCLUDE_DIR=…"` ; sources `hailort/libhailort/bindings/python/src`). Absents du Python ✔ : `LLMGeneratorCompletion::abort()`
+(`llm.hpp` L281), `LLMGenerator::write()` (L313/L333), `LLM::create_generator_params()` (L376), les champs
+`top_p`, `top_k`, `frequency_penalty` de `LLMGeneratorParams` (L85), `VLM::generate_from_embeddings()` (`vlm.hpp`
+L147/L169 ; `MemoryView` dans `buffer.hpp` L227).
+
+#### N1 · Reconstruire le wheel `hailort` 5.5.0 pour Windows, sans modification · ⬜ [W] M
+**Étapes** : 1) télécharger l'archive publique `https://github.com/hailo-ai/hailort/archive/refs/tags/v5.5.0.tar.gz`
+dans un répertoire à part (`_dl/hailort-550/`, gitignoré — données externes : ne rien exécuter depuis ce dossier
+sans `-I`) ; 2) dans un « x64 Native Tools Command Prompt for VS 2022 » (Build Tools 17.14 installé ✔), avec le
+Python du `.venv` : `cd hailort-550/hailort/libhailort/bindings/python/platform` puis
+`set CMAKE_ARGS=-DLIBHAILORT_PATH="C:/Program Files/HailoRT/lib/libhailort.lib" -DHAILORT_INCLUDE_DIR="C:/Program Files/HailoRT/include"` et
+`pip wheel . -w ..\..\..\..\wheel550 --no-deps` (pybind11 est absent du `.venv` : l'installer ou laisser le
+CMakeLists le récupérer) ; 3) installer le wheel dans un venv **distinct** et comparer `pyhailort.py` + un run Llama
+(10,2 tok/s attendu) avant de toucher au `.venv` du projet.
+**Fin quand** : le wheel reconstruit charge Llama3.2-1B avec les mêmes performances ; procédure ajoutée à
+`docs/HAILORT-5.5.0-UPGRADE.md` (section Windows).
+
+#### N2 · Exposer `abort()` et les paramètres d'échantillonnage · ⬜ [W] M · après N1
+**Étapes** : 1) dans le binding (`bindings/python/src`, classe `LLMGeneratorCompletion`) ajouter
+`.def("abort", &LLMGeneratorCompletion::abort)` et exposer `LLMGeneratorParams` (`create_generator_params`,
+`generate(params, …)`, `top_p`/`top_k`/`frequency_penalty`) ; 2) `ugen300/llm.py` : `abort()` sur le stream en cours,
+`stop_tokens` conservés comme repli ; 3) serveur : `POST /v1/abort` + **coupure réelle du stream SSE à la
+déconnexion** (aujourd'hui `chat_stream` draine la génération jusqu'à `max_tokens`, L1004-1016 : le NPU continue de
+décoder pour personne) ; 4) test métal `bench/results/native_abort.json`.
+**Fin quand** : `abort()` interrompt en < 50 ms, la génération suivante est correcte (KV non corrompu) ; un client
+SSE qui se déconnecte libère le NPU immédiatement.
+
+#### N3 · `generate_from_embeddings()` + cache d'embeddings visuels · ⬜ [W] L · après N2 — un VLM haute
+résolution par 4 tuiles avec embeddings mis en cache. **Fin quand** : même question sur la même image : seconde
+réponse sans ré-encodage ; mesure `bench/results/vlm_embeddings_cache.json`.
+
+#### N4 · Évaluer `LLMGenerator::write()` comme préfill incrémental natif · ⬜ [W] M · après N2 — comparer au
+contournement « contexte persistant » (`LLMEngine._try_incremental`). **Fin quand** : cos/sortie identiques et
+latence mesurée ; conclusion notée dans ce document.
 
 ---
 
-### WS-G — Fondations mesurées (nouveau : adosser les chiffres restants) — **Priorité P1, dont une partie sans dongle**
-- **G1. img/s·W et tok/s·W** : lancer `bench/bench_soak_power.py --llm` sur la box Ubuntu, où `power_measurement()` s'active automatiquement (indisponible sous Windows, règle 17).
-- **G2. Lien USB** : `lsusb -t` sur la box Ubuntu (lit `5000M`/`10000M` en une seconde). Si le port/câble négocie 5 Gbps, un passage en 10 Gbps n'accélère que le chargement des gros HEF (Qwen3-4B 20 s, VL-4B), pas les transferts KV. Optionnel : `bench/bench_usb_throughput.py` (téléversement HEF + `save_context` + grosse sortie) pour une mesure reproductible.
-- **G3. Multi-process sous Linux 5.5.0** : mesurer `group_id="SHARED"` (2 puis 4 process) sur la box Ubuntu ; si deux `VDevice` coexistent, tester « 1 LLM brouillon + 1 LLM vérificateur » (*speculative decoding*) ou au minimum un serveur vision et un serveur LLM séparés.
-- **G4. Soak > 1 h** : la température glisse de 50 → 55,5 °C en 30 min sans effet sur les fps ✔ ; surveiller le seuil de throttling (~75 °C) et affiner le MTBF du drop USB avec `scripts/watchdog.py` (élévation requise 🔒).
-- **G5. Garde OOM** : recalibrer l'idle DRAM (`_reserved_dram_mb`, 351 → 511 Mo observés ✔) et dimensionner `KVCacheStore` avec la taille réelle des blobs (50,73 / 140 / 180 Mo ✔).
-- **G6. Convention de résultats** : seuls `unlock_llm_footprint.json` et les JSON de la relecture portent `status` + `host` ; compléter les autres `unlock_*.json` et supprimer les chiffres sans artifact du README si un run ne les reproduit pas.
+### 4.4 E — Écosystème (TTS, export, multi-net, rerank)
+
+| Ticket | But | Entrées réelles | Fin quand |
+|---|---|---|---|
+| **E1** ⬜ [W] L · Pipeline TTS Kokoro complet | mesurer la qualité **réelle** : le HEF actuel n'a jamais produit d'audio | `models/community/kokoro_82m_enc/kokoro-albert-encoder.hef` (69 Mo), `recipe/{make_kokoro_encoder_only,replace_pow3_with_mul,compile_moonshine_ruvector,eval-kokoro}.py`, `kokoro-eval_results.json` (`cos_mean 0,724`, n=16) ; **`kokoro-pre.onnx`/`kokoro-post.onnx` absents** → `onnx-community/Kokoro-82M-v1.0-ONNX` (HF) ; phonemiseur `misaki` sur CPU | `bench/bench_kokoro_tts.py` produit un WAV et un JSON (`cos`, xRT, durée) ; écoute notée |
+| **E2** ⬜ [D]+[W] L · Qualité Kokoro | cos 0,72 → > 0,90 | recalibrer sur de vraies séquences misaki ; A/B sans `matmul_correction zp_comp_block` ni `ew_add a16_w16` ; `--seq` 128 fixe | cos_mean > 0,90 sur 16 échantillons ; WAV comparable |
+| **E3** ⬜ [D] M · Moonshine-Base | corriger `UnsupportedSoftmaxLayerError` (parse DFC) | `models/community/kokoro_82m_enc/recipe/compile_moonshine_ruvector.py` (docstring L1-50) : re-export avec eager attention, ou chirurgie ONNX (Transpose autour de chaque Softmax) | parse DFC passe ; HEF chargé sur le module |
+| **E4** ⬜ [H]+[D] M · Export Ultralytics | compiler ses propres YOLO | `custom_models/export_onnx.py` ne sait que `timm` (L83) → ajouter le mode `ultralytics <weights.pt>` (troncature des nœuds `cv2`/`cv3`, NMS on-chip) ; garde anti-`optimization_level=0` dans `scripts/dfc/compile.sh` | un YOLO custom compilé niveau 1 tourne sur le module (`check_hef.py`) |
+| **E5** ⬜ [D]+[W] S · Multi-net `join()` | industrialiser les paires basse latence | `custom_models/tools/join_two_hars.py` en est à `optimization_level=0` (L19), sans normalisation par scope ; « +40,3 % » ⚠ sans artifact | niveau 1, normalisation par scope, gain mesuré dans `bench/results/multinet_join_l1.json` |
+| **E6** ⬜ [W] M · `/v1/rerank` | RAG 100 % NPU via le serveur | `custom_models/_downloads/ms_marco_reranker/build/ms_marco_reranker.hef` (15 Mo), `bench/bench_rag_hybrid.py`, `l2_normalize` | endpoint + test mock ; nDCG mesuré |
+| **E7** 🔒 [D] XL · GPU cloud DFC niveaux 2–4 | accord ~70–72 % → ≥ 95 % ⚠ | `custom_models/README.md` (niveau 2 « détruit le modèle » sans GPU) ; coût RunPod/Vast.ai à valider | décision d'Arnaud sur le budget |
+
+**Chaîne de compilation vision (validée ✔, `custom_models/README.md` §2)** :
+`.venv/Scripts/python custom_models/export_onnx.py timm <nom> custom_models/_downloads/<nom> --check bench/assets/zidane.jpg`
+→ `.venv/Scripts/python -I custom_models/make_calib.py custom_models/_downloads/coco_val2017/val2017 <json> <dossier> --n 1024 --test 128`
+→ `bash custom_models/compile_in_docker.sh _downloads/<nom> --level 1` (parse 1 s, optimize ~211 s, compile ~15 s)
+→ `.venv/Scripts/python custom_models/check_hef.py --hef <hef> --onnx <onnx> --images <dossier> --n 128`.
 
 ---
 
-## 4. Voies fermées (vérifiées — ne pas y perdre de temps)
+### 4.5 L — Compilateur LLM (R&D, haut risque)
+
+**Où en est réellement le compilateur** ✔ (ses propres findings) : modèles cohérents sur le silicium seulement
+jusqu'à `hidden ≤ 288` avec un cache de 128 tokens ; plus gros modèle ayant tourné : Qwen2.5-0.5B (`hidden=896`)
+à cos préfill **0,858** ; tous les checkpoints `hidden ≥ 576` dégradés ; **cause racine inconnue** (« open, root
+cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne** que la défaut sur TinyStories
+(0,936 / 7/16 vs 0,982 / 13/16). Aucun artefact LLM compilé ne se trouve sur ce PC → la référence est à reproduire.
+
+| Ticket | But | Entrées réelles / commandes | Fin quand |
+|---|---|---|---|
+| **L0** ⬜ [D]+[W] M · Reproduire la référence TinyStories-25M | disposer d'une base comparable | `repos/hailo-10h-llm-compiler/pipeline/` : `s1_export_onnx.py` (`--model`, `--seq`, `--prefill-size`, `--calibset-size`, `--cosine-min`), `s2_parse_har.py`, `s3_surgery_and_resources.py`, `s4_optimize_kvcache.py` (`--recipe`, `--print-recipe`, `--optimization-level`, `--conv-precision a8_w4`, `--no-bias-correction`…), `s5_fix_convolutions.py`, `s6_compile_hef.py` (`--auto-spatial-reshapes`, `--include-base-scope`). Défauts `config.py` : `Mxode/TinyStories-LLaMA2-25M-256h-4l-GQA`, `SEQ=128`, `PREFILL_SIZE=32`. Dans `ugen300_dfc` (Python `/local/workspace/hailo_virtualenv/bin/python`, `DFC_WORKDIR` sous `/ugen300/_dl/`), s1 → s6. **Étape 0** : le pipeline est épinglé DFC **5.3.0** (`DFC_VERSION`), notre image est 5.5.0 → valider ou noter les écarts. Validation module : `python runtime/diagnostics/kv_greedy.py --hef <model.hef> --wte <wte.npy> --prompt-ids <PREFILL ids>` | `model.hef` + tokens identiques à HF (8/8), JSON `custom_llm_tinystories_ref.json` |
+| **L1** ⬜ [D]+[W] M · Reproduire l'A/B des recettes | vérifier que notre Docker donne les chiffres publiés | `s4 … --recipe ../recipes/<name>.alls` ; attendu (`repos/hailo-10h-llm-compiler/recipes/README.md` L46-51) : `default.alls` 0,982 13/16, `hailo-llm.alls` 0,936 7/16, sans ses 4 fonctions avancées 0,985 15/16, `set_input_mask_to_softmax()` seul 0,945 9/16 | même classement reproduit sur le module |
+| **L2** ⬜ [D]+[W] L · Appliquer la recette Hailo à un checkpoint incohérent | **décision go/no-go de la voie** | `repos/hailo-10h-llm-compiler/docs/status.md` item 7 : « apply Hailo's own LLM recipe to incoherent checkpoints; needs a step-1 option to keep the lm_head whole » → ajouter cette option à `s1`, compiler SmolLM2-135M (`hidden=576` ; chunks déjà exportés dans `custom_models/_downloads/smollm2_135m_30L/`) avec défaut vs `hailo-llm.alls`, mesurer le cos préfill par la méthode du Finding 14 (`docs/findings/large-checkpoint-prefill-drift.md` L22-38) | si une directive fait passer 0,858 → ≥ 0,99 : **go** ; sinon la cause est structurelle → **no-go** documenté |
+| **L3** ⬜ [D] L · Bissecter le seuil `hidden` 288–576 | circonscrire la cause | `docs/status.md` item 4 et `docs/findings/tinymistral-base-scope-degenerate.md` (« find or construct a checkpoint at hidden roughly 300-575 ») | seuil précis noté |
+| **L4** ⬜ [W] M · Faire tourner les 12 HEFs Gemma4-E2B précompilés | valider le runtime multi-chunk chez nous (HailoRT 5.5.0 vs HEFs DFC 5.4) | `repos/gemma4-hailo10h/install.sh` (télécharge 12 × `gNN_tbt.hef` + `gNN_meta.json`, vérifie `SHA256SUMS`, exporte les tables hôte numpy 5,5 Go ; ~17 Go) ; 🔒 **`google/gemma-4-E2B-it` est un modèle à accès gated sur HF (licence Google)** ; référence : 435 ms/token, top-1 86,2 %, limite 511 tokens ; notre portage : `custom_models/llm_compiler/multi_group_kv.py --chunks g00,g03,…,g33 --dir <dossier> --mode tbtonly --cs 512` (`--selftest` hors matériel) | 12 groups résidents, génération cohérente, tok/s mesuré ; `custom_llm_gemma4_e2b.json` |
+| **L5** ⬜ [D]+[W] L · Où partent les 435 ms/token | passer de 2,3 à ~4 tok/s | README Gemma4 : 35 blocs × 5,7 ms + 12 changements de groupe × 10–12 ms + lm_head sur l'hôte ; pistes : lm_head sur NPU (contexte 13), groupes de 6 blocs (l'allocateur DFC crashe ✔ → `--plain`/paramètres allocateur) | profil par étape ; gain mesuré |
+| **L6** ⬜ XL · Handoff préfill → tbt | supprimer le « prompt token par token » | `WISHLIST369_RECIPE.md` « Pièges restants » ; `multi_group_kv.py --mode prefill` existe déjà (non validé) | prompt de 96 tokens préfillé en un appel par bloc |
+| **L7** ⬜ XL · Contexte 4k / 8k puis 7B | casser le mur 2 048 | `DISSECTION_REPORT.md` clé #4 (`set_kv_cache_global_params(prefill_size=96, cache_size=4096)`), présets `custom_models/llm_compiler/generated_presets/{qwen2_1.5b,ministral_3b}_4k_{comp,opt}.alls` ; validation `bench/bench_genai_limits.py context-scaling --hef <hef> --save <json>` (aiguilles 128 → 1 650, à étendre à 4 096/8 192) | needle-in-a-haystack 100 % à 4k, puis 8k |
+
+---
+
+### 4.6 M — Fondations mesurées
+
+| Ticket | But | Commande / entrée | Fin quand |
+|---|---|---|---|
+| **M1** ⬜ [U] S · img/s·W et tok/s·W | chiffres d'efficacité énergétique | `bench/bench_soak_power.py --llm models/genai/Llama3.2-1B-Instruct.hef --minutes 10 --restore-clock` (`power_measurement()` ne s'active que sur Linux) | `soak_power.json` avec `power_w` |
+| **M2** ⬜ [U] S · Vitesse du lien USB | trancher « 10 Gbps » ⚠ | `lsusb -t` (lit `5000M` / `10000M`) ; si 5 Gbps : essayer un autre port/câble | ligne USB notée dans README |
+| **M3** ⬜ [U] S · Multi-process sous Linux | trancher « 4 procs = 1 681 fps » ⚠ | `UGEN_GROUP_ID=SHARED` (pris en charge par `UGenDevice.open()`) : 2 puis 4 process de `bench_vision.py` ; si 2 `VDevice` coexistent, tester 1 LLM brouillon + 1 LLM vérificateur | `multiprocess_group_id_linux.json` |
+| **M4** ⬜ [W] S (+attente) · Soak > 1 h | surveiller la dérive thermique (50 → 55,5 °C en 30 min) | `bench/bench_soak_power.py --minutes 90 --restore-clock` avec `scripts/watchdog.py` en parallèle | température plate ou seuil de throttling (~75 °C) identifié |
+| **M5** ⬜ [H] S · Garde OOM | `_reserved_dram_mb = 282.0` (`ugen300/device.py` L102) sous-estime l'idle réel (351–511 Mo) | recalibrer, tailles de blobs KV (50,73 / 140 / 180 Mo) dans `KVCacheStore` | test unitaire de la garde avec les nouvelles valeurs |
+
+---
+
+### 4.7 P — Produit & 24/7
+
+- **P1** ⬜ [W] M · Évaluer `generate_json_prefilled()` (`ugen300/llm.py` L702 ; `skip_thinking` est un paramètre
+  **du SDK**, inexistant chez Hailo) sur les 10 LLM (taux *first-pass valid* vs retry) ; `enable_thinking` sans
+  effet mesuré sur Qwen3-1.7B ✔ → à tester sur `DeepSeek-R1-Distill-Qwen-1.5B`.
+- **P2** ⬜ [H] S · Build wheel `ugen300-*.whl` (`pyproject.toml` a déjà `[build-system]` setuptools ; pas de
+  `MANIFEST.in`).
+- **P3** 🔒 [H]+[W] M · Services au démarrage : `scripts/windows/install_service.ps1` (SYSTEM, `AtStartup`) — c'est
+  aussi ce qui rend V7 possible sans UAC ; validation Ubuntu de `scripts/linux/ugen300-server.service`
+  (`ExecStart=%h/ugen300-lab/.venv/bin/ugen300 serve --host 127.0.0.1 --port 8470 --kv-dir …`), `watchdog.sh`,
+  `preflight.sh`, `50-ugen300.rules`.
+
+---
+
+## 5. Voies fermées (vérifiées — ne pas y perdre de temps)
 
 | Voie | Verdict | Source |
 |---|---|---|
-| NNC au-dessus de 600 MHz | ✗ rejeté par le firmware (610 → 3 000 MHz) | `clock_probe`, CLAUDE.md |
-| Deux `generate()` simultanés sur un LLM (batching hôte) | ✗ `HAILO_INVALID_OPERATION(6)`, objet LLM mort ensuite | `llm_concurrent_generate.json` |
-| Vstreams (`InferVStreams`) sur l'USB | ✗ `HAILO_NOT_IMPLEMENTED` | `ugen300/vision.py` |
-| `abort()` / `generate_from_embeddings` / `LLMGenerator` depuis le Python | ✗ absents du binding (C++ seulement) | `pyhailort.py`, headers |
-| `skip_thinking`, `HAILO_logger_level`, `HAILO_RT_LOG_LEVEL` | ✗ n'existent pas | grep bindings / `libhailort.dll` |
-| Accélérer `save_context`/`load_context` par un knob hôte | ✗ 7 configurations sans effet | `kv_knobs.json` |
+| NNC au-dessus de 600 MHz | ✗ rejeté par le firmware (610 → 3 000 MHz) | CLAUDE.md |
+| Deux `generate()` simultanés sur un LLM | ✗ `HAILO_INVALID_OPERATION(6)`, objet LLM mort ensuite | `llm_concurrent_generate.json` |
+| Vstreams sur l'USB | ✗ `HAILO_NOT_IMPLEMENTED` | `ugen300/vision.py` |
+| `abort()` / `generate_from_embeddings` / `LLMGenerator` depuis le Python d'origine | ✗ absents du binding → voie N1-N2 | `pyhailort.py`, headers |
+| `skip_thinking` (Hailo), `HAILO_logger_level`, `HAILO_RT_LOG_LEVEL` | ✗ n'existent pas (noms réels `HAILORT_CONSOLE_LOGGER_LEVEL`, `HAILORT_SYSLOG_LOGGER_LEVEL`) | grep |
+| Accélérer `save_context` par un knob hôte | ✗ 7 configurations sans effet | `kv_knobs.json` |
 | `power_measurement`, `set_throttling_state` sous Windows USB | ✗ erreurs 13 / 16 | CLAUDE.md |
-| Compiler un GenAI avec le DFC officiel | ✗ Hailo : « DFC supports only non-GenAI models » (forum 19368) | mémoire projet |
-| Whisper-Turbo en un seul HEF | ✗ limites DFC (transposes > 1,5 Mo) ; la version chunkée 4×8 blocs tourne | mémoire projet |
-| `efficientformer_l1.hef` | ✗ crashe le module (USB disconnect) | CLAUDE.md |
-
----
-
-## 5. Ordre de délégation recommandé
-
-| Lot | Chantiers | Matériel | Peut tourner en parallèle ? | Dépendance |
-|---|---|---|---|---|
-| **Lot 1 (immédiat)** | **WS-A** (Whisper propre, architecture S1/S2) · **WS-F.2/F.3** (hygiène & benchs) · **WS-G.1/G.2/G.3** (mesures Ubuntu) | WS-A : dongle + CPU ; WS-F.2/3 : aucun ; WS-G : box Ubuntu | Oui | Aucune |
-| **Lot 2** | **WS-B** (serveur : `image_url`, `/v1/vision/*`, WebSocket, `--api-key` via CLI, `vs_hailo_ollama`) | dongle pour la validation ; code HTTP en `MOCKUGEN=1` | Oui | WS-A pour la route STT |
-| **Lot 3** | **WS-D** (`ugen300_native` : `abort()`, `generate_from_embeddings`, `LLMGenerator`) | build C++ sans dongle ; validation sur dongle | Oui | SDK HailoRT installé ✔ |
-| **Lot 4** | **WS-C** (compilateur : C0 A/B quantification, C0b mécanique KV) | Docker ; dongle pour la validation finale | Oui | Image DFC ✔ |
-| **Lot 5** | **WS-E** (Parakeet natif, Kokoro, Moonshine, Ultralytics, join, GPU cloud 🔒) | variable | Oui, chaque sous-tâche est autonome | — |
-| **Lot 6** | **WS-B.3 + WS-F.5** (auto-recovery élévé, services 24/7) | dongle + 🔒 décision Arnaud | Oui | — |
-
-Priorité au **gain vérifiable** : WS-A et WS-E.1 apportent le plus gros gain fonctionnel mesurable à risque
-maîtrisé ; WS-C est la seule voie vers le contexte > 2 048 et le 7B mais son issue est incertaine — le jalon C0
-dit en une journée d'expériences s'il faut continuer.
+| Compiler un GenAI avec le DFC officiel | ✗ Hailo : « DFC supports only non-GenAI models » | forum 19368 |
+| Whisper-Turbo en un seul HEF, ou queue 16–31 en HEF QuaRot 2-blocs | ✗ limites DFC / cos 0,049 | mémoire projet, `stt_whisper_turbo_quarot_2blk.json` |
+| `efficientformer_l1.hef` | ✗ crashe le module | CLAUDE.md |
+| Recette `hailo-llm.alls` comme solution toute faite | ✗ mesurée moins bonne que la défaut sur TinyStories ; effet sur `hidden ≥ 576` jamais testé → L2 | `recipes/README.md` |
 
 ---
 
@@ -253,29 +494,58 @@ Remove-Item Env:MOCKUGEN -ErrorAction SilentlyContinue
 
 # 2. Santé du dongle USB en direct (Windows) — un seul process à la fois (règle 1)
 $env:PATH = "C:\Program Files\HailoRT\bin;" + $env:PATH
-.venv\Scripts\python.exe bench\preflight.py --probe
+.venv\Scripts\python.exe bench\preflight.py --probe     # doit finir par PREFLIGHT OK
 .venv\Scripts\ugen300.exe doctor
+
+# 3. Serveur en mock, sans matériel, pour développer un endpoint
+$env:MOCKUGEN = "1"; .venv\Scripts\ugen300.exe serve --model mock-llm.hef --port 8471 --stt-backend mock
 ```
 
-Convention à respecter pour tout nouveau chiffre : un JSON dans `bench/results/` avec `model`, `status`, `host`,
-`hailo_rt`, `nnc_mhz` et le nombre d'échantillons derrière chaque moyenne.
+Convention de résultat : `model`, `status`, `host`, `hailo_rt`, `nnc_mhz`, `n` échantillons derrière chaque moyenne.
 
 ---
 
-## Annexe A — Mesures de la relecture du 31/12/2026 (Llama3.2-1B, 600 MHz, Windows)
+## Annexe A — Corrections apportées au document externe d'origine
+
+| # | Affirmation d'origine | Verdict | Correction / source |
+|---|---|---|---|
+| 1 | « Lien USB-C **vérifié** 10 Gbps » | ⚠ | aucun artifact ; Windows n'expose pas la vitesse négociée ; chargement HEF mesuré 438 Mo/s → ≥ 5 Gbps. Trancher par `lsusb -t` (M2) |
+| 2 | « `7 408,2 Mo` DRAM utilisable » | ✔ | `ram_total_mb` (5 JSON + re-mesure) |
+| 3 | « `zlib-1` (−73 %) » | ⚠ | blob de taille fixe : −96 % à 81 tokens, −57 % à 1 683 (`kv_transfer_probe.json`) |
+| 4 | « `squeezenet` 586 / 1 716 fps » | ✗ | le JSON cité dit 570,1 / 1 358,5 |
+| 5 | « 300→600 MHz : +83 % LLM » | ✔ | TTFT 652 → 339 ms et décodage 5,76 → 10,54 tok/s ; 600 = plafond |
+| 6 | « `33/33` tests » | ⟂ | 73 tests |
+| 7 | « Linux : 4 procs = `1 681 fps` avec `group_id="SHARED"` » | ⚠ | aucun artifact ; Windows : rejeté (`multiprocess_group_id.json`). → M3 |
+| 8 | « hot-swap `7,59 s` 0 fuite » | ⚠ | aucun JSON |
+| 9 | « **Cause racine** `hidden ≥ 576` = recette de quantification » | ✗ | les findings disent « open, root cause not found » ; la quantification est le candidat non testé |
+| 10 | « `_handle_tiling_conv` : ÷4 à ÷6 RAM KV » | ⚠ | introuvable ; expérience optionnelle non intégrée |
+| 11 | « `lm_head_split` N=4 ou 8 » | ~ | N=4 par défaut, N=5 utilisé pour Qwen2.5-0.5B |
+| 12 | « partir de `hailo-llm.alls` » comme solution | ✗ | mesurée moins bonne (0,936 vs 0,982) sur TinyStories ; jamais A/B sur `hidden ≥ 576` → L2 |
+| 13 | référence `qwen2_1.5b_instruct_compilation.alls` pour la quantification | ✗ | fichier de placement ; la quantification est dans `custom_models/llm_compiler/reference/qwen2_1.5b_instruct.alls` |
+| 14 | « le serveur ne sert pas encore l'audio, la vision, le VLM » | ⟂ | livrés (commit `2aa76da`) |
+| 15 | WS-A « thread NPU + CPU **ORT/CT2** » dans un process | ✗ | ctranslate2 + VDevice = mort native (règle 12) → S1/S2 en deux process |
+| 16 | WS-D « diagnostiquer le plafond 47–71 Mo/s » | ✔ fait | blob fixe, knobs sans effet → goulot firmware (`kv_knobs.json`) |
+| 17 | « `join()` +40,3 % mesuré » | ⚠ | aucun artifact ; script encore au niveau 0 → E5 |
+| 18 | « `skip_thinking=True` » (Hailo) | ✗ | n'existe pas ; `set_chat_template_kwargs({"enable_thinking"})` sans effet mesuré sur Qwen3-1.7B |
+| 19 | « `host.json` optionnel », « `depth/2` » | précision | `host.json` obligatoire ; `bench_multinet.py` a une profondeur fixe 8 |
+| 20 | « `Qwen3-1.7B = 4,90 tok/s` » | ✔ | 4,87 mesuré (`unlock_qwen3_think.json`) ; la prose dit encore « ~7,4 » |
+| 21 | `scripts/configure_usb_power.ps1` | chemin | `scripts/windows/configure_usb_power.ps1` |
+| 22 | `unlock_embed_minilm_l6_v2.json`, `unlock_embed_multilingual_e5_small.json`, `kv_snapshot_qwen3-4b.json` | noms faux | `unlock_embed_zero_pt.json`, `unlock_embed_cosine_verified.json`, `kv_snapshot_qwen3_4b.json` |
+| 23 | `HAILO_logger_level`, `HAILO_RT_LOG_LEVEL` | ✗ | `HAILORT_CONSOLE_LOGGER_LEVEL`, `HAILORT_SYSLOG_LOGGER_LEVEL` |
+| 24 | « auto-recovery via `scripts/restart_device.ps1` » | 🔒 | exige une élévation ; `watchdog.py` l'appelle sans → inopérant → V7 |
+| 25 | « charger les non-GenAI avant le GenAI » | recommandation | l'inverse fonctionne ✔ |
+| 26 | `bench\preflight.py --probe` en contrôle systématique | ✔ corrigé | faux `FAIL` sous `PYTHONUTF8=1` (sortie `powercfg` en code page OEM) — corrigé (`encoding="oem"`) |
+
+## Annexe B — Mesures de la relecture du 31/12/2026 (Llama3.2-1B, 600 MHz, Windows)
 
 | Mesure | Valeur | Fichier |
 |---|---|---|
 | DRAM totale / idle / après chargement | `7 408,2` / `511,0` / `1 418,1 Mo` (+907 Mo) | `kv_transfer_probe.json` |
 | Chargement (`optimize_memory_on_device=True`) | `3,20 s` pour 1 402,4 Mo → `438 Mo/s` | idem |
-| Préfill | `236 tok/s` (81 tokens) puis `275–277 tok/s` (465 → 1 681 tokens) | idem |
-| Décodage (64 tokens, glouton) | `10,19–10,22 tok/s`, TTFT `0,34–0,35 s` | idem |
+| Préfill / décodage | `236` puis `275–277 tok/s` ; `10,19–10,22 tok/s`, TTFT `0,34–0,35 s` | idem |
 | Contexte max | `2048` (`max_context_capacity()`) | `llm_concurrent_generate.json` |
 | Blob `save_context()` | `50,73 Mo` quelle que soit la longueur (81 → 1 683 tokens) | `kv_transfer_probe.json` |
 | Save / load | `0,68–0,79 s` (64–75 Mo/s) / `0,85–0,94 s` (54–60 Mo/s) | idem |
-| `zlib-1` | `−96 %` / `−87 %` / `−76 %` / `−57 %` à 83 / 467 / 931 / 1 683 tokens ; `0,09–0,65 s` de CPU | idem |
+| `zlib-1` | −96 / −87 / −76 / −57 % à 83 / 467 / 931 / 1 683 tokens ; 0,09–0,65 s CPU | idem |
 | Knobs `HAILO_*` (7 configurations) | aucune différence hors bruit | `kv_knobs.json` |
 | `generate()` concurrent | `HAILO_INVALID_OPERATION(6)` ; objet LLM inutilisable ensuite ; module sain | `llm_concurrent_generate.json` |
-
-Ces valeurs recoupent les JSON de l'agent parallèle (`kv_snapshot_*`, `unlock_clock_sweep`, `unlock_llm_footprint`)
-là où ils existent ; les écarts résiduels (±20 Mo sur l'idle, ±2 % sur le débit) sont du bruit de run.
