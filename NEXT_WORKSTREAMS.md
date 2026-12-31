@@ -459,7 +459,7 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 | **M2** 🔒 [U] · Vitesse du lien USB — inclus dans `run_m1_m3.sh` (→ `usb_link.json`) | ligne USB notée dans README |
 | **M3** 🔒 [U] · Multi-process sous Linux — inclus dans `run_m1_m3.sh` (`bench_multiprocess_linux.py` : 1/2/4 process SHARED → `multiprocess_group_id_linux.json`) | `multiprocess_group_id_linux.json` |
 | **M4** ⬜ [W] S (+attente) · Soak > 1 h | surveiller la dérive thermique (50 → 55,5 °C en 30 min) | `bench/bench_soak_power.py --minutes 90 --restore-clock` avec `scripts/watchdog.py` en parallèle | température plate ou seuil de throttling (~75 °C) identifié |
-| **M5** ⬜ [H] S · Garde OOM | `_reserved_dram_mb = 282.0` (`ugen300/device.py` L102) sous-estime l'idle réel (351–511 Mo) | recalibrer, tailles de blobs KV (50,73 / 140 / 180 Mo) dans `KVCacheStore` | test unitaire de la garde avec les nouvelles valeurs |
+| **M5** ✅ 2026-12-31 · Garde OOM | `_reserved_dram_mb = 282.0` (`ugen300/device.py` L102) sous-estime l'idle réel (351–511 Mo) | recalibrer, tailles de blobs KV (50,73 / 140 / 180 Mo) dans `KVCacheStore` | test unitaire de la garde avec les nouvelles valeurs |
 
 ---
 
