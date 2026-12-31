@@ -264,6 +264,245 @@ def _is_hailo_fatal(e: BaseException) -> bool:
     return n.startswith("Hailo") or "hailo" in type(e).__module__.lower()
 
 
+_TASK_DEFAULT_HEF = {
+    "detect": "yolov8n",
+    "pose": "yolov8s_pose",
+    "face": "scrfd_10g",
+    "segment": "yolo26s_sem",
+    "depth": "depth_anything_v2_vits",
+    "restore": "zero_dce",
+    "hand": "hand_landmark_lite",
+}
+
+
+def _find_ocr_dict() -> str:
+    """PaddleOCR v5 charset shipped with the ASUS Traffic demo (repos/ is gitignored)."""
+    p = ROOT / "repos" / "ugen300-demos" / "Traffic" / "ppocrv5_dict.txt"
+    if p.exists():
+        return str(p)
+    raise FileNotFoundError("ppocrv5_dict.txt not found under repos/ugen300-demos/Traffic (OCR task)")
+
+
+def _encode_png_b64(arr) -> str:
+    import base64
+
+    import cv2
+    import numpy as np
+
+    a = np.asarray(arr)
+    if a.dtype != np.uint8:
+        a = np.clip(a, 0, 255).astype(np.uint8)
+    ok, buf = cv2.imencode(".png", a)
+    return base64.b64encode(buf.tobytes()).decode("ascii") if ok else ""
+
+
+def _dequant_outputs(eng, outs: dict) -> dict:
+    """Dequantize native outputs with the engine's per-output (scale, zp)."""
+    import numpy as np
+
+    from .postprocess import dequantize
+
+    res = {}
+    for nm, arr in outs.items():
+        a = np.asarray(arr)
+        if a.dtype == object:
+            continue
+        qp = getattr(eng, "output_quant", {}).get(nm)
+        if qp is not None and a.dtype != np.float32:
+            a = dequantize(a, qp[0], qp[1])
+        res[nm] = a.astype(np.float32)
+    return res
+
+
+def _letterbox_params(canvas_hw, img_hw):
+    """(scale, nw, nh, pl, pt) of the centered letterbox VisionEngine applies."""
+    ih, iw = img_hw
+    th, tw = canvas_hw
+    scale = min(tw / iw, th / ih)
+    nh, nw = int(round(ih * scale)), int(round(iw * scale))
+    pl, pt = (tw - nw) // 2, (th - nh) // 2
+    return scale, nw, nh, pl, pt
+
+
+def _remap_box(b, pl, pt, iw, nw, ih, nh):
+    x1, y1, x2, y2 = b
+    return [round(max(0, x1 - pl) * iw / max(1, nw), 1),
+            round(max(0, y1 - pt) * ih / max(1, nh), 1),
+            round(max(0, x2 - pl) * iw / max(1, nw), 1),
+            round(max(0, y2 - pt) * ih / max(1, nh), 1)]
+
+
+def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
+    """V1: task=detect|pose|face|segment|depth|restore|ocr|hand on the NPU worker.
+
+    All engines are non-GenAI InferModels and coexist with the resident LLM; they are
+    created lazily and cached per HEF stem. Returns the event payload (without 'event').
+    """
+    import numpy as np
+
+    from .postprocess import (decode_hand_landmark, decode_scrfd, decode_yolo_nms,
+                              decode_yolov8_pose, load_ocr_dict, ocr_ctc_decode, ocr_db_boxes,
+                              semantic_argmax)
+    from .vision import VisionEngine
+
+    task = str(req.get("task") or "detect").lower()
+    hef_stem = str(req.get("hef") or _TASK_DEFAULT_HEF.get(task, "yolov8n"))
+    score_thresh = float(req.get("score_thresh", 0.25))
+
+    def get_engine(stem: str, native: bool, pool: int = 4):
+        key = f"{stem}:native={int(native)}"
+        eng = vision_engines.get(key)
+        if eng is None:
+            cand = stem if dev.mock else _find_vision_hef(stem)
+            eng = VisionEngine(cand, device=dev, pool_size=pool, native_output=native)
+            vision_engines[key] = eng
+        return eng
+
+    if dev.mock:
+        img = _decode_image_b64(req.get("image_b64", ""))
+        ih, iw = img.shape[0], img.shape[1]
+        base = {"task": task, "hef": hef_stem, "mock": True}
+        if task == "pose":
+            k = [[float(i * 10), float(20 + (i % 5) * 10), 0.9] for i in range(17)]
+            base["persons"] = [{"label": "person", "score": 0.9, "bbox": [10, 10, 100, 200],
+                                "keypoints": k}]
+        elif task == "face":
+            base["faces"] = [{"label": "face", "score": 0.9, "bbox": [10, 10, 60, 60],
+                              "kps": [[20, 30], [40, 30], [30, 40], [25, 50], [35, 50]]}]
+            if req.get("embed"):
+                base["faces"][0]["embedding"] = [0.5] * 8
+        elif task == "depth":
+            base["depth_png_b64"] = "bW9jaw=="
+            base["depth_range"] = [0.0, 1.0]
+        elif task == "restore":
+            base["image_b64"] = "bW9jaw=="
+            base["model"] = hef_stem
+        elif task == "segment":
+            base["classes"] = [0, 1]
+            base["histogram"] = {"0": 10, "1": 20}
+            base["mask_png_b64"] = "bW9jaw=="
+        elif task == "ocr":
+            base["text_regions"] = [{"box": [1, 2, 50, 20], "text": "mock-ocr", "conf": 0.9}]
+            base["text"] = "mock-ocr"
+        elif task == "hand":
+            base["hands"] = [{"label": "hand", "score": 1.0, "bbox": [0, 0, 40, 40],
+                              "keypoints": [[float(i), 1.0, 0.5] for i in range(21)]}]
+        else:
+            base["detections"] = []
+        return base
+
+    img = _decode_image_b64(req.get("image_b64", ""))
+    ih, iw = img.shape[0], img.shape[1]
+
+    if task == "ocr":
+        det = get_engine("paddle_ocr_v5_mobile_detection", native=True, pool=2)
+        rec = get_engine("paddle_ocr_v5_mobile_recognition", native=False, pool=1)
+        charset = load_ocr_dict(_find_ocr_dict())
+        dprep = det.prepare_image(img)
+        prob = np.asarray(det.infer(dprep)[det.output_names[0]]).reshape(dprep.shape[0], dprep.shape[1])
+        prob = prob.astype(np.float32) / 255.0
+        regions = []
+        for x1, y1, x2, y2, s in sorted(ocr_db_boxes(prob), key=lambda b: (round(b[1] / 20), b[0])):
+            sx, sy = iw / prob.shape[1], ih / prob.shape[0]
+            gx1, gy1, gx2, gy2 = int(x1 * sx), int(y1 * sy), int(x2 * sx), int(y2 * sy)
+            crop = img[max(0, gy1):gy2, max(0, gx1):gx2]
+            if crop.size == 0:
+                continue
+            rh, rw = crop.shape[0], crop.shape[1]
+            nw = min(320, max(8, int(rw * 48 / max(1, rh))))
+            import cv2
+
+            rs = cv2.resize(crop, (nw, 48))
+            canvas = np.full((48, 320, 3), 255, np.uint8)
+            canvas[:, :nw] = rs
+            rprep = rec.prepare_image(canvas)
+            logits = np.asarray(rec.infer(rprep)[rec.output_names[0]])
+            logits = logits.reshape(logits.shape[-3] if logits.ndim == 3 and logits.shape[0] == 1 else -1, logits.shape[-1]) \
+                if logits.ndim == 3 else logits
+            text, conf = ocr_ctc_decode(logits.reshape(-1, logits.shape[-1]), charset)
+            if text:
+                regions.append({"box": [gx1, gy1, gx2, gy2], "text": text,
+                                "conf": round(conf, 3)})
+        return {"task": "ocr", "hef": "paddle_ocr_v5", "text_regions": regions,
+                "text": " ".join(r["text"] for r in regions)}
+
+    eng = get_engine(hef_stem, native=(task != "detect"), pool=4)
+    prep = eng.prepare_image(img)
+    outs = eng.infer(prep)
+
+    if task == "pose":
+        dq = _dequant_outputs(eng, outs)
+        persons = decode_yolov8_pose(dq, img_hw=(prep.shape[0], prep.shape[1]),
+                                     conf_thresh=score_thresh)
+        scale, nw, nh, pl, pt = _letterbox_params(prep.shape[:2], (ih, iw))
+        for p in persons:
+            p["bbox"] = _remap_box(p["bbox"], pl, pt, iw, nw, ih, nh)
+            p["keypoints"] = [[max(0, (k[0] - pl) * iw / max(1, nw)),
+                               max(0, (k[1] - pt) * ih / max(1, nh)), k[2]] for k in p["keypoints"]]
+        return {"task": "pose", "hef": hef_stem, "persons": persons}
+
+    if task == "face":
+        dq = _dequant_outputs(eng, outs)
+        faces = decode_scrfd(dq, img_hw=(ih, iw), input_hw=(prep.shape[0], prep.shape[1]),
+                             conf_thresh=score_thresh)
+        if req.get("embed") and faces:
+            emb_eng = get_engine("arcface_mobilefacenet", native=True, pool=2)
+            from .postprocess import arcface_align, dequantize
+
+            for f in faces:
+                aligned = arcface_align(img, f["kps"])
+                if aligned is None:
+                    continue
+                eout = emb_eng.infer(aligned)
+                nm = emb_eng.output_names[0]
+                v = np.asarray(eout[nm]).ravel().astype(np.float32)
+                qp = getattr(emb_eng, "output_quant", {}).get(nm)
+                if qp is not None:
+                    v = dequantize(v, qp[0], qp[1])
+                n = float(np.linalg.norm(v)) + 1e-6
+                f["embedding"] = [round(float(x) / n, 4) for x in v]
+        return {"task": "face", "hef": hef_stem, "faces": faces}
+
+    if task == "segment":
+        dq = _dequant_outputs(eng, outs)
+        cls_map, hist = semantic_argmax(dq[eng.output_names[0]])
+        return {"task": "segment", "hef": hef_stem, "classes": sorted(hist),
+                "histogram": {str(k): v for k, v in hist.items()},
+                "mask_png_b64": _encode_png_b64(cls_map)}
+
+    if task == "depth":
+        dq = _dequant_outputs(eng, outs)
+        d = dq[eng.output_names[0]].squeeze()
+        dmin, dmax = float(d.min()), float(d.max())
+        dn = (d - dmin) / max(1e-6, dmax - dmin)
+        return {"task": "depth", "hef": hef_stem, "depth_png_b64": _encode_png_b64(dn * 255.0),
+                "depth_range": [round(dmin, 3), round(dmax, 3)]}
+
+    if task == "restore":
+        out_arr = np.asarray(outs[eng.output_names[0]])
+        if out_arr.dtype != np.uint8:
+            qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
+            if qp is not None:
+                from .postprocess import dequantize
+
+                out_arr = dequantize(out_arr, qp[0], qp[1])
+        return {"task": "restore", "hef": hef_stem, "model": hef_stem,
+                "image_b64": _encode_png_b64(out_arr),
+                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])]}
+
+    if task == "hand":
+        dq = _dequant_outputs(eng, outs)
+        return {"task": "hand", "hef": hef_stem,
+                "hands": decode_hand_landmark(dq, img_hw=(ih, iw))}
+
+    # detect (default): flat 501-layout on-chip NMS + letterbox remap
+    dets = decode_yolo_nms(outs, img_hw=(prep.shape[0], prep.shape[1]), score_thresh=score_thresh)
+    scale, nw, nh, pl, pt = _letterbox_params(prep.shape[:2], (ih, iw))
+    for d in dets:
+        d["bbox"] = _remap_box(d["bbox"], pl, pt, iw, nw, ih, nh)
+    return {"task": "detect", "hef": hef_stem, "detections": dets}
+
+
 def _worker_main(
     model_path: str,
     kv_dir: Optional[str] = None,
@@ -455,42 +694,11 @@ def _worker_main(
                         raise
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "vision_infer":
-                # non-GenAI vision HEF: several coexist alongside the resident GenAI model
+                # V1 business tasks (detect/pose/face/segment/depth/restore/ocr/hand) via
+                # _vision_task_impl; non-GenAI engines coexist with the resident GenAI model
                 try:
-                    import numpy as np
-
-                    from .vision import NmsVStreamEngine, VisionEngine
-
-                    hef_stem = str(req.get("hef") or "yolov8n")
-                    eng = vision_engines.get(hef_stem)
-                    if eng is None:
-                        cand = hef_stem if dev.mock else _find_vision_hef(hef_stem)
-                        # vstreams (ConfigureParams+InferVStreams) is NOT supported on the USB
-                        # device (HAILO_NOT_IMPLEMENTED, verified; the ASUS demos switched to
-                        # InferModel for the same reason) -> ConfiguredInferModel raw buffers
-                        # + the flat 501-layout NMS parser (postprocess, ASUS-documented order)
-                        eng = VisionEngine(cand, device=dev, pool_size=8, native_output=False)
-                        vision_engines[hef_stem] = eng
-                    img = _decode_image_b64(req.get("image_b64", ""))
-                    prep = eng.prepare_image(img)
-                    outs = eng.infer(prep)
-                    from .postprocess import decode_yolo_nms
-
-                    ih, iw = img.shape[0], img.shape[1]
-                    th, tw = prep.shape[:2]
-                    # NMS fractions are relative to the letterbox canvas: decode there, remap back
-                    dets = decode_yolo_nms(outs, img_hw=(th, tw),
-                                           score_thresh=float(req.get("score_thresh", 0.25)))
-                    scale = min(tw / iw, th / ih)
-                    nh, nw = int(round(ih * scale)), int(round(iw * scale))
-                    pl, pt = (tw - nw) // 2, (th - nh) // 2
-                    for d in dets:
-                        x1, y1, x2, y2 = d["bbox"]
-                        d["bbox"] = [round(max(0, x1 - pl) * iw / max(1, nw), 1),
-                                     round(max(0, y1 - pt) * ih / max(1, nh), 1),
-                                     round(min(tw, x2 - pl) * iw / max(1, nw), 1),
-                                     round(min(th, y2 - pt) * ih / max(1, nh), 1)]
-                    send({"event": "vision", "hef": hef_stem, "detections": dets})
+                    res = _vision_task_impl(req, dev, vision_engines)
+                    send({"event": "vision", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn
@@ -966,12 +1174,17 @@ class WorkerSupervisor:
         self._stt_proc = proc
         self.stt_ready = True
 
-    def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25) -> dict[str, Any]:
-        """Non-GenAI vision inference (coexists with the resident LLM)."""
+    def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25,
+                     task: str = "detect", embed: bool = False,
+                     timeout_s: float | None = None) -> dict[str, Any]:
+        """V1 business-vision tasks (detect/pose/face/segment/depth/restore/ocr/hand).
+
+        Non-GenAI engines coexist with the resident LLM; PNG payloads (depth/restore/
+        segment) make the answer big, so the default timeout is raised accordingly."""
         return self._worker_request({
             "cmd": "vision_infer", "hef": hef_stem, "image_b64": image_b64,
-            "score_thresh": score_thresh,
-        }, event="vision", timeout_s=GEN_LINE_STALL_TIMEOUT_S)
+            "score_thresh": score_thresh, "task": task, "embed": bool(embed),
+        }, event="vision", timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
 
     def vlm_analyze(self, image_b64: str, question: str, max_tokens: int = 128,
                     temperature: float = 0.2) -> dict[str, Any]:
@@ -1298,11 +1511,14 @@ def create_server(
 
             if self.path == "/v1/vision/infer":
                 try:
-                    res = sup.vision_infer(str(body.get("hef") or "yolov8n"),
+                    res = sup.vision_infer(str(body.get("hef") or ""),
                                            str(body.get("image_b64") or ""),
-                                           score_thresh=float(body.get("score_thresh", 0.25)))
-                    self._send_json(200, {"object": "vision", "hef": res.get("hef"),
-                                          "detections": res.get("detections", [])})
+                                           score_thresh=float(body.get("score_thresh", 0.25)),
+                                           task=str(body.get("task") or "detect"),
+                                           embed=bool(body.get("embed", False)))
+                    payload = {"object": "vision"}
+                    payload.update({k: v for k, v in res.items() if k != "event"})
+                    self._send_json(200, payload)
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                 return

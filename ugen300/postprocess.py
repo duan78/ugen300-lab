@@ -213,3 +213,280 @@ def tile_blend(
 
     blended = acc / np.maximum(wgt, 1e-6)
     return np.clip(blended, 0, 255).astype(np.uint8)
+
+
+
+
+# ---------------------------------------------------------------------------
+# V1 business-vision decoders (ported from the ASUS demos, verified on metal
+# 2026-12-31 against the probe in bench/results/vision_tasks.json):
+#   - yolov8s_pose: 3 scales x {box DFL 64, cls 1, kpts 51}  (Classroom/hailo_pose.py)
+#   - scrfd_10g:    3 strides x {score 2, bbox 8, kps 20}    (FaceCheckIn/face_engine.py)
+#   - arcface_mobilefacenet: 512-d embedding, 5-point alignment
+#   - paddle_ocr v5: DB prob map + CTC 18385 (Traffic/ocr_engine.py)
+#   - depth/restore/hand_landmark: dequant + normalize / passthrough
+# All decoders expect DEQUANTIZED float32 arrays (use VisionEngine.output_quant
+# + dequantize()) in the HEF's (H, W, C) layout.
+# ---------------------------------------------------------------------------
+
+_ARCFACE_TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
+                              [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float32)
+
+_POSE_STRIDES = [8, 16, 32]
+_POSE_REG_MAX = 15  # DFL bins = _POSE_REG_MAX + 1
+_POSE_NKEYPOINTS = 17
+
+
+def _sigmoid(x: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-np.clip(x, -30.0, 30.0)))
+
+
+def _softmax(x: np.ndarray, axis: int = -1) -> np.ndarray:
+    x = x - x.max(axis=axis, keepdims=True)
+    e = np.exp(x)
+    return e / e.sum(axis=axis, keepdims=True)
+
+
+def _nms_boxes(boxes: np.ndarray, scores: np.ndarray, thr: float = 0.4) -> list:
+    if len(boxes) == 0:
+        return []
+    x1, y1, x2, y2 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+    areas = (x2 - x1) * (y2 - y1)
+    order = scores.argsort()[::-1]
+    keep = []
+    while order.size:
+        i = order[0]
+        keep.append(int(i))
+        xx1 = np.maximum(x1[i], x1[order[1:]])
+        yy1 = np.maximum(y1[i], y1[order[1:]])
+        xx2 = np.minimum(x2[i], x2[order[1:]])
+        yy2 = np.minimum(y2[i], y2[order[1:]])
+        inter = np.maximum(0, xx2 - xx1) * np.maximum(0, yy2 - yy1)
+        iou = inter / (areas[i] + areas[order[1:]] - inter + 1e-6)
+        order = order[1:][iou <= thr]
+    return keep
+
+
+def decode_yolov8_pose(outputs: dict, img_hw: tuple[int, int], conf_thresh: float = 0.5,
+                       nms_iou: float = 0.45, labels: Sequence[str] | None = None) -> list[dict]:
+    """yolov8s_pose raw heads -> persons with 17 keypoints.
+
+    outputs: {name: dequant float32 array} with the three scales present as
+    (H, W, 64) box-DFL, (H, W, 1) cls and (H, W, 51) kpts (any output order).
+    Boxes/kpts come back in MODEL-canvas coordinates; the caller remaps pl/pt
+    (letterbox) exactly like the detect path.
+    """
+    by_shape: dict[tuple, np.ndarray] = {}
+    for a in outputs.values():
+        arr = np.asarray(a, dtype=np.float32)
+        by_shape[tuple(arr.shape)] = arr
+    scales = sorted({sh[0] for sh in by_shape if len(sh) == 3 and sh[2] == 64}, reverse=True)
+    if not scales:
+        raise ValueError(f"pose: no DFL scale (H, W, 64) in shapes {list(by_shape)}")
+    det_boxes, det_scores, det_kpts = [], [], []
+    for s_grid in scales:
+        box_d = by_shape[(s_grid, s_grid, 64)]
+        cls_s = by_shape[(s_grid, s_grid, 1)]
+        kpts = by_shape[(s_grid, s_grid, 51)]
+        stride = _POSE_STRIDES[[8, 16, 32].index(640 // s_grid)] if 640 // s_grid in _POSE_STRIDES else 640 // s_grid
+        grid = np.arange(s_grid, dtype=np.float32) + 0.5
+        gx, gy = np.meshgrid(grid, grid)
+        cx = (gx.ravel() * stride)
+        cy = (gy.ravel() * stride)
+
+        scores = _sigmoid(cls_s.reshape(-1)) if float(cls_s.max()) > 1.5 else cls_s.reshape(-1)
+        d = box_d.reshape(-1, 4, _POSE_REG_MAX + 1)
+        dist = _softmax(d, axis=-1) * np.arange(_POSE_REG_MAX + 1, dtype=np.float32)
+        dist = dist.sum(axis=-1) * stride  # (N, 4) l,t,r,b
+        l, t, r, b = dist[:, 0], dist[:, 1], dist[:, 2], dist[:, 3]
+        xyxy = np.stack([cx - l, cy - t, cx + r, cy + b], axis=1)
+
+        k = kpts.reshape(-1, _POSE_NKEYPOINTS, 3).copy()
+        if float(np.abs(k[:, :, :2]).max()) > 2.0:
+            k[:, :, :2] = _sigmoid(k[:, :, :2])
+        k[:, :, 0] = stride * (2.0 * k[:, :, 0] - 0.5) + cx[:, None]
+        k[:, :, 1] = stride * (2.0 * k[:, :, 1] - 0.5) + cy[:, None]
+
+        keep = scores > 0.05
+        if not keep.any():
+            continue
+        det_boxes.append(xyxy[keep])
+        det_scores.append(scores[keep])
+        det_kpts.append(k[keep])
+    if not det_boxes:
+        return []
+    boxes = np.concatenate(det_boxes)
+    scores = np.concatenate(det_scores)
+    kpts = np.concatenate(det_kpts)
+    keep = _nms_boxes(boxes, scores, nms_iou)
+    out = []
+    for i in keep:
+        if scores[i] < conf_thresh:
+            continue
+        x1, y1, x2, y2 = boxes[i]
+        out.append({
+            "label": labels[0] if labels else "person",
+            "score": round(float(scores[i]), 4),
+            "bbox": [round(float(x1), 1), round(float(y1), 1), round(float(x2), 1), round(float(y2), 1)],
+            "keypoints": [[round(float(p[0]), 1), round(float(p[1]), 1), round(float(p[2]), 3)] for p in kpts[i]],
+        })
+    out.sort(key=lambda d: -d["score"])
+    return out
+
+
+_SCRFD_STRIDES = (8, 16, 32)
+_SCRFD_ANCHORS = 2
+
+
+def decode_scrfd(outputs: dict, img_hw: tuple[int, int], input_hw: tuple[int, int],
+                 conf_thresh: float = 0.5, nms_iou: float = 0.4, max_faces: int = 20) -> list[dict]:
+    """scrfd_10g raw heads -> faces with 5 keypoints (original-image pixels).
+
+    outputs: {name: dequant float32 array}; per stride one (H, W, 2) score,
+    (H, W, 8) bbox and (H, W, 20) kps tensor. input_hw is the (H, W) canvas the
+    model saw, so coordinates are rescaled to img_hw.
+    """
+    in_h, in_w = input_hw
+    layers = {}
+    for name, a in outputs.items():
+        arr = np.asarray(a, dtype=np.float32)
+        h, c = arr.shape[0], arr.shape[-1]
+        kind = {2: "score", 8: "bbox", 20: "kps"}.get(int(c))
+        if kind is not None:
+            layers[(in_h // h, kind)] = arr
+    if not layers:
+        raise ValueError(f"scrfd: no (score, bbox, kps) outputs recognised in {[(n, a.shape) for n, a in outputs.items()]}")
+
+    strides_present = sorted({s for s, _ in layers}, reverse=True)
+    logits = any(float(layers[(s, "score")].min()) < 0 or float(layers[(s, "score")].max()) > 1
+                 for s in strides_present)
+    boxes, scores, kpss = [], [], []
+    for s in strides_present:
+        sc = layers[(s, "score")].reshape(-1)
+        if logits:
+            sc = _sigmoid(sc)
+        h, w = in_h // s, in_w // s
+        ys, xs = np.mgrid[0:h, 0:w]
+        ac = np.stack([xs, ys], -1).reshape(-1, 2).astype(np.float32) * s
+        ac = np.repeat(ac, _SCRFD_ANCHORS, axis=0)
+        bb = layers[(s, "bbox")].reshape(-1, 4) * s
+        kp = layers[(s, "kps")].reshape(-1, 5, 2) * s
+        idx = np.where(sc >= conf_thresh)[0]
+        if idx.size == 0:
+            continue
+        a = ac[idx]
+        b = np.stack([a[:, 0] - bb[idx, 0], a[:, 1] - bb[idx, 1],
+                      a[:, 0] + bb[idx, 2], a[:, 1] + bb[idx, 3]], axis=1)
+        boxes.append(b)
+        scores.append(sc[idx])
+        kpss.append(kp[idx] + a[:, None, :])
+    if not boxes:
+        return []
+    boxes = np.concatenate(boxes)
+    scores = np.concatenate(scores)
+    kpss = np.concatenate(kpss)
+    keep = _nms_boxes(boxes, scores, nms_iou)[:max_faces]
+    scale_x = img_hw[1] / in_w
+    scale_y = img_hw[0] / in_h
+    out = []
+    for i in keep:
+        x1, y1, x2, y2 = boxes[i]
+        out.append({
+            "label": "face",
+            "score": round(float(scores[i]), 4),
+            "bbox": [round(float(x1 * scale_x), 1), round(float(y1 * scale_y), 1),
+                     round(float(x2 * scale_x), 1), round(float(y2 * scale_y), 1)],
+            "kps": [[round(float(p[0] * scale_x), 1), round(float(p[1] * scale_y), 1)] for p in kpss[i]],
+        })
+    out.sort(key=lambda d: -(d["bbox"][2] - d["bbox"][0]) * (d["bbox"][3] - d["bbox"][1]))
+    return out
+
+
+def arcface_align(image_rgb: "np.ndarray", kps: Sequence[Sequence[float]]) -> "np.ndarray | None":
+    """5-point similarity transform to the 112x112 ArcFace template (None if degenerate)."""
+    try:
+        import cv2
+    except ImportError:
+        return None
+    M, _ = cv2.estimateAffinePartial2D(np.asarray(kps, np.float32), _ARCFACE_TEMPLATE,
+                                       method=cv2.RANSAC, ransacReprojThreshold=1e4, refineIters=10)
+    if M is None:
+        return None
+    return cv2.warpAffine(image_rgb, M, (112, 112), borderValue=0)
+
+
+def load_ocr_dict(path) -> list:
+    """PaddleOCR charset: index 0 = CTC blank, then the dict lines, last = space."""
+    chars = [line.rstrip("\n") for line in open(path, encoding="utf-8")]
+    return ["<blank>"] + chars + [" "]
+
+
+def ocr_db_boxes(prob: "np.ndarray", thresh: float = 0.3, box_thresh: float = 0.5,
+                 unclip: float = 1.6, min_size: int = 4, max_boxes: int = 50) -> list:
+    """DB probability map -> [(x1, y1, x2, y2, score)] at the prob-map scale."""
+    import cv2
+    binary = (prob > thresh).astype(np.uint8)
+    contours, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+    out = []
+    for c in contours[: max_boxes * 4]:
+        if len(c) < 3:
+            continue
+        x, y, w, h = cv2.boundingRect(c)
+        if min(w, h) < min_size:
+            continue
+        score = float(prob[y:y + h, x:x + w].mean())
+        if score < box_thresh:
+            continue
+        area, peri = w * h, 2 * (w + h)
+        d = area * unclip / max(peri, 1) * 0.5
+        x1, y1 = max(0, int(x - d)), max(0, int(y - d))
+        x2, y2 = min(prob.shape[1] - 1, int(x + w + d)), min(prob.shape[0] - 1, int(y + h + d))
+        out.append((x1, y1, x2, y2, score))
+    out.sort(key=lambda b: -b[4])
+    return out[:max_boxes]
+
+
+def ocr_ctc_decode(logits: "np.ndarray", charset: Sequence[str]) -> tuple:
+    """(T, C) logits -> (text, mean_conf): greedy, dedup, blank-drop."""
+    idx = np.asarray(logits).argmax(axis=1)
+    probs = np.asarray(logits).max(axis=1)
+    chars, confs, prev = [], [], -1
+    for i, p in zip(idx, probs):
+        if int(i) != prev and int(i) != 0:
+            chars.append(charset[int(i)] if int(i) < len(charset) else "")
+            confs.append(float(p))
+        prev = int(i)
+    return "".join(chars), (float(np.mean(confs)) if confs else 0.0)
+
+
+def decode_hand_landmark(outputs: dict, img_hw: tuple[int, int]) -> list:
+    """hand_landmark_lite: the 63-value output = 21 (x, y, z) keypoints, normalised."""
+    pts = None
+    for name, a in outputs.items():
+        arr = np.asarray(a, dtype=np.float32).ravel()
+        if arr.size == 63:
+            pts = arr
+            break
+    if pts is None:
+        raise ValueError(f"hand_landmark: no 63-value output in {list(outputs)}")
+    kpts = pts.reshape(21, 3)
+    h, w = img_hw
+    return [{
+        "label": "hand",
+        "score": 1.0,
+        "bbox": [round(float(kpts[:, 0].min() * w), 1), round(float(kpts[:, 1].min() * h), 1),
+                 round(float(kpts[:, 0].max() * w), 1), round(float(kpts[:, 1].max() * h), 1)],
+        "keypoints": [[round(float(p[0]) * w, 1), round(float(p[1]) * h, 1), round(float(p[2]), 3)] for p in kpts],
+    }]
+
+
+def semantic_argmax(logits: "np.ndarray", num_classes: int | None = None) -> tuple:
+    """(H, W, C) or (C, H, W) semantic logits -> (class map (H, W) int32, class histogram)."""
+    a = np.asarray(logits, dtype=np.float32)
+    if a.ndim == 3 and a.shape[0] <= 256 and a.shape[0] < a.shape[1]:
+        a = a.transpose(1, 2, 0)
+    if num_classes is not None:
+        a = a[..., :num_classes]
+    cls_map = a.argmax(axis=-1).astype(np.int32)
+    uniq, cnt = np.unique(cls_map, return_counts=True)
+    return cls_map, {int(u): int(c) for u, c in zip(uniq, cnt)}

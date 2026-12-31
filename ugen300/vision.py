@@ -213,6 +213,9 @@ class VisionEngine:
             self.output_shapes[nm] = sh
             self.output_dtypes[nm] = np.dtype(_NP_DTYPE.get(o.format.type.name, np.float32))
             qi = getattr(o, "quant_info", None)
+            if qi is None:
+                qis = getattr(o, "quant_infos", None)  # newer binding: list of QuantInfo
+                qi = qis[0] if qis else None
             if qi is not None and hasattr(qi, "qp_scale") and hasattr(qi, "qp_zp"):
                 self.output_quant[nm] = (float(qi.qp_scale), float(qi.qp_zp))
 

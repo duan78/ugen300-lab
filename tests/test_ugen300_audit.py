@@ -655,9 +655,6 @@ class TestServeApiKeyCli(unittest.TestCase):
             server.shutdown()
             sup.shutdown()
 
-if __name__ == "__main__":
-    unittest.main()
-
 class TestHailoFatalWorkerRespawn(unittest.TestCase):
     """V3 (NEXT_WORKSTREAMS rule 11): a HailoRT engine-fatal error must terminate the worker
     (the LLM object stays dead until the process restarts) and the supervisor must respawn and
@@ -759,3 +756,70 @@ class TestNpuCt2Backend(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+
+
+class TestVisionTasks(unittest.TestCase):
+    """V1 (NEXT_WORKSTREAMS): task=detect|pose|face|segment|depth|restore|ocr|hand via
+    /v1/vision/infer. Mock chain asserts the per-task response shape."""
+
+    def _server(self):
+        import json as _json
+        import threading
+        import urllib.request
+
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server, sup, port, _json, urllib.request
+
+    def _post(self, port, urllib, json_, task, extra=None):
+        from tests.test_ugen300_audit import TestVisionVlmEndpoints
+
+        b64 = TestVisionVlmEndpoints()._png_b64()
+        body = {"task": task, "image_b64": b64}
+        body.update(extra or {})
+        req = urllib.Request(
+            f"http://127.0.0.1:{port}/v1/vision/infer",
+            data=json_.dumps(body).encode(),
+            headers={"Content-Type": "application/json"}, method="POST")
+        with urllib.urlopen(req, timeout=60) as r:
+            return json_.loads(r.read())
+
+    def test_all_tasks_mock(self):
+        server, sup, port, json_, urllib = self._server()
+        try:
+            d = self._post(port, urllib, json_, "pose")
+            self.assertEqual(d["task"], "pose")
+            self.assertEqual(len(d["persons"][0]["keypoints"]), 17)
+
+            d = self._post(port, urllib, json_, "face", {"embed": True})
+            self.assertEqual(len(d["faces"][0]["kps"]), 5)
+            self.assertEqual(len(d["faces"][0]["embedding"]), 8)
+
+            d = self._post(port, urllib, json_, "depth")
+            self.assertIn("depth_png_b64", d)
+
+            d = self._post(port, urllib, json_, "restore", {"hef": "real_esrgan_x2"})
+            self.assertIn("image_b64", d)
+
+            d = self._post(port, urllib, json_, "segment")
+            self.assertIn("histogram", d)
+
+            d = self._post(port, urllib, json_, "ocr")
+            self.assertIn("mock-ocr", d["text"])
+
+            d = self._post(port, urllib, json_, "hand")
+            self.assertEqual(len(d["hands"][0]["keypoints"]), 21)
+
+            d = self._post(port, urllib, json_, "detect", {"hef": "mock-vis"})
+            self.assertEqual(d["object"], "vision")
+            self.assertIsInstance(d["detections"], list)
+        finally:
+            server.shutdown()
+            sup.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()
