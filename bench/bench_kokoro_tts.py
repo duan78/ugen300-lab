@@ -202,13 +202,68 @@ def phase_npu(text: str) -> dict:
     return res
 
 
+def phase_calib(n: int = 32, out: str = "kokoro_calib.npy") -> None:
+    """E2: calibration set from REAL misaki sequences (pre-half outputs, [1,128,128])."""
+    import onnxruntime as ort
+
+    texts = [
+        "The UGen300 runs this text-to-speech encoder directly on the neural module.",
+        "Bonjour, ceci est une phrase de calibration pour le synthetiseur vocal.",
+        "Neural processing units accelerate transformer inference on edge devices.",
+        "Kokoro is a StyleTTS2-based model with an ALBERT phoneme encoder.",
+        "Le chat noir dort sur le canape pres de la fenetre du salon.",
+        "Speech synthesis pipelines split into phoneme, acoustic and vocoder stages.",
+        "Quantization-aware calibration should match the real input distribution.",
+        "Les embeddings de phonemes traversent douze couches d'attention partagees.",
+        "Hailo dataflow compiler quantizes float models into INT8 for the NPU.",
+        "A quick brown fox jumps over the lazy dog near the river bank.",
+        "Les energies renouvelables transforment le paysage electrique europeen.",
+        "Token embeddings are layer-normalized before the hidden mapping projection.",
+        "Real-time factors below 0.1 mean nine times faster than live audio.",
+        "Le silence entre les mots compte autant que les mots eux-memes.",
+        "Duration and pitch predictors shape the prosody of every sentence.",
+        "The decoder upscales acoustic features into raw waveform samples.",
+        "Cette phrase sert uniquement a remplir le lot de calibration numero seize.",
+        "Attention heads share one set of weights across every transformer layer.",
+        "Micro-budget hardware needs models measured in single-digit megabytes.",
+        "La synthese vocale embarquee doit rester rapide et comprehensible.",
+        "Spectrogram frames are converted back to audio by inverse STFT.",
+        "Un modele de 82 millions de parametres tient largement sur un accelerateur.",
+        "Deterministic decoding helps compare two compilers on the same inputs.",
+        "Chaque echantillon de calibration doit ressembler aux vraies entrees.",
+        "The encoder projects one hundred twenty-eight tokens to hidden states.",
+        "La precipitation de cet hiver depasse les moyennes des dix dernieres annees.",
+        "On-chip non-maximum suppression saves host bandwidth on detections.",
+        "Le vent du nord glace les rues deste la gare jusqu'au port.",
+        "Weighted quaternion rotations describe the headset orientation.",
+        "Ces trente phrases couvrent les distributions de phonemes courantes.",
+        "Every calibration batch is written as float32 NHWC for the compiler.",
+        "La fin de ce lot marque le nombre minimum d'echantillons requis.",
+    ][:n]
+    sess = ort.InferenceSession(str(PRE), providers=["CPUExecutionProvider"])
+    rows = []
+    for txt in texts:
+        ids = tokens_from_text(txt)
+        style = style_vec(int((ids[0] > 0).sum()))
+        speed = np.asarray([1.0], dtype=np.float32)
+        hidden = sess.run(None, {"input_ids": ids, "style": style, "speed": speed})[0]
+        rows.append(hidden.astype(np.float32)[0])  # [128, 128] (seq, dim)
+    arr = np.stack(rows)
+    outp = ROOT / "custom_models" / "_downloads" / "kokoro_full" / out
+    np.save(outp, arr)
+    print(f"[kokoro] calib {arr.shape} {arr.dtype} -> {outp}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("phase", choices=["split", "cpu", "npu"])
+    ap.add_argument("phase", choices=["split", "cpu", "npu", "calib"])
+    ap.add_argument("--n", type=int, default=32)
     ap.add_argument("--text", default="The UGen300 runs this text-to-speech encoder directly on the neural module.")
     a = ap.parse_args()
     if a.phase == "split":
         phase_split()
+    elif a.phase == "calib":
+        phase_calib(a.n)
     elif a.phase == "cpu":
         res = phase_cpu(a.text)
         sys.path.insert(0, str(ROOT / "bench"))
