@@ -43,7 +43,8 @@ SOURCES = [
     ("unlock_whisper_small_hybrid_v2.json", "hybrid-v2", "x_rt", "wer_pct", "results"),
     ("stt_fluid_parakeet_tdt.json", "parakeet-fp32", "speed_x_realtime", "wer", "results"),
     ("stt_fluid_parakeet_native_pipeline.json", "parakeet", "speed_x_realtime", "wer", "results"),
-    ("stt_whisper_turbo_hybrid.json", "turbo-hybrid", "speed_x_realtime", "wer", "results"),
+    ("stt_whisper_turbo_hybrid.json", "turbo-v2", "speed_x_realtime", "wer", "results"),
+    ("stt_whisper_turbo_hybrid_v3.json", "turbo-v3", "x_rt", "wer_pct", "rows"),
     ("turbo_cpu.json", "fw-turbo-cpu", "realtime_factor", "wer", "clips"),
 ]
 
