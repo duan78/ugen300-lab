@@ -91,4 +91,9 @@ srv_up 8480 || { log "server did not come up"; kill_srv $SRV; exit 1; }
 "$P" bench/bench_rerank_server.py --port 8480 2>&1 | tail -8
 kill_srv $SRV
 
+# 6. E1: kokoro NPU leg (pre CPU -> encoder HEF -> post CPU). The HEF I/O shapes are
+#    logged in kokoro_tts.json; reshape mismatches surface here and are fixable after.
+log "E1: kokoro npu leg"
+"$P" bench/bench_kokoro_tts.py npu 2>&1 | tail -14
+
 log "CHAIN DONE"
