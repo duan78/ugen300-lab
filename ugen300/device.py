@@ -23,16 +23,20 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_LOCK_PATH = ROOT / "bench" / ".LOCK"
 
 # DRAM footprint calibration (Hailo-10H, HailoRT 5.5.0, measured on module):
-#   - Idle baseline: ~282-496 MB used / 7408 MB total
+#   - Idle baseline: 351-511 MB used / 7408 MB total (M5 recalibration 2026-12-31: the earlier
+#     282 MB estimate underestimated; kv_transfer_probe.json measured idle_ram_used_mb=511.0).
 #   - optimize_memory_on_device=True (host-side tokenization) ≈ HEF size + ~30 MB:
 #     Llama3.2-1B (1402 MB HEF) -> ~1405 MB used; Qwen3-4B (5656 MB HEF) -> ~5631 MB used.
 #   - optimize_memory_on_device=False adds ~420-580 MB of device-side buffers.
+#   - Resident KV contexts add the fixed-size whole-cache blob on top: 50.73 MB (Llama3.2-1B),
+#     ~140 MB (Qwen2.5-1.5B), ~180 MB (Llama3.2-3B) — accounted via note_kv_context_mb().
 # We intentionally stay conservative: the OOM guard may refuse borderline combos, never allow one
 # that would OOM the SoC (an OOM can wedge the USB module, not just raise).
 HEF_DRAM_MULTIPLIER = 1.0
 HEF_DRAM_OVERHEAD_OPT_MB = 30.0   # optimize_memory_on_device=True
 HEF_DRAM_OVERHEAD_STD_MB = 480.0  # optimize_memory_on_device=False (Llama +422, Qwen3-4B +580)
 DRAM_SAFETY_MARGIN_MB = 128.0
+IDLE_RESERVED_DRAM_MB = 512.0  # measured idle ceiling (see above)
 
 _TRANSIENT_ERRORS = (
     "OUT_OF_PHYSICAL_DEVICES",
@@ -98,10 +102,14 @@ class UGenDevice:
         self._keep: list[Any] = []
         self._vdevice = None
         self._ctrl = None
-        self._mock_ram_used_mb = 282.0
-        self._reserved_dram_mb = 282.0  # software fallback when _ctrl is unavailable
+        self._hef_reserved_mb = 0.0
+        self._kv_reserved_mb = 0.0
+        self._reserved_dram_mb = IDLE_RESERVED_DRAM_MB  # software fallback when _ctrl is unavailable
         self._retries = retries
         self._delay = delay
+
+    def _recompute_reserved_dram_mb(self) -> None:
+        self._reserved_dram_mb = IDLE_RESERVED_DRAM_MB + self._hef_reserved_mb + self._kv_reserved_mb
 
     def acquire_lock(self, timeout_s: Optional[float] = None) -> None:
         if self.mock or self._lock_fh is not None or os.environ.get("UGEN_NO_LOCK") == "1":
@@ -179,12 +187,24 @@ class UGenDevice:
 
     def note_loaded_hef(self, hef_path: Path | str) -> None:
         """Track software DRAM reservation as fallback when hardware ctrl is unavailable."""
-        self._reserved_dram_mb += self.estimate_hef_dram_mb(hef_path)
+        self._hef_reserved_mb += self.estimate_hef_dram_mb(hef_path)
+        self._recompute_reserved_dram_mb()
+
+    def note_kv_context_mb(self, size_mb: float) -> None:
+        """Account a resident KV context blob (fixed-size whole-cache, lives in SoC DRAM)."""
+        self._kv_reserved_mb += max(0.0, float(size_mb))
+        self._recompute_reserved_dram_mb()
+
+    def release_kv_context_mb(self, size_mb: float) -> None:
+        """Mirror note_kv_context_mb() after clear_context(): never drops below the idle base."""
+        self._kv_reserved_mb = max(0.0, self._kv_reserved_mb - max(0.0, float(size_mb)))
+        self._recompute_reserved_dram_mb()
 
     def telemetry(self, sampling_period_ms: int = 50) -> Telemetry:
         if self.mock:
+            # mock follows the software reservation so the OOM guard is exercisable without HW
             return Telemetry(
-                ram_used_mb=round(self._mock_ram_used_mb, 1),
+                ram_used_mb=round(self._reserved_dram_mb, 1),
                 ram_total_mb=7408.2,
                 nnc_util_pct=0.0,
                 cpu_util_pct=0.0,

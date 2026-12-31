@@ -299,6 +299,7 @@ class LLMEngine:
         self._max_ctx = 2048
         self._mock_ctx_tokens = 0
         self._active_kv_key: Optional[str] = None
+        self._resident_kv_bytes = 0  # KV context currently resident in SoC DRAM (OOM-guard accounting)
         self.last_stats: dict[str, Any] = {}
         self.lora_name = lora_name
         # incremental-prefill state (device context tracking)
@@ -377,6 +378,9 @@ class LLMEngine:
         self._last_messages = None
         self._last_raw_answer = None
         self._last_end_status = None
+        if self._resident_kv_bytes:
+            self.device.release_kv_context_mb(self._resident_kv_bytes / 1048576.0)
+            self._resident_kv_bytes = 0
         if self.mock:
             self._mock_ctx_tokens = 0
             return
@@ -384,8 +388,14 @@ class LLMEngine:
 
     def save_context(self) -> bytes:
         if self.mock:
-            return json.dumps({"tokens": self._mock_ctx_tokens}).encode("utf-8")
-        return bytes(self._llm.save_context())
+            data = json.dumps({"tokens": self._mock_ctx_tokens}).encode("utf-8")
+        else:
+            data = bytes(self._llm.save_context())
+        if not self._resident_kv_bytes:
+            # fresh context generated on-device (warm-up path): the whole cache is resident now
+            self._resident_kv_bytes = len(data)
+            self.device.note_kv_context_mb(len(data) / 1048576.0)
+        return data
 
     def load_context(self, data: bytes, key: Optional[str] = None) -> None:
         self._context_dirty = False  # a loaded blob IS a clean prefix boundary
@@ -395,9 +405,14 @@ class LLMEngine:
         if self.mock:
             self._mock_ctx_tokens = int(json.loads(data.decode("utf-8")).get("tokens", 0))
             self._active_kv_key = key
-            return
-        self._llm.load_context(data)
-        self._active_kv_key = key
+        else:
+            self._llm.load_context(data)
+            self._active_kv_key = key
+        if len(data) != self._resident_kv_bytes:
+            if self._resident_kv_bytes:
+                self.device.release_kv_context_mb(self._resident_kv_bytes / 1048576.0)
+            self._resident_kv_bytes = len(data)
+            self.device.note_kv_context_mb(len(data) / 1048576.0)
 
     def _try_incremental(self, norm: list[dict[str, Any]]) -> Optional[list[dict[str, Any]]]:
         """Messages to write if `norm` extends exactly what the device context already holds.

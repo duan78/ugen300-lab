@@ -1100,3 +1100,69 @@ class TestWsLive(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+
+
+class TestOomGuardRecalibrated(unittest.TestCase):
+    """M5 (NEXT_WORKSTREAMS): guard recalibrated to the measured idle ceiling + KV blob accounting."""
+
+    def test_base_reserved_is_measured_idle_ceiling(self):
+        from ugen300.device import IDLE_RESERVED_DRAM_MB
+        self.assertEqual(IDLE_RESERVED_DRAM_MB, 512.0)  # kv_transfer_probe idle ceiling (351-511)
+        self.assertEqual(UGenDevice()._reserved_dram_mb, IDLE_RESERVED_DRAM_MB)
+
+    def test_kv_note_release_math(self):
+        dev = UGenDevice()
+        base = dev._reserved_dram_mb
+        dev.note_kv_context_mb(50.73)   # Llama3.2-1B fixed whole-cache blob
+        self.assertAlmostEqual(dev._reserved_dram_mb, base + 50.73, places=1)
+        dev.release_kv_context_mb(140.0)  # oversized release must clamp at the base
+        self.assertAlmostEqual(dev._reserved_dram_mb, base, places=6)
+        dev.note_kv_context_mb(180.0)   # Llama3.2-3B blob
+        dev.release_kv_context_mb(180.0)
+        self.assertAlmostEqual(dev._reserved_dram_mb, base, places=6)
+
+    def test_note_loaded_hef_accumulates_from_new_base(self):
+        import tempfile
+        dev = UGenDevice()
+        base = dev._reserved_dram_mb
+        with tempfile.TemporaryDirectory() as td:
+            hef = Path(td) / "fake.hef"
+            hef.write_bytes(b"\x01HEF" + b"\x00" * 1023)
+            est = dev.estimate_hef_dram_mb(hef)
+            dev.note_loaded_hef(hef)
+        self.assertAlmostEqual(dev._reserved_dram_mb, base + est, places=1)
+
+    def test_mock_telemetry_follows_reservation(self):
+        dev = UGenDevice(mock=True)
+        self.assertAlmostEqual(dev.telemetry().ram_used_mb, 512.0, places=1)
+        dev.note_kv_context_mb(100.0)
+        self.assertAlmostEqual(dev.telemetry().ram_used_mb, 612.0, places=1)
+        self.assertAlmostEqual(dev.telemetry().ram_free_mb, 7408.2 - 612.0, places=1)
+
+    def test_guard_raises_on_tight_free_with_new_base(self):
+        import tempfile
+        from ugen300.device import Telemetry
+        dev = UGenDevice()
+        with tempfile.TemporaryDirectory() as td:
+            hef = Path(td) / "big.hef"
+            hef.write_bytes(b"\x01HEF" + b"\x00" * (512 * 1024 - 1))  # ~0.5 MB -> ~30.5 MB needed
+            dev.note_kv_context_mb(6800.0)  # fake near-full reservation (free ~96 MB)
+            free = dev.telemetry().ram_free_mb
+            self.assertTrue(free < 158.5)  # below needed(30.5) + margin(128)
+            with self.assertRaises(MemoryError):
+                dev.check_oom_guard(hef)
+            dev.release_kv_context_mb(6700.0)
+            dev.check_oom_guard(hef)  # now fits
+
+    def test_engine_kv_accounting_roundtrip(self):
+        eng = LLMEngine(Path("models/genai/Llama3.2-1B-Instruct.hef"), device=UGenDevice(mock=True))
+        base = eng.device._reserved_dram_mb
+        blob = eng.save_context()
+        self.assertGreater(eng._resident_kv_bytes, 0)
+        self.assertAlmostEqual(eng.device._reserved_dram_mb, base + len(blob) / 1048576.0, places=6)
+        eng.load_context(blob)
+        # idempotent: same blob re-loaded must not double-count
+        self.assertAlmostEqual(eng.device._reserved_dram_mb, base + len(blob) / 1048576.0, places=6)
+        eng.clear_context()
+        self.assertEqual(eng._resident_kv_bytes, 0)
+        self.assertAlmostEqual(eng.device._reserved_dram_mb, base, places=6)
