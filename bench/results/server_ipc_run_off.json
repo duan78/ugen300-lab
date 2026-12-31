@@ -1,0 +1,15 @@
+{
+  "server": {
+    "jpg_mb": 0.75,
+    "reps": 5,
+    "walls_s": [
+      0.52,
+      0.074,
+      0.073,
+      0.093,
+      0.077
+    ],
+    "ipc": null
+  },
+  "ipc_disabled": false
+}

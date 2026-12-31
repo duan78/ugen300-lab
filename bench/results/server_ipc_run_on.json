@@ -1,0 +1,24 @@
+{
+  "server": {
+    "jpg_mb": 0.75,
+    "reps": 5,
+    "walls_s": [
+      0.102,
+      0.08,
+      0.079,
+      0.081,
+      0.075
+    ],
+    "ipc": {
+      "puts": 10,
+      "put_mb": 7.46,
+      "gets": 0,
+      "releases": 10,
+      "full_waits": 0,
+      "fallbacks": 0,
+      "live_blocks": 0,
+      "live_mb": 0.0
+    }
+  },
+  "ipc_disabled": false
+}
