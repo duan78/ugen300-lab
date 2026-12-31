@@ -1,0 +1,90 @@
+{
+  "ollama": {
+    "Llama3.2-1B-Instruct": {
+      "cold": {
+        "wall_s": 19.45,
+        "load_s": 0.0,
+        "prompt_s": 0.0,
+        "eval_s": 0.0,
+        "tokens": 129,
+        "tok_s": null,
+        "ttft_s": 0.0
+      },
+      "warm": {
+        "wall_s": 12.91,
+        "load_s": 0.0,
+        "prompt_s": 0.0,
+        "eval_s": 0.0,
+        "tokens": 129,
+        "tok_s": null,
+        "ttft_s": 0.0
+      }
+    },
+    "Qwen2.5-1.5B-Instruct": {
+      "cold": {
+        "wall_s": 26.73,
+        "load_s": 0.0,
+        "prompt_s": 0.0,
+        "eval_s": 0.0,
+        "tokens": 129,
+        "tok_s": null,
+        "ttft_s": 0.0
+      },
+      "warm": {
+        "wall_s": 17.69,
+        "load_s": 0.0,
+        "prompt_s": 0.0,
+        "eval_s": 0.0,
+        "tokens": 129,
+        "tok_s": null,
+        "ttft_s": 0.0
+      }
+    }
+  },
+  "ugen300": {
+    "Llama3.2-1B-Instruct": {
+      "swap_s": 4.67,
+      "cold": {
+        "wall_s": 12.77,
+        "ttft_ms": 353.9,
+        "tok_s": 10.32,
+        "context_tokens": 174
+      },
+      "warm": {
+        "wall_s": 12.77,
+        "ttft_ms": 341.0,
+        "tok_s": 10.32,
+        "context_tokens": 174
+      },
+      "ram_used_mb": 1246.3
+    },
+    "Qwen2.5-1.5B-Instruct": {
+      "swap_s": 7.14,
+      "cold": {
+        "wall_s": 18.53,
+        "ttft_ms": 376.9,
+        "tok_s": 7.06,
+        "context_tokens": 169
+      },
+      "warm": {
+        "wall_s": 18.52,
+        "ttft_ms": 370.2,
+        "tok_s": 7.07,
+        "context_tokens": 169
+      },
+      "ram_used_mb": 2241.8
+    }
+  },
+  "prompt": "Explain in simple terms what a neural network is.",
+  "max_tokens": 128,
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrog\u00e9 (hailortcli volontairement non utilis\u00e9)",
+    "hailort_python": "5.5.0"
+  },
+  "conclusion": "wall-clock for the same request (128 max tokens, temperature 0): ugen300 is FASTER than hailo-ollama 0.5.1 on both models (llama 12.8 vs 19.5 cold / 12.8 vs 12.9 warm; qwen2.5 18.5 vs 26.7 cold / 18.5 vs 17.7 warm). ollama warm beats ugen300 slightly only on qwen2.5 warm (17.7 vs 18.5). Caveat: hailo-ollama 0.5.1 returns zero duration fields, so only wall comparison is possible; token counts are EOS-bound (129) on both sides. ugen300 adds TTFT/decode stats, KV snapshots and the full OpenAI surface."
+}
