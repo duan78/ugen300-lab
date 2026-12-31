@@ -309,8 +309,9 @@ class Ct2DecodeTranscriber:
         if not self.mock:
             self._decoder()
 
-    def decode_windows(self, encs: list[bytes], speech_s: list[float], language: str = "fr") -> dict[str, Any]:
-        """encs: base64-encoded float32 [1,500,768] hidden states from the NPU worker."""
+    def decode_windows(self, encs: list, speech_s: list[float], language: str = "fr") -> dict[str, Any]:
+        """encs: base64-encoded float32 [1,500,768] hidden states from the NPU worker,
+        or ready float32 ndarrays (the V5 zero-copy path resolves descriptors upstream)."""
         import base64
 
         t0 = time.perf_counter()
@@ -322,7 +323,10 @@ class Ct2DecodeTranscriber:
         for blob, spk in zip(encs, speech_s):
             # .copy(): np.frombuffer on bytes is read-only and ctranslate2's StorageView
             # rejects read-only arrays
-            arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).copy().reshape(1, 500, 768)
+            if isinstance(blob, np.ndarray):
+                arr = blob.astype(np.float32, copy=True).reshape(1, 500, 768)
+            else:
+                arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).copy().reshape(1, 500, 768)
             budget = max(32, min(224, int(spk * 13.0) + 8))
             texts.append(self._decoder().decode(arr, language=language, max_length=budget,
                                                repetition_penalty=1.0))

@@ -1,0 +1,169 @@
+"""ugen300.ipc - Zero-copy payload channel over multiprocessing.shared_memory (V5).
+
+Star topology: Supervisor <-> NPU worker <-> STT process. Large payloads (audio,
+images, STT hidden states) cross processes as small JSON descriptors over the existing
+JSON-lines pipes; the bytes themselves live once in a pre-allocated shared arena.
+
+Ownership rule (single release point): the supervisor is the sole coordinator of all
+traffic, so it always releases a descriptor once its last reader has consumed it;
+children only ever get()/never release(). On worker or STT respawn the supervisor
+frees the whole arena (free_all) — a dead child can no longer hold a reader.
+
+Windows lifecycle: the supervisor creates the named mapping and holds the handle for
+its whole life; children attach by name (SharedMemory(name=...), create=False) and only
+close(). If multiprocessing.shared_memory is unavailable, creation fails, or the arena
+is full past the wait budget, every call site transparently falls back to base64.
+`UGEN_IPC_SHM=0` disables the arena entirely.
+"""
+from __future__ import annotations
+
+import os
+import threading
+import time
+from typing import Optional
+
+ALIGN = 4096  # block size granularity: sizes cluster per payload type, keeps the free list tidy
+
+
+class ArenaFull(RuntimeError):
+    """No free block of the requested size after the wait budget — caller falls back to base64."""
+
+
+def _shm_class():
+    try:
+        from multiprocessing import shared_memory
+        return shared_memory.SharedMemory
+    except Exception:  # noqa: BLE001 — pragma: no cover (shared_memory exists on all supported Pythons)
+        return None
+
+
+class PayloadArena:
+    """Pre-allocated shared arena with a first-fit, adjacent-merging slab allocator."""
+
+    def __init__(self, size_mb: float = 96.0, name: Optional[str] = None, create: bool = True,
+                 wait_s: float = 5.0) -> None:
+        cls = _shm_class()
+        if cls is None:
+            raise RuntimeError("multiprocessing.shared_memory unavailable")
+        self.wait_s = float(wait_s)
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
+        self._free: list[tuple[int, int]] = []
+        self._live: dict[int, int] = {}  # offset -> nbytes (live blocks; descriptors are opaque)
+        self.stats = {"puts": 0, "put_mb": 0.0, "gets": 0, "releases": 0, "full_waits": 0, "fallbacks": 0}
+        if create:
+            self._shm = cls(create=True, size=int(size_mb * 1024 * 1024), name=name)
+            self._buf = memoryview(self._shm.buf)
+            self._free = [(0, self._shm.size)]
+        else:
+            # attach: size is taken from the existing mapping (creator keeps it alive)
+            self._shm = cls(create=False, name=name)  # type: ignore[assignment]
+            self._buf = memoryview(self._shm.buf)
+        self.name = self._shm.name
+        self.size = self._shm.size
+
+    # -- allocation ----------------------------------------------------------
+    def put(self, data) -> dict:
+        """Copy bytes (or a buffer-supporting object) into the arena; return a descriptor."""
+        mv = memoryview(bytes(data)) if not isinstance(data, (bytes, bytearray, memoryview)) else memoryview(data)
+        n = mv.nbytes
+        need = max(ALIGN, ((n + ALIGN - 1) // ALIGN) * ALIGN)
+        deadline = time.monotonic() + self.wait_s
+        with self._cond:
+            off = self._first_fit(need)
+            while off is None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    self.stats["fallbacks"] += 1
+                    raise ArenaFull(f"arena full: need {need} bytes, largest free block "
+                                    f"{max((s for _, s in self._free), default=0)}")
+                self.stats["full_waits"] += 1
+                self._cond.wait(timeout=remaining)
+                off = self._first_fit(need)
+            self._free.remove((off, need))
+            self._live[off] = n
+            self.stats["puts"] += 1
+            self.stats["put_mb"] = round(self.stats["put_mb"] + n / 1048576.0, 3)
+        self._buf[off:off + n] = mv
+        return {"shm": self.name, "off": off, "n": n}
+
+    def get(self, desc: dict) -> memoryview:
+        """Zero-copy read view of a descriptor's bytes (call .copy()/bytes() to own them)."""
+        off, n = int(desc["off"]), int(desc["n"])
+        with self._lock:
+            self.stats["gets"] += 1
+        return self._buf[off:off + n]
+
+    def release(self, desc: dict) -> None:
+        off, need = int(desc["off"]), int(desc["n"])
+        need = max(ALIGN, ((need + ALIGN - 1) // ALIGN) * ALIGN)
+        with self._cond:
+            self._live.pop(off, None)
+            self._free.append((off, need))
+            self._free.sort()
+            self._merge_free()
+            self.stats["releases"] += 1
+            self._cond.notify_all()
+
+    def free_all(self) -> None:
+        with self._cond:
+            self._live.clear()
+            self._free = [(0, self.size)]
+            self._cond.notify_all()
+
+    def stats_snapshot(self) -> dict:
+        with self._lock:
+            s = dict(self.stats)
+            s["live_blocks"] = len(self._live)
+            s["live_mb"] = round(sum(self._live.values()) / 1048576.0, 3)
+            return s
+
+    # -- internals -----------------------------------------------------------
+    def _first_fit(self, need: int) -> Optional[int]:
+        for off, size in self._free:
+            if size >= need:
+                if size > need:
+                    # split the tail back into the free list
+                    self._free[self._free.index((off, size))] = (off, need)
+                    self._free.insert(self._free.index((off, need)) + 1, (off + need, size - need))
+                return off
+        return None
+
+    def _merge_free(self) -> None:
+        merged: list[tuple[int, int]] = []
+        for off, size in sorted(self._free):
+            if merged and merged[-1][0] + merged[-1][1] == off:
+                merged[-1] = (merged[-1][0], merged[-1][1] + size)
+            else:
+                merged.append((off, size))
+        self._free = merged
+
+    def close(self) -> None:
+        try:
+            self._buf.release()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            self._shm.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def make_arena(size_mb: float = 96.0) -> Optional[PayloadArena]:
+    """Supervisor-side arena factory: None (with a warning-free fallback) when disabled."""
+    if os.environ.get("UGEN_IPC_SHM", "1") == "0":
+        return None
+    try:
+        return PayloadArena(size_mb=size_mb)
+    except Exception as e:  # noqa: BLE001 — any failure means "no zero-copy today"
+        print(f"[ugen300] shared-memory arena unavailable ({type(e).__name__}: {e}); "
+              "payloads fall back to base64", flush=True)
+        return None
+
+
+def attach_arena(name: str) -> Optional[PayloadArena]:
+    """Child-side attach: returns None if the mapping is gone (caller falls back)."""
+    try:
+        return PayloadArena(name=name, create=False)
+    except Exception:  # noqa: BLE001
+        return None

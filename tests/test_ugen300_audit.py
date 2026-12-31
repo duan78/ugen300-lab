@@ -1166,3 +1166,153 @@ class TestOomGuardRecalibrated(unittest.TestCase):
         eng.clear_context()
         self.assertEqual(eng._resident_kv_bytes, 0)
         self.assertAlmostEqual(eng.device._reserved_dram_mb, base, places=6)
+
+
+class TestIpcArena(unittest.TestCase):
+    """V5 (NEXT_WORKSTREAMS): shared-memory arena unit behaviour."""
+
+    def test_put_get_roundtrip_and_reuse(self):
+        import numpy as np
+
+        from ugen300.ipc import PayloadArena
+
+        a = PayloadArena(size_mb=2.0)
+        try:
+            rng = np.random.default_rng(7)
+            payload = rng.integers(0, 255, 1_000_003, dtype=np.uint8).tobytes()
+            d = a.put(payload)
+            self.assertEqual(d["n"], len(payload))
+            self.assertEqual(bytes(a.get(d)), payload)
+            a.release(d)
+            # freed block is immediately reusable
+            d2 = a.put(b"x" * 500_000)
+            self.assertEqual(bytes(a.get(d2)), b"x" * 500_000)
+            a.release(d2)
+            st = a.stats_snapshot()
+            self.assertEqual(st["puts"], 2)
+            self.assertEqual(st["releases"], 2)
+            self.assertEqual(st["live_blocks"], 0)
+        finally:
+            a.close()
+
+    def test_numpy_view_dtype_shape(self):
+        import numpy as np
+
+        from ugen300.ipc import PayloadArena
+
+        a = PayloadArena(size_mb=2.0)
+        try:
+            arr = np.arange(500 * 768, dtype=np.float32).reshape(1, 500, 768)
+            d = a.put(arr.astype(np.float32).tobytes())
+            view = np.frombuffer(a.get(d), dtype=np.float32).copy().reshape(1, 500, 768)
+            np.testing.assert_array_equal(view, arr)
+            a.release(d)
+        finally:
+            a.close()
+
+    def test_full_raises_and_fallback_counted(self):
+        from ugen300.ipc import ArenaFull, PayloadArena
+
+        a = PayloadArena(size_mb=1.0, wait_s=0.05)
+        try:
+            d = a.put(b"z" * (900 * 1024))
+            with self.assertRaises(ArenaFull):
+                a.put(b"z" * (900 * 1024))
+            self.assertEqual(a.stats_snapshot()["fallbacks"], 1)
+            a.release(d)
+            self.assertEqual(a.stats_snapshot()["live_blocks"], 0)
+        finally:
+            a.close()
+
+    def test_release_merge_recovers_capacity(self):
+        from ugen300.ipc import ArenaFull, PayloadArena
+
+        a = PayloadArena(size_mb=4.0)
+        try:
+            ds = [a.put(b"q" * 1_000_000) for _ in range(3)]
+            with self.assertRaises(ArenaFull):
+                a.put(b"q" * 3_500_000)  # fragmented: 3 x ~1MB live + tail
+            for d in ds:
+                a.release(d)
+            d = a.put(b"q" * 3_500_000)  # merged free space fits it again
+            a.release(d)
+        finally:
+            a.close()
+
+    def test_attach_by_name_shares_bytes(self):
+        from multiprocessing import shared_memory
+
+        from ugen300.ipc import attach_arena, make_arena
+
+        a = make_arena(1.0)
+        try:
+            assert a is not None
+            b = attach_arena(a.name)
+            self.assertIsNotNone(b)
+            d = a.put(b"shared-payload-123")
+            self.assertEqual(bytes(b.get(d)), b"shared-payload-123")
+            a.release(d)
+            b.close()
+            shm_obj = shared_memory.SharedMemory(name=a.name)  # creator-side handle alive
+            shm_obj.close()
+        finally:
+            a.close()
+
+
+class TestServerVisionIpc(unittest.TestCase):
+    """V5 done-criterion: /v1/vision/infer no longer base64-hops supervisor -> worker."""
+
+    def _server(self, ipc_arena_mb=96.0):
+        import json as _json
+        import threading
+        import urllib.request
+
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef",
+                                    ipc_arena_mb=ipc_arena_mb)
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return server, sup, port, _json, urllib.request
+
+    def test_vision_infer_uses_arena(self):
+        from tests.test_ugen300_audit import TestVisionVlmEndpoints
+
+        server, sup, port, json_, urllib = self._server()
+        try:
+            self.assertIsNotNone(sup._arena)
+            b64 = TestVisionVlmEndpoints()._png_b64()
+            body = {"task": "detect", "image_b64": b64}
+            req = urllib.Request(f"http://127.0.0.1:{port}/v1/vision/infer",
+                                 data=json_.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.urlopen(req, timeout=60) as r:
+                d = json_.loads(r.read())
+            self.assertEqual(d["task"], "detect")
+            self.assertIsInstance(d["detections"], list)
+            tel = sup.telemetry()
+            self.assertIsNotNone(tel.get("ipc"))
+            self.assertGreaterEqual(tel["ipc"]["puts"], 1)   # image crossed via the arena
+            self.assertEqual(tel["ipc"]["live_blocks"], 0)   # supervisor released after use
+        finally:
+            server.shutdown()
+            sup.shutdown()
+
+    def test_vision_infer_fallback_without_arena(self):
+        from tests.test_ugen300_audit import TestVisionVlmEndpoints
+
+        server, sup, port, json_, urllib = self._server(ipc_arena_mb=0)
+        try:
+            self.assertIsNone(sup._arena)
+            b64 = TestVisionVlmEndpoints()._png_b64()
+            body = {"task": "detect", "image_b64": b64}
+            req = urllib.Request(f"http://127.0.0.1:{port}/v1/vision/infer",
+                                 data=json_.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.urlopen(req, timeout=60) as r:
+                d = json_.loads(r.read())
+            self.assertEqual(d["task"], "detect")
+            self.assertIsInstance(d["detections"], list)
+        finally:
+            server.shutdown()
+            sup.shutdown()

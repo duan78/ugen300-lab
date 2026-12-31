@@ -1,0 +1,37 @@
+{
+  "reps": 5,
+  "sizes_mb": {
+    "stt_window": 1.5,
+    "audio_8mb": 8.0,
+    "image_4k": 25.0
+  },
+  "rows": [
+    {
+      "payload": "stt_window",
+      "mb": 1.5,
+      "b64_ms": 12.5,
+      "shm_ms": 0.4,
+      "b64_ms_med": 12.8,
+      "shm_ms_med": 0.6,
+      "gain_pct": 96.8
+    },
+    {
+      "payload": "audio_8mb",
+      "mb": 8.0,
+      "b64_ms": 65.6,
+      "shm_ms": 1.4,
+      "b64_ms_med": 67.8,
+      "shm_ms_med": 1.5,
+      "gain_pct": 97.9
+    },
+    {
+      "payload": "image_4k",
+      "mb": 25.0,
+      "b64_ms": 210.2,
+      "shm_ms": 4.0,
+      "b64_ms_med": 212.4,
+      "shm_ms_med": 4.2,
+      "gain_pct": 98.1
+    }
+  ]
+}

@@ -33,6 +33,7 @@ from typing import Any, Iterator, Optional
 
 from .device import ROOT, get_device, is_mock
 from .embeddings import NpuEmbedder
+from .ipc import ArenaFull, attach_arena, make_arena
 from .llm import KVCacheStore, LLMEngine, StopTokenFilter, ThinkSplitter, _clean_text
 
 MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MB safety cap
@@ -334,7 +335,8 @@ def _remap_box(b, pl, pt, iw, nw, ih, nh):
             round(max(0, y2 - pt) * ih / max(1, nh), 1)]
 
 
-def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
+def _vision_task_impl(req: dict, dev, vision_engines: dict,
+                      img_raw: Optional[bytes] = None) -> dict:
     """V1: task=detect|pose|face|segment|depth|restore|ocr|hand on the NPU worker.
 
     All engines are non-GenAI InferModels and coexist with the resident LLM; they are
@@ -361,7 +363,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
         return eng
 
     if dev.mock:
-        img = _decode_image_b64(req.get("image_b64", ""))
+        img = _decode_image_raw(img_raw) if img_raw is not None else _decode_image_b64(req.get("image_b64", ""))
         ih, iw = img.shape[0], img.shape[1]
         base = {"task": task, "hef": hef_stem, "mock": True}
         if task == "pose":
@@ -393,7 +395,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict) -> dict:
             base["detections"] = []
         return base
 
-    img = _decode_image_b64(req.get("image_b64", ""))
+    img = _decode_image_raw(img_raw) if img_raw is not None else _decode_image_b64(req.get("image_b64", ""))
     ih, iw = img.shape[0], img.shape[1]
 
     if task == "ocr":
@@ -597,6 +599,7 @@ def _worker_main(
     stt_backend: Optional[str] = None,
     stt_model: Optional[str] = None,
     abort_fd: Optional[int] = None,
+    ipc_shm: Optional[str] = None,
 ) -> None:
     """Isolated NPU Worker process communicating via JSON-lines on stdin/stdout.
 
@@ -613,6 +616,7 @@ def _worker_main(
         pass
 
     dev = get_device()
+    arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads (None -> base64)
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     engine: Any = None
     if abort_fd is not None:
@@ -770,7 +774,10 @@ def _worker_main(
                 try:
                     import base64
 
-                    audio = base64.b64decode(req.get("audio_b64", ""))
+                    if req.get("audio_shm") and arena is not None:
+                        audio = bytes(arena.get(req["audio_shm"]))
+                    else:
+                        audio = base64.b64decode(req.get("audio_b64", ""))
                     filename = str(req.get("filename") or "audio.wav")
                     language = str(req.get("language") or "fr")
                     from .transcribe import load_audio
@@ -792,7 +799,10 @@ def _worker_main(
 
                     import numpy as np
 
-                    audio = base64.b64decode(req.get("audio_b64", ""))
+                    if req.get("audio_shm") and arena is not None:
+                        audio = bytes(arena.get(req["audio_shm"]))
+                    else:
+                        audio = base64.b64decode(req.get("audio_b64", ""))
                     filename = str(req.get("filename") or "audio.wav")
                     from .transcribe import load_audio
 
@@ -806,15 +816,31 @@ def _worker_main(
                         tr = get_transcriber()
                         encs, speech_s = tr.encode_windows(pcm)
                         backend = getattr(tr, "backend", "npu-hybrid")
-                    send({
-                        "event": "stt_embeddings",
-                        "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
-                                for e in encs],
+                    enc_descs = None
+                    if arena is not None and encs:
+                        try:
+                            enc_descs = [arena.put(e.astype(np.float32).tobytes()) for e in encs]
+                        except ArenaFull:
+                            # blocks from this failed attempt were never handed to the
+                            # supervisor (ownership transfers on send): reclaim them here
+                            for d in enc_descs or []:
+                                try:
+                                    arena.release(d)
+                                except Exception:  # noqa: BLE001
+                                    pass
+                            enc_descs = None
+                    base_msg = {
                         "speech_s": [round(s, 3) for s in speech_s],
                         "audio_s": round(len(pcm) / 16000.0, 2),
                         "encode_s": round(time.perf_counter() - t0, 3),
                         "backend": backend,
-                    })
+                    }
+                    if enc_descs is not None:
+                        send({"event": "stt_embeddings", "enc_shm": enc_descs, **base_msg})
+                    else:
+                        send({"event": "stt_embeddings",
+                              "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
+                                      for e in encs], **base_msg})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise
@@ -823,7 +849,13 @@ def _worker_main(
                 # V1 business tasks (detect/pose/face/segment/depth/restore/ocr/hand) via
                 # _vision_task_impl; non-GenAI engines coexist with the resident GenAI model
                 try:
-                    res = _vision_task_impl(req, dev, vision_engines)
+                    img_raw = None
+                    if req.get("img_shm") and arena is not None:
+                        try:
+                            img_raw = bytes(arena.get(req["img_shm"]))
+                        except Exception:  # noqa: BLE001 — unreadable descriptor: fall back to b64
+                            img_raw = None
+                    res = _vision_task_impl(req, dev, vision_engines, img_raw=img_raw)
                     send({"event": "vision", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
@@ -837,7 +869,13 @@ def _worker_main(
                 try:
                     import numpy as np
 
-                    img = _decode_image_b64(req.get("image_b64", ""))
+                    if req.get("img_shm") and arena is not None:
+                        try:
+                            img = _decode_image_raw(bytes(arena.get(req["img_shm"])))
+                        except Exception:  # noqa: BLE001
+                            img = _decode_image_b64(req.get("image_b64", ""))
+                    else:
+                        img = _decode_image_b64(req.get("image_b64", ""))
                     res = engine.analyze(img, str(req.get("question") or "Describe the image."),
                                          max_tokens=int(req.get("max_tokens", 128)),
                                          temperature=float(req.get("temperature", 0.2)))
@@ -928,7 +966,18 @@ def _decode_image_b64(b64: str) -> "np.ndarray":
     return np.ascontiguousarray(np.array(img, dtype=np.uint8))
 
 
-def _stt_worker_main(backend: str, model: Optional[str]) -> None:
+def _decode_image_raw(raw: bytes) -> "np.ndarray":
+    """Decode raw image bytes (png/jpg) to an RGB uint8 numpy array (V5 zero-copy path)."""
+    from io import BytesIO
+
+    import numpy as np
+    from PIL import Image
+
+    img = Image.open(BytesIO(raw)).convert("RGB")
+    return np.ascontiguousarray(np.array(img, dtype=np.uint8))
+
+
+def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] = None) -> None:
     """Auxiliary STT process (host backends). NEVER opens the VDevice: ctranslate2 natively
     crashes when a VDevice is open in the same process (verified 2026-12-31), so audio runs
     here while the NPU worker keeps the module. JSON-lines IPC on stdin/stdout, os._exit only."""
@@ -941,6 +990,7 @@ def _stt_worker_main(backend: str, model: Optional[str]) -> None:
         sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
         sys.stdout.flush()
 
+    arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads
     try:
         from .transcribe import create_transcriber
 
@@ -990,8 +1040,16 @@ def _stt_worker_main(backend: str, model: Optional[str]) -> None:
             elif req.get("cmd") == "decode":
                 # S2 (`ct2-decode` mode): hidden states from the NPU worker -> CTranslate2
                 try:
+                    enc_shm = req.get("enc_shm")
+                    if enc_shm and arena is not None:
+                        import numpy as np
+
+                        encs = [np.frombuffer(arena.get(d), dtype=np.float32).copy().reshape(1, 500, 768)
+                                for d in enc_shm]
+                    else:
+                        encs = req.get("enc") or []
                     res = tr.decode_windows(
-                        req.get("enc") or [],
+                        encs,
                         [float(s) for s in (req.get("speech_s") or [])],
                         language=str(req.get("language") or "fr"),
                     )
@@ -1023,8 +1081,11 @@ class WorkerSupervisor:
         lora_name: str = "",
         stt_backend: Optional[str] = None,
         stt_model: Optional[str] = None,
+        ipc_arena_mb: float = 96.0,
     ) -> None:
         self._lock = threading.Lock()
+        self.ipc_arena_mb = ipc_arena_mb
+        self._arena = make_arena(ipc_arena_mb) if ipc_arena_mb > 0 else None
         self._proc: Optional[subprocess.Popen[str]] = None
         self._resp_q: "queue.Queue[Optional[str]]" = queue.Queue()
         self._stderr_tail: list[str] = []
@@ -1171,6 +1232,9 @@ class WorkerSupervisor:
             cmd += ["--stt-backend", self.stt_backend]
             if self.stt_model:
                 cmd += ["--stt-model", self.stt_model]
+        if self._arena is not None:
+            self._arena.free_all()  # a dead child can no longer hold a reader
+            cmd += ["--ipc-shm", self._arena.name]
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         # N2 barge-in: a dedicated control pipe (read by a daemon thread in the worker)
@@ -1288,6 +1352,9 @@ class WorkerSupervisor:
         cmd = [sys.executable, "-m", "ugen300.server", "--stt-worker", proc_backend]
         if self.stt_model:
             cmd += ["--stt-model", self.stt_model]
+        if self._arena is not None:
+            self._arena.free_all()
+            cmd += ["--ipc-shm", self._arena.name]
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -1325,18 +1392,41 @@ class WorkerSupervisor:
 
         Non-GenAI engines coexist with the resident LLM; PNG payloads (depth/restore/
         segment) make the answer big, so the default timeout is raised accordingly."""
-        return self._worker_request({
-            "cmd": "vision_infer", "hef": hef_stem, "image_b64": image_b64,
+        import base64
+
+        payload: dict[str, Any] = {
+            "cmd": "vision_infer", "hef": hef_stem,
             "score_thresh": score_thresh, "task": task, "embed": bool(embed),
-        }, event="vision", timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
+        }
+        desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
+        if desc is not None:
+            payload["img_shm"] = desc
+        else:
+            payload["image_b64"] = image_b64
+        try:
+            return self._worker_request(payload, event="vision",
+                                        timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
+        finally:
+            self._release_payload(desc)
 
     def vlm_analyze(self, image_b64: str, question: str, max_tokens: int = 128,
                     temperature: float = 0.2) -> dict[str, Any]:
         """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap)."""
-        return self._worker_request({
-            "cmd": "vlm_analyze", "image_b64": image_b64, "question": question,
+        import base64
+
+        payload = {
+            "cmd": "vlm_analyze", "question": question,
             "max_tokens": max_tokens, "temperature": temperature,
-        }, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
+        }
+        desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
+        if desc is not None:
+            payload["img_shm"] = desc
+        else:
+            payload["image_b64"] = image_b64
+        try:
+            return self._worker_request(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
+        finally:
+            self._release_payload(desc)
 
     def _worker_request(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
         with self._lock:
@@ -1359,28 +1449,46 @@ class WorkerSupervisor:
 
         if self.stt_backend == "npu-ct2":
             # S2 split pipeline (the S1 winner): NPU worker encodes (b00_05 + torch tail),
-            # STT process decodes the hidden states with CTranslate2 (rule 12)
-            enc_msg = self._worker_request({
-                "cmd": "stt_encode", "audio_b64": audio_b64, "filename": filename,
-            }, event="stt_embeddings", timeout_s=timeout_s)
-            with self._stt_lock:
-                if self._stt_proc is None or self._stt_proc.poll() is not None:
-                    self._spawn_stt_worker_unlocked()
-                payload = {
-                    "cmd": "decode",
-                    "enc": enc_msg.get("enc") or [],
-                    "speech_s": enc_msg.get("speech_s") or [],
-                    "language": language,
-                }
-                self._stt_proc.stdin.write(json.dumps(payload) + "\n")
-                self._stt_proc.stdin.flush()
-                try:
-                    line = self._stt_q.get(timeout=timeout_s)
-                except queue.Empty:
-                    raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
-                msg = json.loads(line) if line else {}
-                if msg.get("event") != "transcription":
-                    raise RuntimeError(msg.get("error", "decode failed"))
+            # STT process decodes the hidden states with CTranslate2 (rule 12).
+            # V5: audio and hidden states cross processes as arena descriptors (base64
+            # fallback when the arena is off/full); the supervisor releases what it owns.
+            audio_desc = self._put_payload(audio)
+            enc_payload: dict[str, Any] = {"cmd": "stt_encode", "filename": filename}
+            if audio_desc is not None:
+                enc_payload["audio_shm"] = audio_desc
+            else:
+                enc_payload["audio_b64"] = audio_b64
+            try:
+                enc_msg = self._worker_request(enc_payload, event="stt_embeddings",
+                                               timeout_s=timeout_s)
+            finally:
+                self._release_payload(audio_desc)
+            descs = enc_msg.get("enc_shm") or []
+            try:
+                with self._stt_lock:
+                    if self._stt_proc is None or self._stt_proc.poll() is not None:
+                        self._spawn_stt_worker_unlocked()
+                    payload = {
+                        "cmd": "decode",
+                        "speech_s": enc_msg.get("speech_s") or [],
+                        "language": language,
+                    }
+                    if descs:
+                        payload["enc_shm"] = descs  # zero-copy through: supervisor -> STT
+                    else:
+                        payload["enc"] = enc_msg.get("enc") or []
+                    self._stt_proc.stdin.write(json.dumps(payload) + "\n")
+                    self._stt_proc.stdin.flush()
+                    try:
+                        line = self._stt_q.get(timeout=timeout_s)
+                    except queue.Empty:
+                        raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
+                    msg = json.loads(line) if line else {}
+                    if msg.get("event") != "transcription":
+                        raise RuntimeError(msg.get("error", "decode failed"))
+            finally:
+                for d in descs:
+                    self._release_payload(d)
             audio_s = float(enc_msg.get("audio_s") or 0.0)
             if msg.get("x_rt") is None and audio_s and msg.get("s"):
                 msg["x_rt"] = round(audio_s / max(1e-6, float(msg["s"])), 2)
@@ -1430,6 +1538,22 @@ class WorkerSupervisor:
                 raise RuntimeError(msg.get("error", "transcription failed"))
             return msg
 
+    def _put_payload(self, data: bytes) -> Optional[dict[str, Any]]:
+        """V5: copy bytes into the shared arena; None -> caller falls back to base64."""
+        if self._arena is None:
+            return None
+        try:
+            return self._arena.put(data)
+        except ArenaFull:
+            return None
+
+    def _release_payload(self, desc: Optional[dict[str, Any]]) -> None:
+        if desc is not None and self._arena is not None:
+            try:
+                self._arena.release(desc)
+            except Exception:  # noqa: BLE001
+                pass
+
     def telemetry(self) -> dict[str, Any]:
         # Non-blocking: if the worker is busy generating tokens, immediately return cached snapshot
         acquired = self._lock.acquire(blocking=False)
@@ -1444,6 +1568,7 @@ class WorkerSupervisor:
             line = self._read_line(timeout_s=30.0)
             data = json.loads(line)
             data["recover_count"] = self.recover_count
+            data["ipc"] = self._arena.stats_snapshot() if self._arena else None
             self._last_telemetry = data
             return self._last_telemetry
         except WorkerTimeout:
@@ -1531,6 +1656,11 @@ class WorkerSupervisor:
                     except Exception:  # noqa: BLE001
                         pass
                 self._stt_proc = None
+        if self._arena is not None:  # V5: children are gone, release the mapping
+            try:
+                self._arena.close()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 def create_server(
@@ -1546,6 +1676,7 @@ def create_server(
     lora_name: str = "",
     stt_backend: Optional[str] = None,
     stt_model: Optional[str] = None,
+    ipc_arena_mb: float = 96.0,
 ) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
     sup = WorkerSupervisor(
         initial_model=model,
@@ -1556,6 +1687,7 @@ def create_server(
         lora_name=lora_name,
         stt_backend=stt_backend,
         stt_model=stt_model,
+        ipc_arena_mb=ipc_arena_mb,
     )
 
     class Handler(BaseHTTPRequestHandler):
@@ -1990,10 +2122,13 @@ def main() -> None:
                          "S2 split: NPU worker encodes, STT process decodes with CTranslate2")
     ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
     ap.add_argument("--abort-fd", type=int, help="internal: inherited control pipe for mid-stream abort")
+    ap.add_argument("--ipc-shm", help="internal: attach this shared-memory arena (children)")
+    ap.add_argument("--ipc-arena-mb", type=float, default=96.0,
+                    help="zero-copy payload arena size in MB (0 disables; UGEN_IPC_SHM=0 too)")
     a = ap.parse_args()
 
     if a.stt_worker:
-        _stt_worker_main(a.stt_worker, a.stt_model)
+        _stt_worker_main(a.stt_worker, a.stt_model, ipc_shm=a.ipc_shm)
         return
 
     if a.worker:
@@ -2007,6 +2142,7 @@ def main() -> None:
             stt_backend=a.stt_backend,
             stt_model=a.stt_model,
             abort_fd=a.abort_fd,
+            ipc_shm=a.ipc_shm,
         )
         return
 
@@ -2023,6 +2159,7 @@ def main() -> None:
         lora_name=a.lora or "",
         stt_backend=a.stt_backend,
         stt_model=a.stt_model,
+        ipc_arena_mb=a.ipc_arena_mb,
     )
     print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)
     try:
