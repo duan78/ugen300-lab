@@ -320,7 +320,9 @@ class Ct2DecodeTranscriber:
                     "s": round(time.perf_counter() - t0, 2), "x_rt": None}
         texts = []
         for blob, spk in zip(encs, speech_s):
-            arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).reshape(1, 500, 768)
+            # .copy(): np.frombuffer on bytes is read-only and ctranslate2's StorageView
+            # rejects read-only arrays
+            arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).copy().reshape(1, 500, 768)
             budget = max(32, min(224, int(spk * 13.0) + 8))
             texts.append(self._decoder().decode(arr, language=language, max_length=budget,
                                                repetition_penalty=1.0))
