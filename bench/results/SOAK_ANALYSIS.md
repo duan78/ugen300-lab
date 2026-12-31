@@ -50,3 +50,26 @@ dernier), le module reste mort ensuite (open renvoie COMMUNICATION_CLOSED en bou
   ce qui donnera en plus img/s·W et tok/s·W).
 - Faire tourner `scripts/watchdog.py` pendant les prochains soaks Windows pour mesurer
   le MTBF de ce drop et automatiser la reprise.
+
+
+## Run 2 (même jour, 15:14-15:44, après recovery par pnputil élevé) — 30 min COMPLÈTES, zéro drop
+
+`soak_power.json` (179 échantillons @ 10 s, yolov8n async-16, 600 MHz) :
+
+| Métrique | Run 1 (mort à 724 s) | Run 2 (30 min complètes) |
+|---|---|---|
+| fps 1ᵉʳ/3ᵉ tiers | 222,8 → 221,7 (inachevé) | **221,1 → 221,9 (drift +0,36 %)** |
+| fps min/max | 212,9 / 226,8 | 213,1 / 226,2 |
+| Temp max | 50,2 °C | **55,5 °C** (montée lente continue, fps intacts — pas de throttling) |
+| Drops USB | 1 (Communication closed à 724 s) | **0** |
+
+**Conclusions (2 runs, ~42 min cumulées de charge async continue) :**
+1. La signature CMA du forum 19218 (chute monotone) n'apparaît pas sous HailoRT 5.5.0 :
+   drift mesuré +0,36 % sur 30 min.
+2. Le drop du run 1 est **ponctuel, pas systématique** : le run 2 dépasse largement le
+   point de mort (724 s) sans incident. MTBF observé ≥ 42 min de charge continue sur ce
+   port ; les prochains soaks (avec watchdog élévé pour la reprise automatique) affineront.
+3. La température glisse lentement vers le haut (50 → 55,5 °C sur 30 min) sans effet sur
+   les fps — surveiller sur des runs > 1 h si elle continue de monter (seuil throttle ~75 °C).
+4. `power_measurement` reste indisponible sous Windows (erreur 13) : img/s·W à mesurer sur
+   la box Ubuntu où la sonde du script s'activera automatiquement.
