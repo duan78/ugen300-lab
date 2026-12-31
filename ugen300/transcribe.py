@@ -223,6 +223,32 @@ class HybridWhisperTranscriber:
             ht = self._blocks.blocks[i](ht)
         return self._enc.layer_norm(ht).numpy().astype(np.float32)
 
+    def encode_windows(self, audio: np.ndarray) -> tuple[list[np.ndarray], list[float]]:
+        """S2 (NEXT_WORKSTREAMS): the S1-winning encode path for the server split.
+
+        Silence-aware windows (split_audio_smart, <=10 s, never mid-word) encoded through
+        stem(host) + b0-5(NPU) + b6-11(host FP32) + LN — the exact `sm-npu-ct2` pipeline of
+        bench/bench_whisper_small_npu_ct2.py. Returns (encoder hidden states [1,500,768]
+        float32, per-window speech seconds) — the STT process decodes them with CTranslate2
+        (rule 12: never in this process, it owns a VDevice)."""
+        import sys as _sys
+
+        p = str(ROOT / "custom_models" / "whisper_turbo")
+        if p not in _sys.path:
+            _sys.path.insert(0, p)
+        from whisper_turbo_hybrid import split_audio_smart
+
+        segs = split_audio_smart(audio, max_sec=10.0)
+        encs, speech_s = [], []
+        for seg in segs:
+            speech_s.append(len(seg) / 16000.0)
+            padded = np.pad(seg, (0, max(0, 160000 - len(seg))))[:160000]
+            encs.append(self._encode_window(padded))
+        if not encs:  # pure silence: one minimal window so the decoder emits nothing harmful
+            encs.append(self._encode_window(np.zeros(160000, dtype=np.float32)))
+            speech_s.append(0.0)
+        return encs, speech_s
+
     def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
         import torch
         from transformers.modeling_outputs import BaseModelOutput
@@ -258,6 +284,51 @@ class HybridWhisperTranscriber:
                 "stages": {k: round(v, 3) for k, v in stage_s.items()}}
 
 
+class Ct2DecodeTranscriber:
+    """S2: CTranslate2 decoder for PRE-ENCODED Whisper hidden states (the STT-process half
+    of the `npu-ct2` server backend). Lives only in the dedicated STT process, which never
+    opens the VDevice — rule 12. The embeddings come from the NPU worker's encode_windows()."""
+
+    def __init__(self, ct2_dir: str | Path = DEFAULT_CT2, **kw) -> None:  # noqa: ARG002
+        from .stt import CTranslate2WhisperDecoder
+        from .device import is_mock
+
+        self.mock = is_mock()
+        self.ct2_dir = Path(ct2_dir)
+        self._dec = None
+        self.backend = "npu-ct2-whisper-small:ct2"
+
+    def _decoder(self):
+        if self._dec is None:
+            from .stt import CTranslate2WhisperDecoder
+
+            self._dec = CTranslate2WhisperDecoder(self.ct2_dir, compute_type="int8")
+        return self._dec
+
+    def warmup(self) -> None:
+        if not self.mock:
+            self._decoder()
+
+    def decode_windows(self, encs: list[bytes], speech_s: list[float], language: str = "fr") -> dict[str, Any]:
+        """encs: base64-encoded float32 [1,500,768] hidden states from the NPU worker."""
+        import base64
+
+        t0 = time.perf_counter()
+        if self.mock:
+            text = f"[mock-npu-ct2] {language} {len(encs)} windows"
+            return {"text": text, "backend": self.backend, "windows": len(encs),
+                    "s": round(time.perf_counter() - t0, 2), "x_rt": None}
+        texts = []
+        for blob, spk in zip(encs, speech_s):
+            arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).reshape(1, 500, 768)
+            budget = max(32, min(224, int(spk * 13.0) + 8))
+            texts.append(self._decoder().decode(arr, language=language, max_length=budget,
+                                               repetition_penalty=1.0))
+        dt = time.perf_counter() - t0
+        return {"text": " ".join(texts).strip(), "backend": self.backend, "windows": len(encs),
+                "s": round(dt, 2), "x_rt": None}  # x_rt computed server-side with audio_s
+
+
 def create_transcriber(backend: Optional[str] = None, **kw) -> Any:
     """Factory. backend: 'mock' | 'host' | 'npu-hybrid' | None (auto).
 
@@ -270,6 +341,8 @@ def create_transcriber(backend: Optional[str] = None, **kw) -> Any:
         return FasterWhisperTranscriber(**kw)
     if backend == "npu-hybrid":
         return HybridWhisperTranscriber(**kw)
+    if backend == "ct2-decode":
+        return Ct2DecodeTranscriber(**kw)
     if backend is None:
         if kw.get("mock") or (kw.get("device") is not None and getattr(kw["device"], "mock", False)):
             return MockTranscriber()

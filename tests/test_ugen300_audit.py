@@ -698,3 +698,64 @@ class TestHailoFatalWorkerRespawn(unittest.TestCase):
             sup.shutdown()
             server.shutdown()
 
+
+
+class TestNpuCt2Backend(unittest.TestCase):
+    """S2 (NEXT_WORKSTREAMS): `npu-ct2` = NPU worker encodes, STT process decodes (CTranslate2).
+    Mock chain: worker returns fake embeddings, ct2-decode process answers mock text."""
+
+    def test_ct2_decode_transcriber_mock(self):
+        import base64
+        import numpy as np
+        from ugen300.transcribe import Ct2DecodeTranscriber
+
+        tr = Ct2DecodeTranscriber(ct2_dir="nonexistent")
+        self.assertTrue(tr.mock)
+        blob = base64.b64encode(np.zeros((1, 500, 768), dtype=np.float32).tobytes()).decode()
+        res = tr.decode_windows([blob], [5.0], language="fr")
+        self.assertIn("mock-npu-ct2", res["text"])
+        self.assertEqual(res["windows"], 1)
+
+    def test_transcriptions_endpoint_npu_ct2_mock(self):
+        import io
+        import json as _json
+        import threading
+        import urllib.request
+        import wave
+
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef",
+                                    stt_backend="npu-ct2")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            buf = io.BytesIO()
+            with wave.open(buf, "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes(b"\x00\x10" * 3200)
+            b = "XB7"
+            body = (
+                f"--{b}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="t.wav"\r\n'
+                f"Content-Type: audio/wav\r\n\r\n"
+            ).encode() + buf.getvalue() + f"\r\n--{b}\r\n".encode() + (
+                f'Content-Disposition: form-data; name="language"\r\n\r\nfr\r\n--{b}--\r\n'
+            ).encode()
+            req = urllib.request.Request(
+                f"http://127.0.0.1:{port}/v1/audio/transcriptions",
+                data=body,
+                headers={"Content-Type": f"multipart/form-data; boundary={b}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=120) as r:
+                d = _json.loads(r.read())
+            self.assertIn("mock-npu-ct2", d["text"])
+            self.assertEqual(d["language"], "fr")
+            self.assertEqual(sup.stt_backend, "npu-ct2")
+            self.assertIsNotNone(sup._stt_proc)  # the ct2-decode process is up
+        finally:
+            sup.shutdown()
+            server.shutdown()

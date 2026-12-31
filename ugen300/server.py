@@ -312,11 +312,16 @@ def _worker_main(
         if transcriber is None:
             from .transcribe import create_transcriber
             kw: dict[str, Any] = {"device": dev}
+            real = stt_backend
+            if stt_backend == "npu-ct2":
+                # S2: the worker only ENCODES (b00_05 NPU + torch FP32 tail); the CTranslate2
+                # decode runs in the dedicated STT process (rule 12)
+                real = "npu-hybrid"
+            if stt_backend in ("npu-hybrid", "npu-ct2"):
+                kw["decoder"] = "hf"  # torch decoder: the only one proven to coexist with GenAI
             if stt_model:
                 kw["ct2_dir" if stt_backend == "npu-hybrid" else "model"] = stt_model
-            if stt_backend == "npu-hybrid":
-                kw["decoder"] = "hf"  # torch decoder: the only one proven to coexist with GenAI
-            transcriber = create_transcriber(stt_backend or ("mock" if dev.mock else None), **kw)
+            transcriber = create_transcriber(real if not dev.mock else "mock", **kw)
         return transcriber
 
     def send(obj: dict[str, Any]) -> None:
@@ -338,7 +343,7 @@ def _worker_main(
         if model_path:
             load_engine(model_path)
         stt_note = None
-        if stt_backend == "npu-hybrid":
+        if stt_backend in ("npu-hybrid", "npu-ct2"):
             # eager warm-up: creation touches torch+transformers+the chunk HEF; doing it now
             # also removes the cold-start from the first /v1/audio/transcriptions request
             try:
@@ -413,6 +418,41 @@ def _worker_main(
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "stt_encode":
+                # S2 (`npu-ct2` backend): encode only — b00_05 NPU + torch tail + LN per
+                # window; the STT process decodes the hidden states with CTranslate2
+                try:
+                    import base64
+
+                    import numpy as np
+
+                    audio = base64.b64decode(req.get("audio_b64", ""))
+                    filename = str(req.get("filename") or "audio.wav")
+                    from .transcribe import load_audio
+
+                    pcm = load_audio(audio, filename)
+                    t0 = time.perf_counter()
+                    if dev.mock:
+                        encs = [np.zeros((1, 500, 768), dtype=np.float32) for _ in range(2)]
+                        speech_s = [5.0, 5.0]
+                        backend = "mock-encode"
+                    else:
+                        tr = get_transcriber()
+                        encs, speech_s = tr.encode_windows(pcm)
+                        backend = getattr(tr, "backend", "npu-hybrid")
+                    send({
+                        "event": "stt_embeddings",
+                        "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
+                                for e in encs],
+                        "speech_s": [round(s, 3) for s in speech_s],
+                        "audio_s": round(len(pcm) / 16000.0, 2),
+                        "encode_s": round(time.perf_counter() - t0, 3),
+                        "backend": backend,
+                    })
+                except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "vision_infer":
                 # non-GenAI vision HEF: several coexist alongside the resident GenAI model
@@ -571,9 +611,16 @@ def _stt_worker_main(backend: str, model: Optional[str]) -> None:
         from .transcribe import create_transcriber
 
         kw: dict[str, Any] = {}
-        if model:
+        if backend == "ct2-decode":
+            # S2: decode PRE-ENCODED Whisper hidden states from the NPU worker (rule 12:
+            # CTranslate2 lives only in this process, which never opens the VDevice)
+            if model:
+                kw["ct2_dir"] = model
+        elif model:
             kw["model"] = model
         tr = create_transcriber(backend, **kw)
+        if backend == "ct2-decode" and hasattr(tr, "warmup"):
+            tr.warmup()  # eager CT2 load: the first request pays no model-load latency
         send({"event": "ready", "backend": getattr(tr, "backend", backend)})
     except Exception as e:  # noqa: BLE001
         send({"event": "error", "error": f"{type(e).__name__}: {e}"})
@@ -605,6 +652,17 @@ def _stt_worker_main(backend: str, model: Optional[str]) -> None:
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif req.get("cmd") == "decode":
+                # S2 (`ct2-decode` mode): hidden states from the NPU worker -> CTranslate2
+                try:
+                    res = tr.decode_windows(
+                        req.get("enc") or [],
+                        [float(s) for s in (req.get("speech_s") or [])],
+                        language=str(req.get("language") or "fr"),
+                    )
+                    send({"event": "transcription", **res})
+                except Exception as e:  # noqa: BLE001
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             else:
                 send({"event": "error", "error": f"unknown cmd: {req.get('cmd')}"})
@@ -773,8 +831,9 @@ class WorkerSupervisor:
             cmd += ["--embed-tokenizer", self.embed_tokenizer]
         if self.lora_name:
             cmd += ["--lora", self.lora_name]
-        # host backends never reach the NPU worker (dedicated STT process); only npu-hybrid/mock do
-        if self.stt_backend in ("npu-hybrid", "mock"):
+        # host backends never reach the NPU worker (dedicated STT process); npu-hybrid/mock
+        # run fully in the worker, and npu-ct2 uses it as the ENCODER half (S2 split)
+        if self.stt_backend in ("npu-hybrid", "mock", "npu-ct2"):
             cmd += ["--stt-backend", self.stt_backend]
             if self.stt_model:
                 cmd += ["--stt-model", self.stt_model]
@@ -862,7 +921,9 @@ class WorkerSupervisor:
                 self.stt_backend = "host"
             except ImportError:
                 self.stt_backend = "mock"
-        if self.stt_backend in ("host", "faster-whisper", "fw"):
+        if self.stt_backend in ("host", "faster-whisper", "fw", "npu-ct2"):
+            # npu-ct2 spawns the STT process too (in ct2-decode mode): it holds the only
+            # CTranslate2 copy, the NPU worker holds the device — rule 12 respected on both sides
             try:
                 self._spawn_stt_worker_unlocked()
             except Exception as e:  # noqa: BLE001
@@ -871,7 +932,8 @@ class WorkerSupervisor:
                       file=sys.stderr, flush=True)
 
     def _spawn_stt_worker_unlocked(self) -> None:
-        cmd = [sys.executable, "-m", "ugen300.server", "--stt-worker", self.stt_backend]
+        proc_backend = "ct2-decode" if self.stt_backend == "npu-ct2" else self.stt_backend
+        cmd = [sys.executable, "-m", "ugen300.server", "--stt-worker", proc_backend]
         if self.stt_model:
             cmd += ["--stt-model", self.stt_model]
         env = os.environ.copy()
@@ -934,6 +996,41 @@ class WorkerSupervisor:
         """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
         process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
         import base64
+
+        audio_b64 = base64.b64encode(audio).decode("ascii")
+        timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
+
+        if self.stt_backend == "npu-ct2":
+            # S2 split pipeline (the S1 winner): NPU worker encodes (b00_05 + torch tail),
+            # STT process decodes the hidden states with CTranslate2 (rule 12)
+            enc_msg = self._worker_request({
+                "cmd": "stt_encode", "audio_b64": audio_b64, "filename": filename,
+            }, event="stt_embeddings", timeout_s=timeout_s)
+            with self._stt_lock:
+                if self._stt_proc is None or self._stt_proc.poll() is not None:
+                    self._spawn_stt_worker_unlocked()
+                payload = {
+                    "cmd": "decode",
+                    "enc": enc_msg.get("enc") or [],
+                    "speech_s": enc_msg.get("speech_s") or [],
+                    "language": language,
+                }
+                self._stt_proc.stdin.write(json.dumps(payload) + "\n")
+                self._stt_proc.stdin.flush()
+                try:
+                    line = self._stt_q.get(timeout=timeout_s)
+                except queue.Empty:
+                    raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
+                msg = json.loads(line) if line else {}
+                if msg.get("event") != "transcription":
+                    raise RuntimeError(msg.get("error", "decode failed"))
+            audio_s = float(enc_msg.get("audio_s") or 0.0)
+            if msg.get("x_rt") is None and audio_s and msg.get("s"):
+                msg["x_rt"] = round(audio_s / max(1e-6, float(msg["s"])), 2)
+            msg["stages"] = {"encode_s": enc_msg.get("encode_s"), "decode_s": msg.get("s"),
+                             "encode_backend": enc_msg.get("backend")}
+            msg["language"] = language
+            return msg
 
         if self._stt_proc is not None:
             with self._stt_lock:
@@ -1394,8 +1491,9 @@ def main() -> None:
     ap.add_argument("--api-key", help="require 'Authorization: Bearer <key>' on /v1/* (env UGEN_API_KEY)")
     ap.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default *)")
     ap.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
-    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "mock"],
-                    help="STT backend for /v1/audio/transcriptions (default: auto)")
+    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "mock"],
+                    help="STT backend for /v1/audio/transcriptions (default: auto). npu-ct2 = "
+                         "S2 split: NPU worker encodes, STT process decodes with CTranslate2")
     ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
     a = ap.parse_args()
 

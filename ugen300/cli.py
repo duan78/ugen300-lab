@@ -207,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--embed-tables", help="Optional static embedding tables .npz")
     ps.add_argument("--embed-tokenizer", help="Optional tokenizer.json for zero-PyTorch embeddings")
     ps.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
-    ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "mock"],
+    ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "mock"],
                     help="STT backend for /v1/audio/transcriptions (default: auto)")
     ps.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir (npu-hybrid decoder)")
     ps.add_argument("--api-key", help="Require 'Authorization: Bearer <key>' on /v1/* endpoints "
