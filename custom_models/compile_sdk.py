@@ -87,13 +87,23 @@ def main():
         hn = runner.get_hn_dict()
         outs = []
         for name, layer in hn["layers"].items():
-            if layer.get("type") == "output_layer":
-                shape = (layer.get("output_shapes") or [{}])[0].get("shape", [])
-                outs.append((name, list(shape)))
+            if not isinstance(layer, dict) or layer.get("type") != "output_layer":
+                continue
+            shapes = layer.get("output_shapes") or []
+            shape = list(shapes[0]) if shapes and isinstance(shapes[0], (list, tuple)) else []
+            # NMS config wants the PRODUCING conv layer, not the output_layer wrapper
+            # (NMSConfigPostprocessException: "doesn't have one output layer" otherwise)
+            conv = (layer.get("input") or [name])[0]
+            outs.append((conv, shape))
         if len(outs) != 6:
             sys.exit(f"on-chip NMS expects 6 parsed outputs, got {outs}")
-        reg_layers = sorted([o for o in outs if o[1][-1] == 64], key=lambda o: o[1][1:3])
-        cls_layers = sorted([o for o in outs if o[1][-1] != 64], key=lambda o: o[1][1:3])
+        def _hw(o):
+            # shape [-1, H, W, C] (NHWC); fall back to the last dims seen
+            hw = o[1][1:3] if len(o[1]) >= 3 else [0, 0]
+            return [x if isinstance(x, int) else 0 for x in hw]
+        # stride 8 = largest map (80x80): sort DESCENDING so i=0 pairs with stride 8
+        reg_layers = sorted([o for o in outs if len(o[1]) > 1 and o[1][-1] == 64], key=_hw, reverse=True)
+        cls_layers = sorted([o for o in outs if len(o[1]) > 1 and o[1][-1] != 64], key=_hw, reverse=True)
         if len(reg_layers) != 3 or len(cls_layers) != 3:
             sys.exit(f"could not split reg(64ch)/cls: {outs}")
         nms_cfg = {
