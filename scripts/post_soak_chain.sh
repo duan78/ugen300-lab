@@ -11,7 +11,8 @@ log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$T/post_soak.log"; }
 # 0. wait for the soak process to be gone (it holds the module lock)
 log "waiting for the soak to finish"
 n=0
-while powershell -NoProfile -Command "if (Get-CimInstance Win32_Process | Where-Object { \$_.CommandLine -match 'bench_soak_power' }) { exit 0 } else { exit 1 }" 2>/dev/null; do
+# restrict to python.exe: the powershell match process itself contains the pattern
+while powershell -NoProfile -Command "if (Get-CimInstance Win32_Process | Where-Object { \$_.Name -eq 'python.exe' -and \$_.CommandLine -match 'bench_soak_power' }) { exit 0 } else { exit 1 }" 2>/dev/null; do
   n=$((n+1)); [ $n -ge 90 ] && { log "soak still running after 15 min — aborting chain"; exit 1; }
   sleep 10
 done
