@@ -16,9 +16,12 @@ from pathlib import Path
 
 import numpy as np
 
-FULL = "/ugen300/custom_models/_downloads/kokoro_full/model.onnx"
-CALIB = "/ugen300/custom_models/_downloads/kokoro_full/kokoro_calib.npy"
-OUTDIR = Path("/ugen300/custom_models/_downloads/kokoro_encoder_ab")
+import os
+
+FULL = os.environ.get("KO_FULL", "/ugen300/custom_models/_downloads/kokoro_full/model.onnx")
+CALIB = os.environ.get("KO_CALIB", "/ugen300/custom_models/_downloads/kokoro_full/kokoro_calib.npy")
+PREBUILT = os.environ.get("KO_ENC_ONNX", "")
+OUTDIR = Path(os.environ.get("KO_OUT", "/ugen300/custom_models/_downloads/kokoro_encoder_ab"))
 LN_OUT = "/encoder/bert/embeddings/LayerNorm/LayerNormalization_output_0"
 MATMUL_OUT = "/encoder/bert_encoder/MatMul_output_0"
 
@@ -26,6 +29,8 @@ MATMUL_OUT = "/encoder/bert_encoder/MatMul_output_0"
 def encoder_onnx_static() -> Path:
     import onnx
 
+    if PREBUILT:
+        return Path(PREBUILT)  # docker-cp'd copy: immune to the virtiofs cache
     onnx_path = OUTDIR / "kokoro_encoder_seq128.onnx"
     if onnx_path.exists():
         return onnx_path
@@ -45,6 +50,21 @@ def encoder_onnx_static() -> Path:
             d[0].dim_value = 1
             d[1].Clear()
             d[1].dim_value = 128
+    # DFC rejects start-node names starting with '/': rename the hidden input
+    HIDDEN = "hidden"
+    for i in g.input:
+        if i.name == LN_OUT:
+            i.name = HIDDEN
+    for o in g.output:
+        if o.name == MATMUL_OUT:
+            o.name = "enc_out"
+    for n in g.node:
+        for k, x in enumerate(n.input):
+            if x == LN_OUT:
+                n.input[k] = HIDDEN
+        for k, x in enumerate(n.output):
+            if x == MATMUL_OUT:
+                n.output[k] = "enc_out"
     onnx.checker.check_model(m)
     onnx.save(m, str(onnx_path))
     tmp.unlink(missing_ok=True)
@@ -64,8 +84,10 @@ def main():
     assert calib.shape[1:] == (args.seq, 128), calib.shape
 
     variants = {
-        "plain": "model_optimization_flavor(optimization_level=1)\n",
+        "plain": ("model_optimization_config(calibration, batch_size=1, calibset_size=32)\n"
+                  "model_optimization_flavor(optimization_level=1)\n"),
         "bert": (
+            "model_optimization_config(calibration, batch_size=1, calibset_size=32)\n"
             "model_optimization_config(globals, multiproc_policy=disabled)\n"
             "pre_quantization_optimization(equalization, policy=enabled)\n"
             "pre_quantization_optimization(ew_add_fusing, policy=disabled)\n"
@@ -84,12 +106,18 @@ def main():
         t0 = time.time()
         r = ClientRunner(hw_arch="hailo10h")
         r.translate_onnx_model(str(onnx_path), f"kokoro_enc_{name}",
-                               start_node_names=[LN_OUT, "input_ids"],
-                               net_input_shapes={LN_OUT: (1, args.seq, 128), "input_ids": (1, args.seq)})
+                               start_node_names=["hidden"],
+                               net_input_shapes={"hidden": (1, args.seq, 128)})
         print(f"[e2] {name}: parse {time.time()-t0:.0f}s", flush=True)
+        # DFC renames start nodes to <net>/input_layerN — introspect for the calib key
+        hn = r.get_hn_dict()
+        ins = [k for k, v in hn["layers"].items()
+               if isinstance(v, dict) and v.get("type") == "input_layer"]
+        calib_map = {ins[0]: calib}
+        print(f"[e2] {name}: calib key {ins[0]}", flush=True)
         r.load_model_script(alls)
         t0 = time.time()
-        r.optimize({f"kokoro_enc_{name}/{LN_OUT.lstrip('/')}": calib})
+        r.optimize(calib_map)
         print(f"[e2] {name}: optimize {time.time()-t0:.0f}s", flush=True)
         t0 = time.time()
         hef = r.compile()
