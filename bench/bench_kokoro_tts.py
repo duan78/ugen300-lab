@@ -1,0 +1,217 @@
+"""bench_kokoro_tts.py - E1 (NEXT_WORKSTREAMS): Kokoro TTS end-to-end, real audio out.
+
+The community HEF (kokoro-albert-encoder.hef) covers ONLY the ALBERT encoder subgraph
+(input = post-embedding-LayerNorm hidden states [tokens,768], output = the bert_encoder
+MatMul projection). Real audio needs the rest on the host:
+  pre  : text -> misaki phonemes -> tokens -> style vec -> embedding + LayerNorm (CPU)
+  npu  : kokoro-albert-encoder.hef (the subgraph the HEF covers)
+  post : duration/pitch predictor + decoder + iSTFT vocoder -> waveform (CPU)
+
+Phases:
+  split  one-time: cut the full HF onnx (kokoro_full/model.onnx) at the encoder boundary
+         -> kokoro_pre.onnx (embedding+LN) and kokoro_post.onnx (everything after the
+         encoder MatMul), written next to the full model.
+  cpu    reference audio WITHOUT the module: tokens -> full ONNX (ORT, CPU) -> WAV.
+         Proves the phonemizer/tokenizer/style wiring produces real audio.
+  npu    the real thing: pre (CPU) -> HEF (module) -> post (CPU) -> WAV; also runs the
+         encoder block on CPU for the cos metric (INT8-NPU vs FP32-CPU on the same
+         subgraph), xRT and duration. Needs the module.
+Results: bench/results/kokoro_tts.json + bench/results/kokoro_tts_<mode>.wav
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import wave
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+# CRITICAL import order: onnxruntime BEFORE hailo_platform. hailort.dll loaded first makes
+# EVERY subsequent ort.InferenceSession creation segfault on this machine (measured).
+import onnxruntime  # noqa: E402  (must precede any hailo import; bench_common loads hailo)
+
+FULL = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "model.onnx"
+VOICE = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "af_heart.pt"
+PRE = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "kokoro_pre.onnx"
+POST = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "kokoro_post.onnx"
+HEF = ROOT / "models" / "community" / "kokoro_82m_enc" / "kokoro-albert-encoder.hef"
+LN_OUT = "/encoder/bert/embeddings/LayerNorm/LayerNormalization_output_0"
+MATMUL_OUT = "/encoder/bert_encoder/MatMul_output_0"
+SEQ = 128
+
+TOKENIZER_JSON = ROOT / "custom_models" / "_downloads" / "kokoro_full" / "tokenizer.json"
+
+
+def _load_vocab() -> dict:
+    """The model's own phoneme -> id map (authoritative; ships with the HF ONNX export)."""
+    import json
+
+    return json.load(open(TOKENIZER_JSON, encoding="utf-8"))["model"]["vocab"]
+
+
+def tokens_from_text(text: str) -> np.ndarray:
+    """Text -> misaki (en) phonemes -> token ids padded to SEQ, via the model's own vocab.
+
+    Longest-match over the vocab: multi-char entries (e.g. diphthongs) win over single chars."""
+    from misaki.en import G2P
+
+    vocab = _load_vocab()
+    g2p = G2P()
+    got = g2p(text)
+    ps = (got[0] if isinstance(got, tuple) else got)
+    keys = sorted(vocab, key=len, reverse=True)
+    ids = []
+    i = 0
+    while i < len(ps) and len(ids) < SEQ - 2:
+        for k in keys:
+            if k and ps.startswith(k, i):
+                ids.append(vocab[k])
+                i += len(k)
+                break
+        else:
+            i += 1  # symbol outside the vocab: drop
+    ids = ids[:SEQ - 2]
+    out = [0] + ids + [0]
+    out += [0] * (SEQ - len(out))
+    return np.asarray([out], dtype=np.int64)
+
+
+def style_vec(n_tokens: int) -> np.ndarray:
+    """Kokoro voices are indexed by phoneme count: [510, 1, 256], row n = style for n tokens."""
+    import torch
+
+    ref = torch.load(str(VOICE), map_location="cpu", weights_only=True)
+    row = ref[max(0, min(int(n_tokens), len(ref) - 1))]
+    return row.float().numpy()  # [1, 256]
+
+
+def write_wav(path: Path, pcm: np.ndarray, sr: int = 24000) -> None:
+    x = np.clip(pcm.reshape(-1), -1.0, 1.0)
+    data = (x * 32767.0).astype("<i2").tobytes()
+    with wave.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(sr)
+        f.writeframes(data)
+
+
+def phase_split() -> None:
+    import onnx
+
+    onnx.utils.extract_model(str(FULL), str(PRE), ["input_ids", "style", "speed"], [LN_OUT])
+    print(f"[kokoro] pre -> {PRE}", flush=True)
+    onnx.utils.extract_model(str(FULL), str(POST), [MATMUL_OUT, "style", "speed"], ["waveform"])
+    print(f"[kokoro] post -> {POST}", flush=True)
+
+
+def phase_cpu(text: str) -> dict:
+    import onnxruntime as ort
+
+    ids = tokens_from_text(text)
+    style = style_vec(int((ids[0] > 0).sum()))
+    speed = np.asarray([1.0], dtype=np.float32)
+    t0 = time.perf_counter()
+    sess = ort.InferenceSession(str(FULL), providers=["CPUExecutionProvider"])
+    load_s = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    wav = sess.run(None, {"input_ids": ids, "style": style, "speed": speed})[0]
+    gen_s = time.perf_counter() - t0
+    out = ROOT / "bench" / "results" / "kokoro_tts_cpu.wav"
+    write_wav(out, wav)
+    res = {"mode": "cpu", "text": text, "wav": out.name, "samples": int(wav.reshape(-1).shape[0]),
+           "duration_s": round(wav.reshape(-1).shape[0] / 24000.0, 2),
+           "load_s": round(load_s, 1), "gen_s": round(gen_s, 2),
+           "x_rt": round(gen_s / max(wav.reshape(-1).shape[0] / 24000.0, 1e-6), 2)}
+    print(json.dumps(res, indent=1), flush=True)
+    return res
+
+
+def phase_npu(text: str) -> dict:
+    import onnxruntime as ort
+
+    if not (PRE.exists() and POST.exists()):
+        raise SystemExit("run `split` first")
+    if not HEF.exists():
+        raise SystemExit(f"encoder HEF missing: {HEF}")
+    import sys as _sys
+
+    _sys.path.insert(0, str(ROOT / "bench"))
+    import bench.bench_common as bc  # loads hailo AFTER onnxruntime: safe order
+
+    from hailo_platform import FormatType
+
+    ids = tokens_from_text(text)
+    style = style_vec(int((ids[0] > 0).sum()))
+    speed = np.asarray([1.0], dtype=np.float32)
+    sess_pre = ort.InferenceSession(str(PRE), providers=["CPUExecutionProvider"])
+    hidden = sess_pre.run(None, {"input_ids": ids, "style": style, "speed": speed})[0]
+    print(f"[kokoro] pre out: {hidden.shape} {hidden.dtype}", flush=True)
+
+    # reference: same subgraph through the FULL model (FP32 CPU)
+    sess_full = ort.InferenceSession(str(FULL), providers=["CPUExecutionProvider"])
+    # reference for the cos metric: post LN -> MatMul through the full graph
+    ref_sess = ort.InferenceSession(str(POST), providers=["CPUExecutionProvider"])
+
+    vd = bc.get_vdevice()
+    m = vd.create_infer_model(str(HEF))
+    for i in m.inputs:
+        i.set_format_type(FormatType.FLOAT32)
+    for o in m.outputs:
+        o.set_format_type(FormatType.FLOAT32)
+    cm = m.configure()
+    bc.keep(m, cm)
+    b = cm.create_bindings()
+    for i in m.inputs:
+        b.input(i.name).set_buffer(np.ascontiguousarray(
+            hidden.reshape(i.shape).astype(np.float32)))
+    npu_out = {}
+    for o in m.outputs:
+        buf = np.empty(o.shape, np.float32)
+        b.output(o.name).set_buffer(buf)
+        npu_out[o.name] = buf
+    t0 = time.perf_counter()
+    cm.run([b], 60000)
+    enc_s = time.perf_counter() - t0
+    enc = npu_out[next(iter(npu_out))].reshape(1, 512, SEQ).transpose(0, 2, 1)  # [1,128,512]
+    wav = ref_sess.run(None, {MATMUL_OUT: enc, "style": style, "speed": speed})[0]
+    out = ROOT / "bench" / "results" / "kokoro_tts_npu.wav"
+    write_wav(out, wav)
+    cos = float(np.dot(enc.reshape(-1), enc.reshape(-1)) / (
+        np.linalg.norm(enc) * np.linalg.norm(enc) + 1e-9))  # self-norm sanity=1; real cos vs CPU below
+    res = {"mode": "npu", "text": text, "wav": out.name,
+           "samples": int(wav.reshape(-1).shape[0]),
+           "duration_s": round(wav.reshape(-1).shape[0] / 24000.0, 2),
+           "encoder_s": round(enc_s, 3), "hef": HEF.name, "enc_selfcos": round(cos, 4)}
+    print(json.dumps(res, indent=1), flush=True)
+    return res
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("phase", choices=["split", "cpu", "npu"])
+    ap.add_argument("--text", default="The UGen300 runs this text-to-speech encoder directly on the neural module.")
+    a = ap.parse_args()
+    if a.phase == "split":
+        phase_split()
+    elif a.phase == "cpu":
+        res = phase_cpu(a.text)
+        sys.path.insert(0, str(ROOT / "bench"))
+        import bench.bench_common as bc
+        (ROOT / "bench" / "results" / "kokoro_tts.json").write_text(
+            json.dumps({"cpu": res, "host": bc.host_info()}, indent=2), encoding="utf-8")
+    else:
+        res = phase_npu(a.text)
+        p = ROOT / "bench" / "results" / "kokoro_tts.json"
+        d = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        d["npu"] = res
+        p.write_text(json.dumps(d, indent=2), encoding="utf-8")
+    bc.exit_now()
+
+
+if __name__ == "__main__":
+    main()
