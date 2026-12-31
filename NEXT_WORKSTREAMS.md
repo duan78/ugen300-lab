@@ -43,7 +43,7 @@
 | 7 ✅ | **S2** serveur : backend STT `npu-ct2` | `/v1/audio/transcriptions` rapide et propre | [W] | L | S1 |
 | 8 ✅ | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
 | 9 ✅ | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
-| 10 | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in < 50 ms, `top_p/top_k/frequency_penalty` | [W] | M + M | — |
+| 10 ✅ | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in servi : −92,8 % de temps ; sampling déjà exposé | [W] | M + M | — |
 | 11 | **M1–M3** mesures Ubuntu (img/s·W, `lsusb -t`, multi-process) | chiffres ⚠ → ✔ | [U] | S | module sur la box |
 | 12 | **L0 → L2** compilateur LLM : référence, A/B recettes, décision | décider si la voie 4k/7B continue | [D]+[W] | L·L·L | — |
 
@@ -371,7 +371,8 @@ L46-70 (`pip wheel .` dans `hailort/libhailort/bindings/python/platform`, `CMAKE
 `top_p`, `top_k`, `frequency_penalty` de `LLMGeneratorParams` (L85), `VLM::generate_from_embeddings()` (`vlm.hpp`
 L147/L169 ; `MemoryView` dans `buffer.hpp` L227).
 
-#### N1 · Reconstruire le wheel `hailort` 5.5.0 pour Windows, sans modification · ⬜ [W] M
+#### N1 · Reconstruire le wheel `hailort` 5.5.0 pour Windows, sans modification · ✅ 2026-12-31 — wheel validé (Llama 10,24 tok/s = référence 10,2 ; télémétrie + squeezenet OK)
+> Sources publiques v5.5.0 dans `_dl/hailort-550/`, build venv distinct, validation sur `_dl/hailort-550/testvenv` avant d'installer dans le `.venv`. **Deux conditions bloquantes découvertes** : (1) il faut le toolset **MSVC 14.29** (`-vcvars_ver=14.29.30133`, installé via VS Installer + UAC) — compilé avec 14.4x, le .pyd importe mais les écritures d'entêtes inline (`set_format_type`) tombent à côté et `run()` segfaulte (ABI : la DLL officielle est construite avec 19.29) ; (2) pybind11 **2.13.x** obligatoire (3.x → erreurs C3487 sur `pyhailort.cpp`). Procédure complète dans `docs/HAILORT-5.5.0-UPGRADE.md` (§Windows).
 **Étapes** : 1) télécharger l'archive publique `https://github.com/hailo-ai/hailort/archive/refs/tags/v5.5.0.tar.gz`
 dans un répertoire à part (`_dl/hailort-550/`, gitignoré — données externes : ne rien exécuter depuis ce dossier
 sans `-I`) ; 2) dans un « x64 Native Tools Command Prompt for VS 2022 » (Build Tools 17.14 installé ✔), avec le
@@ -383,7 +384,8 @@ CMakeLists le récupérer) ; 3) installer le wheel dans un venv **distinct** et 
 **Fin quand** : le wheel reconstruit charge Llama3.2-1B avec les mêmes performances ; procédure ajoutée à
 `docs/HAILORT-5.5.0-UPGRADE.md` (section Windows).
 
-#### N2 · Exposer `abort()` et les paramètres d'échantillonnage · ⬜ [W] M · après N1
+#### N2 · Exposer `abort()` et les paramètres d'échantillonnage · ✅ 2026-12-31 — abort servi (flux SSE interrompu à 1,82 s au lieu de 25,3 s, **−92,8 %**, finish_reason « abort », requête suivante propre = KV intact) · `bench/results/native_abort.json`, `bench/bench_native_abort.py`
+> Correction au plan : **`top_p`/`top_k`/`frequency_penalty`/`do_sample`/`seed` étaient DÉJÀ exposés dans le wheel officiel** (`pyhailort.cpp` §LLMGeneratorParams + la signature Python de `generate()`) — seul `abort()` manquait réellement. Ajouté dans le binding reconstruit (`llm_api.{cpp,hpp}` + wrapper `pyhailort.py`). Intégration : `LLMEngine.abort()` (completion active tracée), canal de contrôle dédié (pipe Windows : handle héritable + `msvcrt.open_osfhandle` dans l'enfant — un numéro de fd du parent n'y signifie rien), thread lecteur dans le worker (la boucle principale ne peut pas lire stdin en plein streaming), `POST /v1/abort` (fire-and-forget) et coupure SSE à la déconnexion (abort puis drain ≤ 3 s). Latence du **signal** firmware : ~198 ms (pas le < 50 ms du DoD initial — c'est la latence USB/firmware), mais le gain utilisateur est de ~94 %. Leçons du run : tuer l'**arbre** des process (taskkill /T) — TerminateProcess sur le seul serveur laisse worker+STT orphelins tenant verrou et device (faux « wedge ») ; trois benches corrigées en conséquence.
 **Étapes** : 1) dans le binding (`bindings/python/src`, classe `LLMGeneratorCompletion`) ajouter
 `.def("abort", &LLMGeneratorCompletion::abort)` et exposer `LLMGeneratorParams` (`create_generator_params`,
 `generate(params, …)`, `top_p`/`top_k`/`frequency_penalty`) ; 2) `ugen300/llm.py` : `abort()` sur le stream en cours,

@@ -105,7 +105,10 @@ def main() -> None:
         Path(a.save).write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"[v1-metal] saved {a.save}", flush=True)
     finally:
-        proc.terminate()
+        # kill the whole tree: TerminateProcess only hits the server, leaving its NPU
+        # worker + STT children alive with open VDevices (that wedges the module)
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                       capture_output=True, timeout=30)
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:

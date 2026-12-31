@@ -1,0 +1,14 @@
+{
+  "full_generation_s": 25.32,
+  "full_chunks": 238,
+  "abort_ack": {
+    "ok": true,
+    "accepted": true
+  },
+  "aborted_stream_s": 1.82,
+  "aborted_chunks": 2,
+  "aborted_finish": "finish:abort",
+  "time_saved_pct": 92.8,
+  "next_stream_ok": true,
+  "next_finish": "finish:stop"
+}

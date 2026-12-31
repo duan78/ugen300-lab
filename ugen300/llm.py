@@ -665,13 +665,30 @@ class LLMEngine:
             temperature=float(temperature) if do_sample else None,
             do_sample=do_sample,
         ) as gen:
-            for chunk in gen:
-                yield chunk
+            self._active_completion = gen  # N2: abort() target while this stream is live
             try:
-                self._pending_status = _status_name(gen.generation_status)
-            except Exception:  # noqa: BLE001
-                self._pending_status = None
+                for chunk in gen:
+                    yield chunk
+                try:
+                    self._pending_status = _status_name(gen.generation_status)
+                except Exception:  # noqa: BLE001
+                    self._pending_status = None
+            finally:
+                self._active_completion = None
         self._last_end_status = self._pending_status
+
+    def abort(self) -> bool:
+        """Abort the in-flight generation (N2, rebuilt binding). Returns True if a stream
+        was aborted. The completion ends ABORTED and the KV-cache stays usable, so the
+        worker keeps serving the next request without a respawn."""
+        gen = getattr(self, "_active_completion", None)
+        if gen is None:
+            return False
+        try:
+            gen.abort()
+            return True
+        except Exception:  # noqa: BLE001
+            return False
 
     def generate(
         self,

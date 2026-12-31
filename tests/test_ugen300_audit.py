@@ -823,3 +823,53 @@ class TestVisionTasks(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAbort(unittest.TestCase):
+    """N2 (NEXT_WORKSTREAMS): abort plumbing — supervisor fire-and-forget + finish_reason."""
+
+    def test_supervisor_abort_fire_and_forget(self):
+        import threading
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            sup._ensure_worker_unlocked()
+            # the control pipe exists once a worker is up
+            self.assertIsNotNone(getattr(sup, "_abort_w", None))
+            self.assertTrue(sup.abort())          # write lands in the pipe
+            self.assertTrue(sup.abort())          # idempotent fire-and-forget
+        finally:
+            sup.shutdown()
+            server.shutdown()
+
+    def test_abort_endpoint_mock(self):
+        import json as _json
+        import threading
+        import urllib.request
+        from ugen300.server import create_server
+
+        server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
+        port = server.server_address[1]
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/abort",
+                                         data=b"{}", headers={"Content-Type": "application/json"},
+                                         method="POST")
+            with urllib.request.urlopen(req, timeout=30) as r:
+                d = _json.loads(r.read())
+            self.assertTrue(d["ok"])
+            self.assertTrue(d["accepted"])
+        finally:
+            sup.shutdown()
+            server.shutdown()
+
+    def test_mock_engine_abort_returns_false(self):
+        from ugen300 import llm as ullm
+        import os as _os
+        _os.environ.setdefault("MOCKUGEN", "1")
+        eng = ullm.LLMEngine("mock-llm.hef")
+        self.assertFalse(eng.abort())  # no in-flight stream
+        list(eng.stream([{"role": "user", "content": "hi"}], max_tokens=2))
+        self.assertFalse(eng.abort())  # stream closed already

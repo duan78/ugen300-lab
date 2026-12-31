@@ -92,3 +92,40 @@ depuis que les debs officiels 5.5.0 existent — le wheel se linkpe contre la li
 
 Charges LLM : 8–23 s selon la taille (Windows : 5–24 s, variance USB).
 json_retry : Qwen3-4B schéma JSON 100 % du premier coup ; Llama3.2-3B 67 % → 100 % après retry.
+
+## Binding Python (pyhailort) 5.5.0 sur WINDOWS — procédure validée 2026-12-31
+
+Reconstruire le wheel depuis les sources publiques, lié au SDK installé — requis pour
+exposer `abort()` (N2). La procédure Linux ci-dessus se traduit ainsi :
+
+1. **Toolset MSVC obligatoire : 14.29 (VS 2019, `_MSC_VER` 1929)** — le wheel officiel
+   `_pyhailort.cp312-win_amd64.pyd` est lié à une `libhailort.dll` construite avec ce
+   toolset. Construit avec 14.4x (VS 2022), le .pyd compile et s'importe, mais les
+   écritures d'entêtes inline (ex. `set_format_type`) tombent sur des offsets décalés :
+   `configure()` voit le format natif, `run()` segfaulte. Installation du composant
+   (une élévation UAC) :
+   `setup.exe modify --installPath "<BuildTools>" --add Microsoft.VisualStudio.Component.VC.14.29.16.11.x86.x64 --passive`
+   → `VC\Tools\MSVC\14.29.30133`.
+2. **pybind11 2.13.x** — pybind11 3.x fait échouer `pyhailort.cpp` sous MSVC
+   (C3487, déduction des retours `typing::Tuple`). Dans le venv de build :
+   `pip install "pybind11==2.13.6"`.
+3. **LTO `/GL` à désactiver** (`set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)` dans
+   `bindings/python/src/CMakeLists.txt`) — pas prouvé nécessaire après le retour au
+   14.29, mais conservé par prudence.
+4. Build (`cmd.exe` avec MSYS_NO_PATHCONV=1 depuis Git Bash) :
+   ```bat
+   call "...\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" -vcvars_ver=14.29.30133
+   set LIBHAILORT_PATH=C:\Program Files\HailoRT\lib\libhailort.lib
+   set HAILORT_INCLUDE_DIR=C:\Program Files\HailoRT\include
+   set PYTHON_EXECUTABLE=<venv de build>\Scripts\python.exe
+   cd hailort-5.5.0\hailort\libhailort\bindings\python\platform
+   python -m pip wheel . -w wheelout --no-deps
+   ```
+   (le `setup.py` vit dans `platform/`, pas à la racine du binding).
+5. **Valider sur un venv distinct** avant de toucher au `.venv` du projet :
+   telemetry + `squeezenet_v1.1` + Llama 10,24 tok/s (= référence 10,2).
+6. Sources patchées (N2) : `src/llm_api.{cpp,hpp}` — `LLMGeneratorCompletion::abort()`
+   exposé ; `platform/.../pyhailort.py` — wrapper `abort()` (thread-safe, appelable
+   pendant l'itération). `top_p/top_k/frequency_penalty/do_sample/seed` étaient DÉJÀ
+   exposés dans le wheel officiel (`pyhailort.cpp` §LLMGeneratorParams) — le plan
+   N2-initial se trompait, seul `abort()` manquait.

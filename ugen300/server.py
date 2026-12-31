@@ -555,11 +555,16 @@ def _worker_main(
     lora_name: str = "",
     stt_backend: Optional[str] = None,
     stt_model: Optional[str] = None,
+    abort_fd: Optional[int] = None,
 ) -> None:
     """Isolated NPU Worker process communicating via JSON-lines on stdin/stdout.
 
     stdout is a strict JSON protocol channel: diagnostics go to stderr only. Every exit path
     goes through os._exit (HailoRT destructors can wedge the USB dongle).
+
+    abort_fd (N2): an inherited read-end of a control pipe. The supervisor writes "abort"
+    there while the main loop is busy streaming a chat — the main loop cannot read stdin
+    mid-stream, so barge-in needs this side channel (read by a daemon thread).
     """
     try:
         signal.signal(signal.SIGINT, signal.SIG_IGN)  # supervisor owns Ctrl-C; a worker must not die by teardown
@@ -569,6 +574,31 @@ def _worker_main(
     dev = get_device()
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     engine: Any = None
+    if abort_fd is not None:
+        def _abort_pipe_reader() -> None:
+            print(f"[worker] abort pipe armed (handle={abort_fd})", file=sys.stderr, flush=True)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+
+                    fd = msvcrt.open_osfhandle(abort_fd, os.O_RDONLY)  # raw HANDLE -> CRT fd
+                else:
+                    fd = abort_fd
+                with os.fdopen(fd, "r", buffering=1) as ctrl:
+                    for line in ctrl:
+                        print(f"[worker] ctrl line: {line.strip()!r}", file=sys.stderr, flush=True)
+                        if line.strip() == "abort" and engine is not None:
+                            ok = False
+                            try:
+                                ok = bool(engine.abort())
+                            except Exception as e:  # noqa: BLE001
+                                print(f"[worker] abort failed: {type(e).__name__}: {e}",
+                                      file=sys.stderr, flush=True)
+                            print(f"[worker] abort applied={ok}", file=sys.stderr, flush=True)
+            except OSError as e:
+                print(f"[worker] abort pipe error: {e}", file=sys.stderr, flush=True)
+
+        threading.Thread(target=_abort_pipe_reader, daemon=True).start()
     engine_type: Optional[str] = None  # "llm" | "vlm"
     embedder: Optional[NpuEmbedder] = None
     vision_engines: dict[str, Any] = {}  # hef stem -> VisionEngine (non-GenAI: several coexist)
@@ -660,6 +690,18 @@ def _worker_main(
             if cmd == "shutdown":
                 send({"event": "bye"})
                 os._exit(0)
+            elif cmd == "abort":
+                # N2: barge-in on the in-flight chat stream (requires the rebuilt binding).
+                # The stream's stats/status land in the interrupted request's done event.
+                aborted = False
+                try:
+                    if engine is not None:
+                        aborted = bool(engine.abort())
+                except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise
+                    aborted = False
+                send({"event": "aborted", "aborted": aborted})
             elif cmd == "telemetry":
                 send({
                     "event": "telemetry",
@@ -1090,6 +1132,16 @@ class WorkerSupervisor:
                 cmd += ["--stt-model", self.stt_model]
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+        # N2 barge-in: a dedicated control pipe (read by a daemon thread in the worker)
+        # because the worker's main loop cannot read stdin while it streams a chat.
+        import msvcrt
+
+        abort_r, abort_w = os.pipe()
+        abort_handle = msvcrt.get_osfhandle(abort_r)
+        os.set_handle_inheritable(abort_handle, True)  # pipe handles are non-inheritable by default
+        # the child inherits the raw Windows HANDLE; it converts it back to an fd with
+        # msvcrt.open_osfhandle (an fd number from the parent is meaningless there)
+        cmd += ["--abort-fd", str(abort_handle)]
         proc = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,
@@ -1098,7 +1150,15 @@ class WorkerSupervisor:
             text=True,
             bufsize=1,
             env=env,
+            close_fds=False,  # the abort pipe read-end must survive into the worker
         )
+        os.close(abort_r)  # keep only the write end here
+        if getattr(self, "_abort_w", None) is not None:
+            try:
+                os.close(self._abort_w)
+            except OSError:
+                pass
+        self._abort_w = abort_w
         self._resp_q = queue.Queue()
         threading.Thread(target=self._pump_stdout, args=(proc,), daemon=True).start()
         threading.Thread(target=self._drain_stderr, args=(proc,), daemon=True).start()
@@ -1352,6 +1412,18 @@ class WorkerSupervisor:
         finally:
             self._lock.release()
 
+    def abort(self) -> bool:
+        """N2 barge-in: ask the worker to abort its in-flight generation. Fire-and-forget
+        (the interrupted SSE stream ends early with finish_reason "aborted")."""
+        w = getattr(self, "_abort_w", None)
+        if w is None:
+            return False
+        try:
+            os.write(w, b"abort\n")
+            return True
+        except OSError:
+            return False
+
     def chat_stream(self, req: dict[str, Any]) -> Iterator[dict[str, Any]]:
         requested = req.get("model")
         if requested:
@@ -1381,10 +1453,14 @@ class WorkerSupervisor:
                     if finished:
                         break
             finally:
-                # If caller disconnected mid-SSE stream, drain remainder so IPC stays synchronized
+                # If caller disconnected mid-SSE stream: N2 barge-in aborts the NPU decode
+                # (finish_reason "aborted"), then we drain the short remainder so the IPC
+                # stays synchronized. Falls back to a plain drain if abort is unavailable.
                 if not finished and self._proc is not None and self._proc.poll() is None:
+                    self.abort()
+                    deadline = time.monotonic() + 3.0
                     try:
-                        while True:
+                        while time.monotonic() < deadline:
                             ev = json.loads(self._read_line(GEN_LINE_STALL_TIMEOUT_S)).get("event")
                             if ev in ("done", "error"):
                                 break
@@ -1613,6 +1689,13 @@ def create_server(
                     self._send_json(500, {"ok": False, "error": str(e)})
                 return
 
+            if self.path == "/v1/abort":
+                # N2 barge-in: abort the in-flight generation (fire-and-forget; the
+                # interrupted SSE stream ends with finish_reason "aborted")
+                accepted = sup.abort()
+                self._send_json(200, {"ok": True, "accepted": accepted})
+                return
+
             if self.path == "/v1/chat/completions":
                 stream = bool(body.get("stream", False))
                 rf = body.get("response_format") or {}
@@ -1754,6 +1837,7 @@ def main() -> None:
                     help="STT backend for /v1/audio/transcriptions (default: auto). npu-ct2 = "
                          "S2 split: NPU worker encodes, STT process decodes with CTranslate2")
     ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
+    ap.add_argument("--abort-fd", type=int, help="internal: inherited control pipe for mid-stream abort")
     a = ap.parse_args()
 
     if a.stt_worker:
@@ -1770,6 +1854,7 @@ def main() -> None:
             lora_name=a.lora or "",
             stt_backend=a.stt_backend,
             stt_model=a.stt_model,
+            abort_fd=a.abort_fd,
         )
         return
 
