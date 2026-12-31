@@ -44,7 +44,7 @@
 | 8 ✅ | **V3** robustesse : erreur 6 → respawn du worker | plus d'objet LLM mort | [W] | S | — |
 | 9 ✅ | **V1** endpoints vision métier (pose, OCR, segmentation, depth, restauration) | 10 HEFs vision inutilisés exposés | [W] | L | — |
 | 10 ✅ | **N1 + N2** recompiler le binding, exposer `abort()` | barge-in servi : −92,8 % de temps ; sampling déjà exposé | [W] | M + M | — |
-| 11 | **M1–M3** mesures Ubuntu (img/s·W, `lsusb -t`, multi-process) | chiffres ⚠ → ✔ | [U] | S | module sur la box |
+| 11 🔒 | **M1–M3** mesures Ubuntu | une commande prête : `bash scripts/linux/run_m1_m3.sh` | [U] | S | **module branché sur la box (action physique d'Arnaud)** |
 | 12 | **L0 → L2** compilateur LLM : référence, A/B recettes, décision | décider si la voie 4k/7B continue | [D]+[W] | L·L·L | — |
 
 Ensuite : V2 (`image_url`), S5 (Turbo), E1–E6, V4–V7 (WebSocket, IPC, benchmark `hailo-ollama`, auto-recovery 🔒),
@@ -450,9 +450,9 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 
 | Ticket | But | Commande / entrée | Fin quand |
 |---|---|---|---|
-| **M1** ⬜ [U] S · img/s·W et tok/s·W | chiffres d'efficacité énergétique | `bench/bench_soak_power.py --llm models/genai/Llama3.2-1B-Instruct.hef --minutes 10 --restore-clock` (`power_measurement()` ne s'active que sur Linux) | `soak_power.json` avec `power_w` |
-| **M2** ⬜ [U] S · Vitesse du lien USB | trancher « 10 Gbps » ⚠ | `lsusb -t` (lit `5000M` / `10000M`) ; si 5 Gbps : essayer un autre port/câble | ligne USB notée dans README |
-| **M3** ⬜ [U] S · Multi-process sous Linux | trancher « 4 procs = 1 681 fps » ⚠ | `UGEN_GROUP_ID=SHARED` (pris en charge par `UGenDevice.open()`) : 2 puis 4 process de `bench_vision.py` ; si 2 `VDevice` coexistent, tester 1 LLM brouillon + 1 LLM vérificateur | `multiprocess_group_id_linux.json` |
+| **M1** 🔒 [U] · img/s·W et tok/s·W — **PRÊT** : `bash scripts/linux/run_m1_m3.sh` sur la box (module branché dessus requis ; commit `b6581fe`) | `soak_power.json` avec `power_w` |
+| **M2** 🔒 [U] · Vitesse du lien USB — inclus dans `run_m1_m3.sh` (→ `usb_link.json`) | ligne USB notée dans README |
+| **M3** 🔒 [U] · Multi-process sous Linux — inclus dans `run_m1_m3.sh` (`bench_multiprocess_linux.py` : 1/2/4 process SHARED → `multiprocess_group_id_linux.json`) | `multiprocess_group_id_linux.json` |
 | **M4** ⬜ [W] S (+attente) · Soak > 1 h | surveiller la dérive thermique (50 → 55,5 °C en 30 min) | `bench/bench_soak_power.py --minutes 90 --restore-clock` avec `scripts/watchdog.py` en parallèle | température plate ou seuil de throttling (~75 °C) identifié |
 | **M5** ⬜ [H] S · Garde OOM | `_reserved_dram_mb = 282.0` (`ugen300/device.py` L102) sous-estime l'idle réel (351–511 Mo) | recalibrer, tailles de blobs KV (50,73 / 140 / 180 Mo) dans `KVCacheStore` | test unitaire de la garde avec les nouvelles valeurs |
 
