@@ -73,7 +73,7 @@ fi
 # 4. E5: level-1 join + module A/B
 log "E5: wiping stale level-0 HEFs, container join --level 1"
 rm -f custom_models/_downloads/joined_mnv4x2/joined_mnv4x2.hef custom_models/_downloads/joined_mnv4x2/single_a.hef
-MSYS_NO_PATHCONV=1 bash scripts/wsl_dfc_exec.sh tools/join_two_hars.py --level 1 > "$T/e5_compile.log" 2>&1
+MSYS_NO_PATHCONV=1 bash scripts/wsl_dfc_exec.sh custom_models/tools/join_two_hars.py --level 1 > "$T/e5_compile.log" 2>&1
 tail -4 "$T/e5_compile.log"
 if [ -f custom_models/_downloads/joined_mnv4x2/joined_mnv4x2.hef ]; then
   log "E5: module A/B (joined vs 2x single)"

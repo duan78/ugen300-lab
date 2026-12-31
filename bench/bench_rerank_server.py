@@ -47,7 +47,7 @@ def main() -> None:
     print(f"[rerank-srv] {len(qs)} questions with ground truth", flush=True)
 
     bm25 = BM25(texts)
-    agg = {"bm25": [], "rrf_bm25_e5": [], "rrf+rerank_server": []}
+    agg = {"bm25": [], "rrf+rerank_server": []}  # rrf_bm25_e5 lives in bench_rag_hybrid results
     lat = {"rerank_call_ms": []}
     for q, rel in qs:
         r_bm = list(np.argsort(-bm25.scores(q)))

@@ -64,32 +64,9 @@ def main():
         # level asked explicitly is kept (hailo_model_optimization acceleras/.../mo_config.py)
         alls += f"model_optimization_flavor(optimization_level={a.level})\n"
     nms_info = info.get("nms") or {}
-    if nms_info.get("on_chip"):
-        # E4: on-chip NMS for a truncated YOLO export (export_onnx.py ultralytics). The config
-        # template is the SDK's default_nms_config_yolov8.json; reg/cls layers = our output names.
-        names = info.get("output_names") or []
-        if len(names) != 6:
-            sys.exit(f"on-chip NMS expects 6 outputs box_i/cls_i, got {names}")
-        strides = [info["input_shape"][3] // 8, info["input_shape"][3] // 16, info["input_shape"][3] // 32]
-        nms_cfg = {
-            "nms_scores_th": float(nms_info.get("scores_th", 0.2)),
-            "nms_iou_th": float(nms_info.get("iou_th", 0.7)),
-            "image_dims": [info["input_shape"][3], info["input_shape"][2]],
-            "max_proposals_per_class": 100,
-            "classes": int(info.get("classes", 80)),
-            "regression_length": 16,
-            "background_removal": False,
-            "background_removal_index": 0,
-            "bbox_decoders": [
-                {"name": f"bbox_decoder_{s}", "stride": s,
-                 "reg_layer": names[2 * i], "cls_layer": names[2 * i + 1]}
-                for i, s in enumerate([8, 16, 32])
-            ],
-        }
-        del strides
-        nms_path = (out / f"{stem}_nms.json").resolve()
-        nms_path.write_text(json.dumps(nms_cfg, indent=1), encoding="utf-8")
-        alls += f'nms_postprocess(meta_arch=yolov8, engine=cpu, config_path="{nms_path}")\n'
+    want_on_chip_nms = bool(nms_info.get("on_chip"))
+    # NOTE: the nms_postprocess line is appended AFTER parse — DFC renames our outputs
+    # (box_i/cls_i -> <net>/output_layerN) and the config json must use the parsed names.
     (out / f"{stem}.alls").write_text(alls, encoding="utf-8")
 
     calib = np.load(folder / a.calib)
@@ -106,7 +83,43 @@ def main():
     har = out / f"{stem}_hailo_model.har"
     runner.save_har(str(har))
 
+    if want_on_chip_nms:
+        hn = runner.get_hn_dict()
+        outs = []
+        for name, layer in hn["layers"].items():
+            if layer.get("type") == "output_layer":
+                shape = (layer.get("output_shapes") or [{}])[0].get("shape", [])
+                outs.append((name, list(shape)))
+        if len(outs) != 6:
+            sys.exit(f"on-chip NMS expects 6 parsed outputs, got {outs}")
+        reg_layers = sorted([o for o in outs if o[1][-1] == 64], key=lambda o: o[1][1:3])
+        cls_layers = sorted([o for o in outs if o[1][-1] != 64], key=lambda o: o[1][1:3])
+        if len(reg_layers) != 3 or len(cls_layers) != 3:
+            sys.exit(f"could not split reg(64ch)/cls: {outs}")
+        nms_cfg = {
+            "nms_scores_th": float(nms_info.get("scores_th", 0.2)),
+            "nms_iou_th": float(nms_info.get("iou_th", 0.7)),
+            "image_dims": [info["input_shape"][3], info["input_shape"][2]],
+            "max_proposals_per_class": 100,
+            "classes": int(info.get("classes", 80)),
+            "regression_length": 16,
+            "background_removal": False,
+            "background_removal_index": 0,
+            "bbox_decoders": [
+                {"name": f"bbox_decoder_{s}", "stride": s,
+                 "reg_layer": reg_layers[i][0], "cls_layer": cls_layers[i][0]}
+                for i, s in enumerate([8, 16, 32])
+            ],
+        }
+        nms_path = (out / f"{stem}_nms.json").resolve()
+        nms_path.write_text(json.dumps(nms_cfg, indent=1), encoding="utf-8")
+        print(f"[compile] nms config: {json.dumps(nms_cfg['bbox_decoders'])}", flush=True)
+
     # 2. optimise with the calibration set (adds the normalisation layer, quantizes)
+    if want_on_chip_nms:
+        nms_path = (out / f"{stem}_nms.json").resolve()
+        alls += f'nms_postprocess(meta_arch=yolov8, engine=cpu, config_path="{nms_path}")\n'
+        (out / f"{stem}.alls").write_text(alls, encoding="utf-8")
     runner = ClientRunner(har=str(har))
     runner.load_model_script(alls)
     timed("optimize (quantization)", lambda: runner.optimize(calib))

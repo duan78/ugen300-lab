@@ -161,6 +161,7 @@ def main() -> None:
     ap.add_argument("phase", choices=["micro", "server", "merge"])
     ap.add_argument("--port", type=int, default=8480)
     ap.add_argument("--reps", type=int, default=5)
+    ap.add_argument("--label", default="", help="output suffix (on/off); defaults to the arena env state")
     a = ap.parse_args()
 
     if a.phase == "micro":
@@ -170,8 +171,8 @@ def main() -> None:
     if a.phase == "server":
         res = {"server": phase_server(a.port, a.reps),
                "ipc_disabled": os.environ.get("UGEN_IPC_SHM", "1") == "0"}
-        (RES / ("server_ipc_run_%s.json" % ("off" if res["ipc_disabled"] else "on"))).write_text(
-            json.dumps(res, indent=2), encoding="utf-8")
+        label = a.label or ("off" if res["ipc_disabled"] else "on")
+        (RES / ("server_ipc_run_%s.json" % label)).write_text(json.dumps(res, indent=2), encoding="utf-8")
         bc.exit_now()
     merge()
     bc.exit_now()
