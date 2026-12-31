@@ -1,4 +1,13 @@
-# Enforce LF line endings for Linux shell scripts and udev/polkit rules
+# Enforce LF for Linux scripts/rules and all text sources (both machines commit here)
+# — prevents CRLF churn between the Windows PC (core.autocrlf=true) and the Ubuntu box
 *.sh text eol=lf
 *.rules text eol=lf
 *.service text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.txt text eol=lf
+*.alls text eol=lf

@@ -35,7 +35,7 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 | LLM on-device | Llama 3.2 1B at **10.2 tok/s** (0.35 s first token); Qwen3-4B = 88 % French, strict JSON 6/6 |
 | VLM | Qwen3-VL-4B **100 %** on OCR / charts / counting |
 | End-to-end voice QA (VAD → STT → LLM, `apps/voice_qa.py`) | 30 s French audio answered correctly at **~2× real time** |
-| Scaling law discovered | **tok/s ≈ 15.4 GB/s ÷ .hef size**; USB adds 12–25 ms/sync call (hidden by async/batch) |
+| Scaling law discovered | **tok/s ≈ 15.1 GB/s ÷ .hef size** (MAPE 17.9 %, at the nominal 600 MHz NNC clock); USB adds 12–25 ms/sync call (hidden by async/batch) |
 | Guardrails that save the USB dongle | single-process lock, `preflight.py` 5 s health check, `watchdog.py` auto-`pnputil` restart, USB link power-management fix |
 
 > Everything below was **measured on the module itself** unless marked **[H] host-only**.
@@ -46,16 +46,18 @@ Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-comp
 
 | Capability | Stock / Baseline | **`ugen300` Unlocked** | Gain |
 |---|---|---|---|
-| **Whisper-Small hybrid STT (EN/FR)** | 3.4–4.9× RT (HF PyTorch FP32) | **`19.8–22.3× RT`** (`NPU UINT8` + `CTranslate2 INT8 StorageView`) | **×4.5–6** |
-| **LLM + STT single-VDevice coexistence** | `6 085 MB` (`Qwen3-4B` + `Whisper-Small`) | **`7 045 / 7 408 MB` (`Qwen3-4B` + `Whisper-Medium`)** via `optimize_memory_on_device=True` | **+1 GB** |
-| **LLM DRAM footprint & load time** | `Llama3.2-1B`: `1 824 MB` / `5.5 s` · `Qwen3-4B`: `6 236 MB` | `Llama3.2-1B`: **`1 405 MB` / `3.18 s`** · `Qwen3-4B`: **`5 631 MB`** | **`-418 / -605 MB` · ×1.73 load** |
-| **Long-context LLM TTFT (KV snapshots)** | `Qwen3-4B`: `19.90 s` · `Llama3.2-1B`: `4.69 s` | `Qwen3-4B`: **`5.38 s`** · `Llama3.2-1B`: **`1.49 s`** (`save/load_context` + `zlib-1` **`-73%` disk**) | **×3.15–3.70** |
+| **Whisper-Small hybrid STT (EN/FR)** | 3.4–4.9× RT, WER FR 11–21 % (HF PyTorch FP32 tail) | **`15.8–22.3× RT`** but WER FR **16.7–40.9 %** (`NPU UINT8` + `CTranslate2 INT8 StorageView`; speed-for-quality trade-off, v2 quality work pending) | **×4–6 speed** |
+| **LLM + STT single-VDevice coexistence** | `Qwen3-4B` + `Whisper-Small` combo | **`Qwen3-4B` + `Whisper-Medium` resident together: `7 045 / 7 408 MB` measured** via `optimize_memory_on_device=True` | bigger STT under the same LLM |
+| **LLM DRAM footprint & load time** | `optimize_memory_on_device=False` era: load `5.5 s` (`kv_snapshot_llama32_1b.json`) | `True`: **`1 268 MB` used** (+916 over idle), **`3.2 s` load** (`Llama3.2-1B`, `unlock_llm_footprint.json`); `Qwen3-4B`: `5 631 MB` vs `6 236 MB` | **`-605 MB` on 4B · ×1.7 load** |
+| **Long-context LLM TTFT (KV snapshots)** | `Qwen3-4B`: `19.90 s` · `Llama3.2-1B`: `4.69 s` | `Qwen3-4B`: **`5.38 s`** · `Llama3.2-1B`: **`1.49 s`** (`save/load_context` + zlib-1 disk store) | **×3.15–3.70** |
 | **VLM follow-up question TTFT** | `Qwen3-VL-2B`: `1 463 ms` (re-encode image) | **`627 ms`** (hot image KV-cache) | **×2.33** |
 | **RAG Embeddings (0 % PyTorch)** | 13–16 chunks/s (~10 s torch init) | `minilm_l6_v2`: **`183.4 chunks/s`** (`0.70 s` load, `cos=0.959`) · `e5-small`: **`cos=0.988`** (XLM-R fix) | **×11–14** |
-| **Vision hot-path (`ULTRA_PERF` + reused pool)** | `yolov8s`: `53.4 fps` sync · `squeezenet`: `555 fps` | `yolov8s`: **`163.2 fps` async16** · `squeezenet`: **`586 fps` sync / `1 716 fps` async16** | **×3.06** |
-| **NNC clock scaling (`300 → 600 MHz`)** | `Llama3.2-1B`: `5.76 tok/s` · `yolov8s`: `85.9 fps` | `Llama3.2-1B`: **`10.54 tok/s`** · `yolov8s`: **`163.2 fps`** (`+0.7 °C` only) | **+83–90 %** |
-| **OpenAI Server & Hot-Swap** | `llm.release()` leaks `1.83 GB` → crash | **`ugen300 serve`**: **7.59 s zero-leak respawn**, SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, auto-recovery | **0 leak** |
-| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`33/33` unit tests** (`MOCKUGEN=1`, Win+Linux CI) | **Production-ready** |
+| **Vision hot-path (`ULTRA_PERF` + reused pool)** | `yolov8s` `52.9 fps` sync | `yolov8s`: **`163.2 fps` async16** · `squeezenet`: **`570 fps` sync / `1 358 fps` async16** (`unlock_clock_sweep.json`) | **×3.06** |
+| **Multi-turn TTFT (incremental prefill)** | every turn re-prefills the whole history | continuing turns **skip clear+re-prefill** when the new messages extend the previous turn exactly (verified on module: `incremental_prefill: true`, correct answer, guard rejects wrong histories) | TTFT − prefill |
+| **Native HailoRT features stock tools don't expose** | — | on-device **stop tokens** (measured: stop at "7" cut a 1→20 count to 19 tokens), **finish_reason** from `generation_status`, **usage** from `get_context_usage_size`, `/v1/…` server with watchdog IPC (unknown model → OpenAI 404 without killing the worker; stalled generation → 504 + respawn) | unlocked |
+| **NNC clock knob (300 / 450 / 600 MHz)** | 600 MHz is the stock AND maximum: **firmware rejects everything above** (610→3000 MHz tried → `HAILO_INVALID_ARGUMENT`, verified 2026-12-31) | the knob is a **power lever**: 300 MHz = `5.63 tok/s` (−45 %) vs 10.28 tok/s at 600 MHz, settings persist across processes | save power, don't expect speed |
+| **OpenAI Server robustness** | in-process GenAI (release() wedges USB) | isolated worker + hot-swap by `os._exit` respawn, SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, auto-recovery, optional `--api-key` | **no USB-wedging teardown** |
+| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`54` unit tests** (`MOCKUGEN=1`, Win+Linux CI) | **Production-ready** |
 
 ```bash
 pip install -e . --no-deps
@@ -65,10 +67,16 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 ```
 
 ### And this is only the beginning — Next Frontiers
-- **Custom LLM `4k / 8k / 16k` context & `7B INT4`** via Docker DFC 5.5.0 (`hailo_ai_sw_suite_2026-10:1` ready): merging `mirror()`, `QuaRot`, `layer_norm_decomposition(token_equalization)` and un-expanded KV-cache to break the 2 048-token cap.
-- **Native C++ extension (`ugen300_native`)** on `libhailort`: unlocking `VLM::generate_from_embeddings()` (cached/tiled high-res VLM) and `LLMGeneratorCompletion::abort()` (instant voice barge-in).
-- **End-to-end multimodal server & speech**: silence-aware `Whisper-Small/Turbo` hybrid (`>20× RT` at `11–18%` FR WER), `/v1/audio/transcriptions`, `/v1/vision/*`, `/v1/vlm/analyze`, WebSocket live camera/voice, plus **Kokoro-82M TTS** & **Moonshine-Base** NPU compilation.
+- **Custom LLM `4k / 8k / 16k` context & `7B INT4`** via Docker DFC 5.5.0 (`hailo_ai_sw_suite_2026-10:1` ready): merging `mirror()`, `QuaRot`, `layer_norm_decomposition(token_equalization)` and un-expanded KV-cache to break the 2 048-token cap. External recipe to port: `wishlist369/gemma4-hailo10h` compiled Gemma4-E2B (35 layers, 12 network groups, HAR `cache_id` surgery) at ~2.3 tok/s on a 10H.
+- **Native C++ extension (`ugen300_native`)** on `libhailort`: unlocking `VLM::generate_from_embeddings()` (cached/tiled high-res VLM) and `LLMGeneratorCompletion::abort()` (instant voice barge-in; exposed in C++ only — the Python binding has no `abort`).
+- **End-to-end multimodal server & speech**: silence-aware `Whisper-Small/Turbo` hybrid (`15.8–22.3× RT` at `16.7–40.9 %` FR WER — quality work pending), `/v1/audio/transcriptions`, `/v1/vision/*`, `/v1/vlm/analyze`, WebSocket live camera/voice, plus **Kokoro-82M TTS** & **Moonshine-Base** NPU compilation.
 - **Deep low-level profiling**: diagnosing why USB KV-cache transfers cap at `47–71 MB/s` on a verified **10 Gbps SuperSpeedPlus** link.
+
+### Verified HailoRT 5.5.0 semantics the SDK builds on (2026-12-31, on module)
+- **Stock NNC clock is 600 MHz** and is the firmware ceiling: `get_default_nominal_clock_frequency(NNC)=600`, op points {300, 450, 600}, any higher value rejected with `HAILO_INVALID_ARGUMENT` (610…3000 MHz tried). Clock settings persist across processes.
+- **LLM context persists across `generate()` calls** until `clear_context()`; system/tools messages are **rejected on a used context** (`HAILO_INVALID_OPERATION`) — the SDK's resident-KV path reloads the exact prefix instead of continuing on a polluted context.
+- Generation ends report a status (`LOGICAL_END_OF_GENERATION` / `MAX_TOKENS_REACHED` / `ABORTED`); a max-tokens cut appends the recovery token (e.g. `<|eot_id|>`) as one extra chunk; stop tokens appear in the emitted text — all scrubbed server-side.
+- `Control.query_performance_stats` works on Windows too; `power_measurement` (13) and throttling-state (16) are unsupported on the USB firmware.
 
 ---
 

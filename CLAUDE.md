@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Benchmark lab and toolkit for the **ASUS UGen300 USB AI accelerator** (Hailo-10H NPU, 40 TOPS INT4, 8 GB LPDDR4X, bus-powered). It is an experiment lab, not a library: each `bench/*.py` script is a standalone measurement harness that writes one JSON to `bench/results/`, and the Markdown docs (`README.md`, `JOURNAL.md`, `docs/`) are the primary deliverables alongside the code. Docs and comments are a French/English mix; aggregated reports are mostly French.
 
-Current platform: **Ubuntu 24.04, HailoRT 5.5.0** (branch `ubuntu-support`). Windows parity was established earlier; see `docs/VISION-5.5.0-RERUN.md`.
+Current platform: **Ubuntu 24.04, HailoRT 5.5.0** (merged into `main` on 2026-12-31; `ubuntu-support` no longer diverges). Windows parity was established earlier; see `docs/VISION-5.5.0-RERUN.md`. The module moves between the Ubuntu box and the Windows PC — verify where it is plugged before promising any on-device measurement.
 
 ## Commands
 
@@ -45,14 +45,22 @@ The Hailo-10H over USB has unusual failure modes that the code works around deli
 - **Recovery when the module hangs**: Linux `scripts/linux/recover_ugen300.sh` (usbreset on `0b05:1d6f`); Windows `pnputil /restart-device` (automated by `scripts/watchdog.py`). Under HailoRT 5.3.0 a GenAI process required a firmware re-flash (`hailo_usb_loader fw-update`, ~3 min) between models — gone under 5.5.0.
 - **HailoRT 5.5.0 is mandatory on Linux**: 5.3.0 fails to load large GenAI HEFs (`HAILO_HEF_FILE_CORRUPTED(91)` / `HAILO_TIMEOUT(4)`) despite intact files. pyhailort is not on PyPI — the wheel is built from hailort sources against the deb's `libhailort.so` (procedure: `docs/HAILORT-5.5.0-UPGRADE.md`).
 - Known-bad HEF: `efficientformer_l1.hef` crashes the module (USB disconnect, reproducible both OS); `yolov5{n,s,m}_seg_hpp` are rejected at configure on Linux (Windows runs them).
+- **HailoRT 5.5.0 GenAI semantics (verified on module 2026-12-31 — build on these, don't rediscover)**: the LLM context persists across `generate()` calls until `clear_context()`; system/tools messages on a used context raise `HAILO_INVALID_OPERATION`; generation ends carry a `generation_status` (`LOGICAL_END_OF_GENERATION`/`MAX_TOKENS_REACHED`/`ABORTED`), a max-tokens cut appends the recovery token as one extra chunk, and stop tokens appear in the emitted text (strip them). `set_stop_tokens` replaces the defaults — re-add `get_stop_tokens()`. `abort()` exists in C++ only, not in the Python binding. `run_async` reports failures ONLY through the callback's `completion_info.exception`; `job.wait()` does not raise.
+- **NNC clock: 600 MHz is stock AND the firmware ceiling.** `get_default_nominal_clock_frequency(NNC)=600`, op points {300, 450, 600}; values above (tried up to 3000) raise `HAILO_INVALID_ARGUMENT` without applying. Settings persist across processes. Use the knob for power saving (300 MHz ≈ −45 % tok/s), never expecting extra speed. LLM decode scales linearly with the clock below 600 MHz.
 
 ## Architecture
+
+**SDK layer** (`ugen300/`, installable, `pip install -e .`):
+- `device.py` — singleton `UGenDevice`: cross-platform module lock, `VDeviceParams.default()`, `_KEEP` pinning, OOM guard (DRAM estimate per `optimize_memory_on_device`), telemetry, NNC clock knob, `exit_now()`. Honors `MOCKUGEN=1` for hardware-free CI.
+- `llm.py` — `LLMEngine`/`VLMEngine`: `optimize_memory_on_device=True` default, correctness-guarded KV prefix cache (resident only while the context starts exactly at the prefix; reload from `KVCacheStore` otherwise — prevents cross-request bleed), incremental prefill for exact multi-turn continuations, native stop tokens, `finish_reason`/usage stats computed in `finally`, `ThinkSplitter`, `StopTokenFilter`, raw-prefix JSON/FIM/R1.
+- `server.py` — OpenAI-compatible HTTP/SSE server: Supervisor + isolated worker subprocess; reader-thread IPC with per-line watchdog timeouts (`UGEN_FIRST_TOKEN_TIMEOUT_S`/`UGEN_LINE_STALL_TIMEOUT_S`); unknown model → OpenAI 404 without killing the worker; streamed deltas scrubbed of stop markers; optional `--api-key`/`--cors-origin`; Web dashboard.
+- `vision.py` (pooled bindings, async sliding window with error capture), `embeddings.py` (zero-PyTorch NPU embedder), `hef.py` (zero-OOM header inspector), `postprocess.py` (YOLO NMS / CTC / tile blend), `stt.py` (energy VAD + CT2 Whisper decoder), `cli.py` (`ugen300 doctor|models|serve|bench-vision|bench-kv|inspect|clock|export-embed`).
 
 **Harness layer** (`bench/`):
 - `bench_common.py` — all shared state: process lock, VDevice singleton with retry, `save(name, rows)` / `fail(name, model, error)` JSON writers, `summarize()` stats, `host_info()`.
 - One script per benchmark family: `bench_vision.py`, `bench_llm.py`/`bench_llm_fr.py` (French eval), `bench_vlm.py`, `bench_whisper*.py` (several hybrid NPU+CPU variants), `bench_async_pipeline.py`, `bench_rag_hybrid.py`, `bench_thermal_soak.py`, etc. Each accepts a HEF path and exits via `exit_now()`.
 - **One model per process** is the orchestration rule (`run_all.py`, `run_zoo_bench.py`): a large HEF occupies most of the 8 GB device memory and the device is never explicitly released, so the parent spawns a fresh interpreter per model. Model kind is classified by path/name: `models/vision/` → vision; stem contains "whisper" → stt; "-vl" → vlm; else llm.
-- Report generators: `build_master_report.py` (MASTER report), `recommend.py` (Pareto fronts / RECOMMENDATIONS), `predict.py` + `fit_scaling.py` (the tok/s ≈ 15.4 GB/s ÷ hef-size scaling law).
+- Report generators: `build_master_report.py` (MASTER report), `recommend.py` (Pareto fronts / RECOMMENDATIONS), `predict.py` + `fit_scaling.py` (the tok/s ≈ 15.1 GB/s ÷ hef-size scaling law at 600 MHz).
 
 **Results** (`bench/results/`): one JSON per model run (status ok/error), plus aggregated `REPORT.md`, `MASTER_UGEN300_REPORT.md`, `FRONTIER_REPORT.md`, `RECOMMENDATIONS.md`. Old 5.3.0-era results live in `_stale_530era/`. Failures are recorded as result JSONs (`fail()`), never aborting the suite.
 

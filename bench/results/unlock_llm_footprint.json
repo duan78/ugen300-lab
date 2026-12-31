@@ -1,0 +1,14 @@
+[{
+  "model": "Llama3.2-1B-Instruct",
+  "status": "ok",
+  "hef_size_mb": 1402.4,
+  "optimize_memory_on_device": true,
+  "idle_ram_used_mb": 351.4,
+  "loaded_ram_used_mb": 1267.6,
+  "delta_mb": 916.2,
+  "load_s": 3.2,
+  "nnc_mhz": 600,
+  "hailo_rt": "5.5.0",
+  "host": "NUCBOX EVO-X2 / Windows (audit 2026-12-31)",
+  "note": "SoC DRAM used after LLM load (optimize_memory_on_device=True). Compare baseline kv_snapshot_llama32_1b.json (optimize=False era, load_s 5.5)."
+}]

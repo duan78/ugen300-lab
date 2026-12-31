@@ -399,14 +399,11 @@ class LLMEngine:
     def _try_incremental(self, norm: list[dict[str, Any]]) -> Optional[list[dict[str, Any]]]:
         """Messages to write if `norm` extends exactly what the device context already holds.
 
-        Conditions (all verified against HailoRT 5.5.0 semantics):
-        - the previous generation ended LOGICALLY (a max_tokens cut injects a recovery sequence
-          that a template replay would not reproduce);
-        - the new list is  prev + [assistant: cleaned previous answer] + more...;
-        - no system message appears in the new tail (rejected on a non-fresh context anyway).
-        Returns the new tail to write, or None to fall back to clear+full prefill.
+        After a message-path generation the device context holds exactly `_last_messages` plus the
+        generated answer, so `_last_messages` being set is what makes a continuation possible;
+        `_context_dirty` tracks prefix-reuse eligibility, not incremental eligibility.
         """
-        if self._context_dirty or self._last_messages is None or self._last_raw_answer is None:
+        if self._last_messages is None or self._last_raw_answer is None:
             return None
         if self._last_end_status != "LOGICAL_END_OF_GENERATION":
             return None
