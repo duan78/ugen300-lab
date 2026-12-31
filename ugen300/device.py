@@ -1,0 +1,272 @@
+"""ugen300.device - Singleton VDevice, cross-platform lock, live SoC telemetry & OOM guard.
+
+Encodes all USB stability rules learned on Hailo-10H / HailoRT 5.5.0:
+  - One host process owns the dongle (bench/.LOCK via msvcrt or fcntl).
+  - Always use VDeviceParams.default() (ROUND_ROBIN scheduling).
+  - Pin HailoRT objects in _KEEP so Python GC never collects them mid-run.
+  - Exit via os._exit() (exit_now) to skip HailoRT destructors that can wedge USB.
+  - Support MOCKUGEN=1 for hardware-free CI and local development.
+"""
+from __future__ import annotations
+
+import os
+import sys
+import time
+from dataclasses import dataclass, asdict
+from pathlib import Path
+from typing import Any, Optional
+
+os.environ.setdefault("HAILO_REQUEST_TIMEOUT_SECONDS", "120")
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_LOCK_PATH = ROOT / "bench" / ".LOCK"
+
+# Empirical DRAM footprint formula calibrated on Hailo-10H:
+#   - Idle baseline: ~282 MB used / 7408 MB total
+#   - Llama3.2-1B (1402 MB HEF): ~1811-2184 MB used -> ~1.0x HEF + ~300-450 MB runtime overhead
+#   - Qwen3-4B (5656 MB HEF): fits with margin; Qwen3-VL-4B (6524 MB HEF): fits near ceiling (~6.53 GB HEF)
+HEF_DRAM_MULTIPLIER = 1.02
+HEF_DRAM_OVERHEAD_MB = 256.0
+DRAM_SAFETY_MARGIN_MB = 128.0
+
+
+def is_mock() -> bool:
+    return os.environ.get("MOCKUGEN", "0") == "1"
+
+
+@dataclass
+class Telemetry:
+    ram_used_mb: float = 0.0
+    ram_total_mb: float = 7408.2
+    nnc_util_pct: float = 0.0
+    cpu_util_pct: float = 0.0
+    temp_ts0_c: Optional[float] = None
+    temp_ts1_c: Optional[float] = None
+    nnc_mhz: Optional[int] = None
+    mock: bool = False
+
+    @property
+    def ram_free_mb(self) -> float:
+        return max(0.0, self.ram_total_mb - self.ram_used_mb)
+
+    @property
+    def temp_max_c(self) -> Optional[float]:
+        vals = [v for v in (self.temp_ts0_c, self.temp_ts1_c) if v is not None]
+        return max(vals) if vals else None
+
+    def to_dict(self) -> dict[str, Any]:
+        d = asdict(self)
+        d["ram_free_mb"] = round(self.ram_free_mb, 1)
+        d["temp_max_c"] = self.temp_max_c
+        return d
+
+
+class UGenDevice:
+    """Managed Hailo-10H USB VDevice with telemetry, OOM guard and safe teardown."""
+
+    def __init__(
+        self,
+        lock_path: Optional[Path] = None,
+        retries: int = 30,
+        delay: float = 2.0,
+        mock: Optional[bool] = None,
+    ) -> None:
+        self.mock = is_mock() if mock is None else mock
+        self.lock_path = Path(lock_path) if lock_path else DEFAULT_LOCK_PATH
+        self._lock_fh = None
+        self._keep: list[Any] = []
+        self._vdevice = None
+        self._ctrl = None
+        self._mock_ram_used_mb = 282.0
+        self._retries = retries
+        self._delay = delay
+
+    def acquire_lock(self, timeout_s: Optional[float] = None) -> None:
+        if self.mock or self._lock_fh is not None or os.environ.get("UGEN_NO_LOCK") == "1":
+            return
+        if timeout_s is None:
+            timeout_s = float(os.environ.get("UGEN_LOCK_TIMEOUT", "900"))
+        self.lock_path.parent.mkdir(parents=True, exist_ok=True)
+        fh = open(self.lock_path, "a+")
+        t0 = time.time()
+        while True:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.time() - t0 > timeout_s:
+                    fh.close()
+                    raise RuntimeError(f"UGen300 busy: lock {self.lock_path} held by another process")
+                time.sleep(1.0)
+        self._lock_fh = fh
+        self._keep.append(fh)
+
+    def open(self) -> Any:
+        if self._vdevice is not None:
+            return self._vdevice
+        if self.mock:
+            self._vdevice = object()
+            return self._vdevice
+
+        self.acquire_lock()
+        from hailo_platform import VDevice
+        from hailo_platform.pyhailort import _pyhailort
+
+        params = _pyhailort.VDeviceParams.default()
+        last_err: Optional[Exception] = None
+        for i in range(self._retries):
+            try:
+                self._vdevice = VDevice(params)
+                self._keep.append(self._vdevice)
+                break
+            except Exception as e:  # noqa: BLE001
+                last_err = e
+                print(f"[ugen300] VDevice not ready ({i + 1}/{self._retries}): {e}", flush=True)
+                time.sleep(self._delay)
+        if self._vdevice is None:
+            raise RuntimeError(f"Failed to open UGen300 VDevice: {last_err}") from last_err
+
+        try:
+            devs = self._vdevice.get_physical_devices()
+            self._keep.append(devs)
+            if devs:
+                self._ctrl = devs[0].control
+                self._keep.append(self._ctrl)
+        except Exception:  # noqa: BLE001
+            self._ctrl = None
+        return self._vdevice
+
+    @property
+    def vdevice(self) -> Any:
+        return self.open()
+
+    def keep(self, *objs: Any) -> None:
+        self._keep.extend(objs)
+
+    def telemetry(self) -> Telemetry:
+        if self.mock:
+            return Telemetry(
+                ram_used_mb=round(self._mock_ram_used_mb, 1),
+                ram_total_mb=7408.2,
+                nnc_util_pct=0.0,
+                cpu_util_pct=0.0,
+                temp_ts0_c=31.0,
+                temp_ts1_c=31.2,
+                nnc_mhz=600,
+                mock=True,
+            )
+        if self._vdevice is None:
+            self.open()
+        t = Telemetry()
+        ctrl = self._ctrl
+        if ctrl is None:
+            return t
+        try:
+            st = ctrl.query_performance_stats(100)
+            t.ram_used_mb = round(st.ram_size_used / 1024.0, 1)
+            t.ram_total_mb = round(st.ram_size_total / 1024.0, 1)
+            t.nnc_util_pct = round(float(st.nnc_utilization), 1)
+            t.cpu_util_pct = round(float(st.cpu_utilization), 1)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            temp = ctrl.get_chip_temperature()
+            t.temp_ts0_c = round(float(temp.ts0_temperature), 1)
+            t.temp_ts1_c = round(float(temp.ts1_temperature), 1)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from hailo_platform.pyhailort import _pyhailort
+            t.nnc_mhz = int(ctrl.get_current_clock_frequency(_pyhailort.ClockDomain.NNC))
+        except Exception:  # noqa: BLE001
+            pass
+        return t
+
+    def estimate_hef_dram_mb(self, hef_path: Path | str, multiplier: float = HEF_DRAM_MULTIPLIER) -> float:
+        p = Path(hef_path)
+        if not p.exists():
+            return 0.0
+        hef_mb = p.stat().st_size / (1024.0 * 1024.0)
+        return round(hef_mb * multiplier + HEF_DRAM_OVERHEAD_MB, 1)
+
+    def can_fit(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB) -> tuple[bool, float, float]:
+        """Check whether a HEF fits safely in remaining SoC DRAM.
+
+        Returns (fits, estimated_needed_mb, free_mb).
+        """
+        tel = self.telemetry()
+        needed = self.estimate_hef_dram_mb(hef_path)
+        free = tel.ram_free_mb
+        return (needed + margin_mb <= free), needed, free
+
+    def check_oom_guard(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB) -> None:
+        fits, needed, free = self.can_fit(hef_path, margin_mb=margin_mb)
+        if not fits:
+            raise MemoryError(
+                f"UGen300 OOM guard: {Path(hef_path).name} needs ~{needed:.0f} MB "
+                f"(+{margin_mb:.0f} MB margin), but only {free:.0f} MB SoC DRAM is free."
+            )
+
+    def set_nnc_clock_mhz(self, mhz: int) -> bool:
+        """Set Hailo-10H NNC clock frequency (supported: 300, 450, 600 MHz)."""
+        if self.mock:
+            return mhz in (300, 450, 600)
+        if self._ctrl is None:
+            self.open()
+        if self._ctrl is None:
+            return False
+        from hailo_platform.pyhailort import _pyhailort
+        supported = self._ctrl.get_supported_clock_frequencies(_pyhailort.ClockDomain.NNC)
+        if mhz not in supported:
+            raise ValueError(f"Unsupported NNC clock {mhz} MHz; supported={supported}")
+        self._ctrl.set_nominal_clock_frequency(_pyhailort.ClockDomain.NNC, mhz)
+        return True
+
+    def list_models(self, models_dir: Optional[Path] = None) -> dict[str, list[dict[str, Any]]]:
+        """Discover available .hef models grouped by family."""
+        base = Path(models_dir) if models_dir else (ROOT / "models")
+        catalog: dict[str, list[dict[str, Any]]] = {"llm": [], "vlm": [], "stt": [], "vision": [], "other": []}
+        if not base.exists():
+            return catalog
+        for p in sorted(base.rglob("*.hef")):
+            rel = str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p)
+            sz_mb = round(p.stat().st_size / 1e6, 1)
+            stem_l = p.stem.lower()
+            if "whisper" in stem_l or "parakeet" in stem_l or "fluid" in stem_l:
+                kind = "stt"
+            elif "-vl" in stem_l or "vlm" in stem_l:
+                kind = "vlm"
+            elif any(k in stem_l for k in ("qwen", "llama", "gemma", "deepseek", "mistral", "smollm")):
+                kind = "llm"
+            elif "vision" in p.parts or "zoo_bench" in p.parts:
+                kind = "vision"
+            else:
+                kind = "other"
+            catalog[kind].append({"name": p.stem, "filename": p.name, "path": rel, "size_mb": sz_mb})
+        return catalog
+
+
+_DEFAULT_DEVICE: Optional[UGenDevice] = None
+
+
+def get_device(**kwargs: Any) -> UGenDevice:
+    global _DEFAULT_DEVICE
+    if _DEFAULT_DEVICE is None:
+        _DEFAULT_DEVICE = UGenDevice(**kwargs)
+    return _DEFAULT_DEVICE
+
+
+def exit_now(code: int = 0) -> None:
+    """Terminate process immediately without invoking HailoRT USB destructors."""
+    try:
+        sys.stdout.flush()
+        sys.stderr.flush()
+    except Exception:  # noqa: BLE001
+        pass
+    os._exit(code)

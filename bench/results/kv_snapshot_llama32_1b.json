@@ -1,0 +1,25 @@
+{
+  "model": "Llama3.2-1B-Instruct",
+  "load_s": 5.5,
+  "snapshot_mb": 48.38,
+  "save_ms": 764.3,
+  "load_ms": 1149.7,
+  "cold_ttft_ms": 4693.5,
+  "warm_ttft_ms": 339.9,
+  "warm_total_ttft_ms": 1489.6,
+  "ttft_speedup": 3.15,
+  "cold_answer": "The ASUS UGen300 USB AI Accelerator has 40 TOPS (Terabytes) of memory, which is equivalent",
+  "warm_answer": "The ASUS UGen300 USB AI Accelerator has 40 TOPS (10,000 GB) of memory. This",
+  "telemetry": {
+    "ram_used_mb": 1810.8,
+    "ram_total_mb": 7408.2,
+    "nnc_util_pct": 0.0,
+    "cpu_util_pct": 0.0,
+    "temp_ts0_c": 32.6,
+    "temp_ts1_c": 32.5,
+    "nnc_mhz": 600,
+    "mock": false,
+    "ram_free_mb": 5597.4,
+    "temp_max_c": 32.6
+  }
+}

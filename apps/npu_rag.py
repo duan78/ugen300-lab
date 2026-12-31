@@ -64,18 +64,23 @@ class NpuMiniLMEmbedder:
         self.out_nm = self.im.output_names[0]
         self.out_buf = np.empty(self.im.output(self.out_nm).shape, dtype=np.float32)
         self.b.output(self.out_nm).set_buffer(self.out_buf)
+        self.heads = 12
         self.load_s = time.perf_counter() - t0
 
     def embed_one(self, text: str):
         enc = self.tok(text, padding="max_length", truncation=True, max_length=128, return_tensors="pt")
         with torch.no_grad():
-            e = self.emb_layer(input_ids=enc["input_ids"], token_type_ids=enc["token_type_ids"]).numpy()  # [1, 128, 384]
+            e = self.emb_layer(input_ids=enc["input_ids"], token_type_ids=enc.get("token_type_ids")).numpy()  # [1, 128, 384]
         mask_1d = enc["attention_mask"].numpy()[0].astype(np.float32)  # [128]
-        # 2D additive mask [1, 128, 128]: 0 for valid keys, -100 for padded keys
-        mask_2d = np.where(mask_1d[None, :] > 0.5, 0.0, -100.0).astype(np.float32)
-        mask_2d = np.broadcast_to(mask_2d, (128, 128)).copy()[None, :, :]  # [1, 128, 128]
+        # 2D additive mask bounded at -30.0 (avoids INT8 range crush); reshape to match HEF input shape
+        mask_2d = np.where(mask_1d[None, :] > 0.5, 0.0, -30.0).astype(np.float32)
+        msk_shape = tuple(int(d) for d in self.im.input(self.in_msk).shape)
+        if int(np.prod(msk_shape)) == 128 * self.heads * 128:
+            mask_arr = np.broadcast_to(mask_2d[None, :, None, :], (1, 128, self.heads, 128)).reshape(msk_shape)
+        else:
+            mask_arr = np.broadcast_to(mask_2d, (128, 128)).reshape(msk_shape)
         self.b.input(self.in_emb).set_buffer(np.ascontiguousarray(e.reshape(self.im.input(self.in_emb).shape), dtype=np.float32))
-        self.b.input(self.in_msk).set_buffer(np.ascontiguousarray(mask_2d.reshape(self.im.input(self.in_msk).shape), dtype=np.float32))
+        self.b.input(self.in_msk).set_buffer(np.ascontiguousarray(mask_arr, dtype=np.float32))
         self.cfg.run([self.b], 10000)
         hidden = self.out_buf.reshape(128, 384)
         # Mean pooling over valid tokens + L2 norm
@@ -96,7 +101,10 @@ class NpuMiniLMEmbedder:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--llm-hef", default=str(ROOT / "models/genai/Qwen3-4B-Instruct-2507.hef"))
-    ap.add_argument("--emb-hef", default=str(ROOT / "models/vision/all_minilm_l6_v2_v2a.hef"))
+    default_emb = ROOT / "custom_models/_downloads/minilm_l6_v2_fixed/build/minilm_l6_v2_fixed.hef"
+    if not default_emb.exists():
+        default_emb = ROOT / "models/vision/all_minilm_l6_v2_v2a.hef"
+    ap.add_argument("--emb-hef", default=str(default_emb))
     ap.add_argument("--save", default=str(ROOT / "bench/results/npu_rag_benchmark.json"))
     a = ap.parse_args()
 

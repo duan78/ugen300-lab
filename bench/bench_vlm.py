@@ -39,11 +39,14 @@ try:
 
     t0 = time.perf_counter()
     vlm = VLM(bc.get_vdevice(), hef, optimize_memory_on_device=args.optimize_memory)
+    bc.keep(vlm)
     load_s = time.perf_counter() - t0
 
     shape = vlm.input_frame_shape()
     h, w = int(shape[0]), int(shape[1])
-    frame = np.ascontiguousarray(cv2.resize(img, (w, h)))
+    # cv2.imread returns BGR; VLMs expect RGB frames.
+    img_rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    frame = np.ascontiguousarray(cv2.resize(img_rgb, (w, h)))
 
     cases = []
     for case, text in QUESTIONS.items():

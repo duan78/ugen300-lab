@@ -1,7 +1,10 @@
 {
+  "vision_img_s": 53.25,
+  "stt_ms_per_win": 39.22,
   "coexist": {
-    "vision_img_s": 0.43333333333333335,
-    "llm_tok_s": 9.9,
-    "wall_s": 31.3
+    "vision_img_s": 0.38,
+    "llm_tok_s": 12.375,
+    "stt_ms_per_win": 2000.0,
+    "wall_s": 10.4
   }
 }

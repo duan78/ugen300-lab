@@ -130,21 +130,80 @@ def save(name, rows):
 
 
 def fail(name, model, error):
-    """Record a failed benchmark instead of aborting the whole suite."""
-    save(name, [{"model": Path(model).stem, "status": "error", "error": str(error)[:500]}])
+    """Record a failed benchmark instead of aborting the whole suite.
+
+    If `name` is a bare category prefix ("vision", "llm", "vlm", "stt"), append the
+    model stem so concurrent/sequential failures never overwrite each other.
+    """
+    stem = Path(model).stem
+    out_name = name if stem in name else f"{name}_{stem}"
+    save(out_name, [{"model": stem, "status": "error", "error": str(error)[:500]}])
+
+
+def telemetry(vdevice=None):
+    """Return live SoC telemetry (RAM, NNC/CPU util, temps, clock) or {} if unavailable."""
+    vd = vdevice or _VDEVICE
+    if vd is None:
+        return {}
+    out = {}
+    try:
+        devs = vd.get_physical_devices()
+        if not devs:
+            return out
+        keep(devs)
+        ctrl = devs[0].control
+        keep(ctrl)
+        try:
+            st = ctrl.query_performance_stats(100)
+            out["ram_used_mb"] = round(st.ram_size_used / 1024.0, 1)
+            out["ram_total_mb"] = round(st.ram_size_total / 1024.0, 1)
+            out["nnc_util_pct"] = round(float(st.nnc_utilization), 1)
+            out["cpu_util_pct"] = round(float(st.cpu_utilization), 1)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            t = ctrl.get_chip_temperature()
+            out["temp_ts0_c"] = round(float(t.ts0_temperature), 1)
+            out["temp_ts1_c"] = round(float(t.ts1_temperature), 1)
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from hailo_platform.pyhailort import _pyhailort
+            out["nnc_mhz"] = int(ctrl.get_current_clock_frequency(_pyhailort.ClockDomain.NNC))
+        except Exception:  # noqa: BLE001
+            pass
+    except Exception:  # noqa: BLE001
+        pass
+    return out
 
 
 def host_info():
     info = {"python": sys.version.split()[0], "os": f"{platform.system()} {platform.release()} {platform.version()}"}
     try:
-        ps = ("Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name; "
-              "[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB); "
-              "(Get-CimInstance Win32_ComputerSystem).Model")
-        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                             capture_output=True, text=True, timeout=30).stdout.split("\n")
-        info["cpu"] = out[0].strip()
-        info["ram_gb"] = out[1].strip()
-        info["machine"] = out[2].strip()
+        if os.name == "nt":
+            ps = ("Get-CimInstance Win32_Processor | Select-Object -First 1 -ExpandProperty Name; "
+                  "[math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB); "
+                  "(Get-CimInstance Win32_ComputerSystem).Model")
+            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps],
+                                 capture_output=True, text=True, timeout=30).stdout.split("\n")
+            info["cpu"] = out[0].strip()
+            info["ram_gb"] = out[1].strip()
+            info["machine"] = out[2].strip()
+        else:
+            cpu = platform.processor() or ""
+            if Path("/proc/cpuinfo").exists():
+                for line in Path("/proc/cpuinfo").read_text(errors="ignore").splitlines():
+                    if line.startswith("model name"):
+                        cpu = line.split(":", 1)[1].strip()
+                        break
+            info["cpu"] = cpu
+            if Path("/proc/meminfo").exists():
+                for line in Path("/proc/meminfo").read_text(errors="ignore").splitlines():
+                    if line.startswith("MemTotal:"):
+                        kb = int(line.split()[1])
+                        info["ram_gb"] = str(round(kb / (1024 * 1024)))
+                        break
+            info["machine"] = platform.node()
     except Exception as e:  # noqa: BLE001
         info["error"] = str(e)
     # No hailortcli here: its clean session close wedges the module.

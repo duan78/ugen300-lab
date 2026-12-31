@@ -45,6 +45,7 @@ try:
 
     t0 = time.perf_counter()
     llm = LLM(bc.get_vdevice(), hef)
+    bc.keep(llm)
     load_s = time.perf_counter() - t0
 
     cases = []

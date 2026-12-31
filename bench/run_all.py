@@ -20,19 +20,13 @@ HERE = Path(__file__).resolve().parent
 
 
 def reset_device():
-    """Full module reboot between models.
-
-    On this host the module keeps a wedged internal state after every process exit and
-    even after a USB bus reset; only a power cycle clears it. The proven programmatic
-    power-cycle is the firmware flash itself (hailo_usb_loader fw-update reboots the
-    module and works from a wedged state), so we flash the ASUS provision image between
-    models - identical content, purely used as a reboot mechanism. Takes ~3 minutes.
-    Must run elevated (writes to Program Files).
-    """
+    """Optional pause between models (HailoRT 5.5.0 no longer requires a reboot/re-flash)."""
+    import os
     import time as _t
-    if not (bc.ROOT / "RESET").exists():
-        _t.sleep(4)
-        return True
+    wait_s = float(os.environ.get("UGEN_RESET_SLEEP", "0"))
+    if wait_s > 0:
+        _t.sleep(wait_s)
+    return True
 def classify(path):
     if path.parent.name == "vision":
         return "vision"

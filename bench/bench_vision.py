@@ -22,6 +22,8 @@ parser = argparse.ArgumentParser()
 parser.add_argument("hef")
 parser.add_argument("--frames", type=int, default=200)
 parser.add_argument("--warmup", type=int, default=20)
+parser.add_argument("--async-depth", type=int, default=0, help="optional sliding-window async depth (e.g. 16)")
+parser.add_argument("--native-output", action="store_true", help="keep native output format instead of forcing FLOAT32")
 args = parser.parse_args()
 hef = str(Path(args.hef).resolve())
 name = Path(hef).stem
@@ -62,13 +64,16 @@ try:
 
     names = list(infer_model.output_names)
     outs = []
+    out_dtypes = []
     for nm in names:
         o = infer_model.output(nm)
-        try:
-            o.set_format_type(FormatType.FLOAT32)
-        except Exception:  # noqa: BLE001
-            pass
+        if not args.native_output:
+            try:
+                o.set_format_type(FormatType.FLOAT32)
+            except Exception:  # noqa: BLE001
+                pass
         outs.append(tuple(int(d) for d in o.shape))
+        out_dtypes.append(NP_DTYPE.get(o.format.type.name, np.float32))
 
     t0 = time.perf_counter()
     configured = infer_model.configure()
@@ -86,12 +91,16 @@ try:
             b.input(image_input[0]).set_buffer(frame)
         for nm, shape, dtype in extra_inputs:
             b.input(nm).set_buffer(np.zeros(shape, dtype=dtype))
-        for nm, shape in zip(names, outs):
-            b.output(nm).set_buffer(np.zeros(shape, dtype=np.float32))
+        for nm, shape, odt in zip(names, outs, out_dtypes):
+            b.output(nm).set_buffer(np.empty(shape, dtype=odt))
         return b
 
+    # Pre-allocate reusable binding outside the timed loop (avoids host alloc overhead).
+    b0 = make_bindings()
+    bc.keep(b0)
+
     def infer():
-        configured.run([make_bindings()], 10000)
+        configured.run([b0], 10000)
 
     for _ in range(args.warmup):
         infer()
@@ -110,6 +119,25 @@ try:
     configured.run(bindings, 30000)
     batch_fps = 8 / (time.perf_counter() - t)
 
+    async_fps = None
+    if args.async_depth > 0:
+        import collections
+        depth = args.async_depth
+        pool = [make_bindings() for _ in range(depth)]
+        bc.keep(pool)
+        n_total = max(args.frames, depth * 6)
+        q = collections.deque()
+        sub = done = 0
+        ta0 = time.perf_counter()
+        while done < n_total:
+            while sub < n_total and len(q) < depth:
+                configured.wait_for_async_ready(timeout_ms=30000)
+                q.append(configured.run_async([pool[sub % depth]], lambda completion_info: None))
+                sub += 1
+            q.popleft().wait(30000)
+            done += 1
+        async_fps = done / (time.perf_counter() - ta0)
+
     row = {
         "model": name,
         "status": "ok",
@@ -123,6 +151,7 @@ try:
         "latency_ms": bc.summarize(latencies),
         "fps_sync": args.frames / total,
         "fps_batch8": batch_fps,
+        **({"fps_async": async_fps, "async_depth": args.async_depth} if async_fps is not None else {}),
     }
     bc.save(f"vision_{name}", [row])
     l = row["latency_ms"]

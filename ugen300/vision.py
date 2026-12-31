@@ -1,0 +1,281 @@
+"""ugen300.vision - High-throughput vision engine with pre-allocated async ring buffers.
+
+Key optimizations over raw HailoRT usage:
+  - Reusable bindings pool (no per-frame C++ binding or numpy allocations).
+  - Sliding-window async pipeline (run_async + wait_for_async_ready + callback).
+  - Native output format option (FormatType.AUTO) + vectorized NumPy dequantization.
+  - HailoPowerMode.ULTRA_PERFORMANCE by default.
+  - Cached-canvas letterbox resize (zero repeated allocation for video streams).
+"""
+from __future__ import annotations
+
+import collections
+import time
+from pathlib import Path
+from typing import Any, Optional, Sequence
+
+import numpy as np
+
+from .device import UGenDevice, get_device
+
+_NP_DTYPE = {
+    "UINT8": np.uint8,
+    "UINT16": np.uint16,
+    "INT8": np.int8,
+    "INT16": np.int16,
+    "INT32": np.int32,
+    "FLOAT16": np.float16,
+    "FLOAT32": np.float32,
+}
+
+
+def dequantize(arr: np.ndarray, qp_scale: float, qp_zp: float) -> np.ndarray:
+    """Vectorized affine dequantization: (x - zp) * scale."""
+    return (arr.astype(np.float32) - np.float32(qp_zp)) * np.float32(qp_scale)
+
+
+def letterbox(
+    image: np.ndarray,
+    target_hw: tuple[int, int],
+    canvas: Optional[np.ndarray] = None,
+    pad_value: int = 114,
+) -> tuple[np.ndarray, float, tuple[int, int]]:
+    """Resize image preserving aspect ratio onto a reusable HxWx3 uint8 canvas.
+
+    Returns (canvas, scale, (pad_left, pad_top)).
+    """
+    th, tw = target_hw
+    ih, iw = image.shape[:2]
+    scale = min(tw / max(1, iw), th / max(1, ih))
+    nw, nh = max(1, int(round(iw * scale))), max(1, int(round(ih * scale)))
+    if canvas is None or canvas.shape != (th, tw, 3) or canvas.dtype != np.uint8:
+        canvas = np.full((th, tw, 3), pad_value, dtype=np.uint8)
+    else:
+        canvas.fill(pad_value)
+    try:
+        import cv2
+        resized = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_LINEAR)
+    except ImportError:
+        # Pure-numpy nearest-neighbor fallback when OpenCV is absent (minimal host)
+        ys = (np.arange(nh) * (ih / nh)).astype(np.int32)
+        xs = (np.arange(nw) * (iw / nw)).astype(np.int32)
+        resized = image[np.ix_(ys, xs)]
+    pl = (tw - nw) // 2
+    pt = (th - nh) // 2
+    canvas[pt : pt + nh, pl : pl + nw] = resized
+    return canvas, scale, (pl, pt)
+
+
+class VisionEngine:
+    """Configured Hailo-10H vision model with sync, batch, and async-pipelined inference."""
+
+    def __init__(
+        self,
+        hef_path: str | Path,
+        device: Optional[UGenDevice] = None,
+        pool_size: int = 16,
+        native_output: bool = True,
+        ultra_performance: bool = True,
+        scheduler_priority: Optional[int] = None,
+        scheduler_timeout_ms: Optional[int] = None,
+    ) -> None:
+        self.hef_path = Path(hef_path).resolve()
+        self.device = device or get_device()
+        self.pool_size = max(1, int(pool_size))
+        self.native_output = native_output
+        self.mock = self.device.mock
+        self.load_s = 0.0
+        self.input_names: list[str] = []
+        self.output_names: list[str] = []
+        self.input_shapes: dict[str, tuple[int, ...]] = {}
+        self.output_shapes: dict[str, tuple[int, ...]] = {}
+        self.input_dtypes: dict[str, np.dtype] = {}
+        self.output_dtypes: dict[str, np.dtype] = {}
+        self.output_quant: dict[str, tuple[float, float]] = {}
+        self._canvas: Optional[np.ndarray] = None
+        self._pool: list[tuple[Any, dict[str, np.ndarray], dict[str, np.ndarray]]] = []
+
+        t0 = time.perf_counter()
+        if self.mock:
+            self.input_names = ["input"]
+            self.output_names = ["output"]
+            self.input_shapes = {"input": (224, 224, 3)}
+            self.output_shapes = {"output": (1000,)}
+            self.input_dtypes = {"input": np.dtype(np.uint8)}
+            self.output_dtypes = {"output": np.dtype(np.float32)}
+            self.output_quant = {"output": (1.0, 0.0)}
+            self._pool = [
+                (None, {"input": np.zeros((224, 224, 3), np.uint8)}, {"output": np.zeros((1000,), np.float32)})
+                for _ in range(self.pool_size)
+            ]
+            self.load_s = time.perf_counter() - t0
+            return
+
+        from hailo_platform import FormatType, HailoPowerMode
+
+        self.device.check_oom_guard(self.hef_path)
+        vd = self.device.vdevice
+        im = vd.create_infer_model(str(self.hef_path))
+        if ultra_performance:
+            try:
+                im.set_power_mode(HailoPowerMode.ULTRA_PERFORMANCE)
+            except Exception:  # noqa: BLE001
+                pass
+
+        for nm in im.input_names:
+            s = im.input(nm)
+            sh = tuple(int(d) for d in s.shape)
+            if len(sh) == 3 and sh[2] == 3:
+                try:
+                    s.set_format_type(FormatType.UINT8)
+                except Exception:  # noqa: BLE001
+                    pass
+            self.input_names.append(nm)
+            self.input_shapes[nm] = sh
+            self.input_dtypes[nm] = np.dtype(_NP_DTYPE.get(s.format.type.name, np.float32))
+
+        for nm in im.output_names:
+            o = im.output(nm)
+            if not native_output:
+                try:
+                    o.set_format_type(FormatType.FLOAT32)
+                except Exception:  # noqa: BLE001
+                    pass
+            sh = tuple(int(d) for d in o.shape)
+            self.output_names.append(nm)
+            self.output_shapes[nm] = sh
+            self.output_dtypes[nm] = np.dtype(_NP_DTYPE.get(o.format.type.name, np.float32))
+            qi = getattr(o, "quant_info", None)
+            if qi is not None and hasattr(qi, "qp_scale") and hasattr(qi, "qp_zp"):
+                self.output_quant[nm] = (float(qi.qp_scale), float(qi.qp_zp))
+
+        cm = im.configure()
+        if scheduler_priority is not None:
+            try:
+                cm.set_scheduler_priority(int(scheduler_priority))
+            except Exception:  # noqa: BLE001
+                pass
+        if scheduler_timeout_ms is not None:
+            try:
+                cm.set_scheduler_timeout(int(scheduler_timeout_ms))
+            except Exception:  # noqa: BLE001
+                pass
+
+        self._im = im
+        self._cm = cm
+        self.device.keep(im, cm)
+
+        for _ in range(self.pool_size):
+            in_bufs = {nm: np.zeros(self.input_shapes[nm], dtype=self.input_dtypes[nm]) for nm in self.input_names}
+            out_bufs = {nm: np.empty(self.output_shapes[nm], dtype=self.output_dtypes[nm]) for nm in self.output_names}
+            b = cm.create_bindings(input_buffers=in_bufs, output_buffers=out_bufs)
+            self.device.keep(b, in_bufs, out_bufs)
+            self._pool.append((b, in_bufs, out_bufs))
+
+        self.load_s = time.perf_counter() - t0
+
+    def prepare_image(self, image: np.ndarray) -> np.ndarray:
+        """Letterbox image into the cached canvas matching the primary image input."""
+        nm = self.input_names[0]
+        sh = self.input_shapes[nm]
+        if len(sh) == 3 and sh[2] == 3:
+            self._canvas, _, _ = letterbox(image, (sh[0], sh[1]), canvas=self._canvas)
+            return self._canvas
+        return image
+
+    def infer(self, inputs: np.ndarray | dict[str, np.ndarray], timeout_ms: int = 10000) -> dict[str, np.ndarray]:
+        """Run one synchronous inference using slot 0's pre-allocated buffers."""
+        _, in_bufs, out_bufs = self._pool[0]
+        if isinstance(inputs, np.ndarray):
+            np.copyto(in_bufs[self.input_names[0]], inputs)
+        else:
+            for nm, arr in inputs.items():
+                np.copyto(in_bufs[nm], arr)
+        if self.mock:
+            out_bufs["output"][:] = float(in_bufs["input"].mean()) / 255.0
+            return {nm: buf.copy() for nm, buf in out_bufs.items()}
+        self._cm.run([self._pool[0][0]], timeout_ms)
+        return {nm: buf.copy() for nm, buf in out_bufs.items()}
+
+    def infer_batch_async(
+        self,
+        frames: Sequence[np.ndarray],
+        depth: Optional[int] = None,
+        timeout_ms: int = 30000,
+    ) -> list[dict[str, np.ndarray]]:
+        """Run a sequence of frames through a sliding-window async pipeline."""
+        n = len(frames)
+        if n == 0:
+            return []
+        d = min(self.pool_size, depth or self.pool_size, n)
+        if self.mock:
+            return [self.infer(f, timeout_ms=timeout_ms) for f in frames]
+
+        results: list[Optional[dict[str, np.ndarray]]] = [None] * n
+        q: collections.deque[tuple[int, int, Any]] = collections.deque()
+        sub = 0
+        done = 0
+        primary = self.input_names[0]
+        while done < n:
+            while sub < n and len(q) < d:
+                slot = sub % self.pool_size
+                b, in_bufs, _ = self._pool[slot]
+                np.copyto(in_bufs[primary], frames[sub])
+                self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
+                job = self._cm.run_async([b], lambda completion_info: None)
+                q.append((sub, slot, job))
+                sub += 1
+            idx, slot, job = q.popleft()
+            job.wait(timeout_ms)
+            _, _, out_bufs = self._pool[slot]
+            results[idx] = {nm: buf.copy() for nm, buf in out_bufs.items()}
+            done += 1
+        return results  # type: ignore[return-value]
+
+    def benchmark(self, frames: int = 60, warmup: int = 10, async_depth: int = 16) -> dict[str, Any]:
+        """Measure sync latency, batch-8 throughput, and async-pipelined throughput."""
+        primary = self.input_names[0]
+        dummy = np.zeros(self.input_shapes[primary], dtype=self.input_dtypes[primary])
+        for _ in range(warmup):
+            self.infer(dummy)
+
+        lats = []
+        t0 = time.perf_counter()
+        for _ in range(frames):
+            ts = time.perf_counter()
+            if self.mock:
+                self.infer(dummy)
+            else:
+                self._cm.run([self._pool[0][0]], 10000)
+            lats.append((time.perf_counter() - ts) * 1000.0)
+        sync_s = time.perf_counter() - t0
+        sync_fps = frames / max(1e-6, sync_s)
+
+        async_fps = None
+        if not self.mock and async_depth > 0:
+            d = min(self.pool_size, async_depth)
+            n_total = max(frames, d * 6)
+            q: collections.deque[Any] = collections.deque()
+            sub = done = 0
+            ta0 = time.perf_counter()
+            while done < n_total:
+                while sub < n_total and len(q) < d:
+                    self._cm.wait_for_async_ready(timeout_ms=30000)
+                    q.append(self._cm.run_async([self._pool[sub % d][0]], lambda completion_info: None))
+                    sub += 1
+                q.popleft().wait(30000)
+                done += 1
+            async_fps = round(done / max(1e-6, time.perf_counter() - ta0), 1)
+
+        s = sorted(lats)
+        p95 = s[max(0, min(len(s) - 1, round(0.95 * (len(s) - 1))))]
+        return {
+            "model": self.hef_path.stem,
+            "native_output": self.native_output,
+            "load_s": round(self.load_s, 3),
+            "sync_ms_mean": round(float(np.mean(lats)), 3),
+            "sync_ms_p95": round(float(p95), 3),
+            "fps_sync": round(sync_fps, 1),
+            "fps_async": async_fps,
+            "async_depth": min(self.pool_size, async_depth),
+        }

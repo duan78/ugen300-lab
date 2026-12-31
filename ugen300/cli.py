@@ -1,0 +1,162 @@
+"""ugen300.cli - Unified command-line interface for the ASUS UGen300 (Hailo-10H)."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+
+from .device import get_device, exit_now
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
+    dev = get_device()
+    tel = dev.telemetry().to_dict()
+    cats = dev.list_models()
+    counts = {k: len(v) for k, v in cats.items()}
+    print(json.dumps({"ok": True, "telemetry": tel, "models": counts}, indent=2, ensure_ascii=False))
+    if not dev.mock:
+        exit_now(0)
+    return 0
+
+
+def cmd_models(args: argparse.Namespace) -> int:
+    dev = get_device()
+    cats = dev.list_models()
+    for kind in ("llm", "vlm", "stt", "vision", "other"):
+        items = cats.get(kind, [])
+        if args.kind and args.kind != kind:
+            continue
+        print(f"== {kind} ({len(items)}) ==")
+        for m in items[: args.limit]:
+            print(f"  {m['name']:42s} {m['size_mb']:7.1f} MB  {m['path']}")
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    from .server import create_server
+    server, sup = create_server(host=args.host, port=args.port, model=args.model, kv_dir=args.kv_dir)
+    print(f"[ugen300] Serving OpenAI API + Dashboard at http://{args.host}:{args.port} (model={sup.active_model})", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        sup.shutdown()
+        server.server_close()
+    return 0
+
+
+def cmd_bench_vision(args: argparse.Namespace) -> int:
+    from .vision import VisionEngine
+    eng = VisionEngine(args.hef, pool_size=max(16, args.async_depth), native_output=not args.float32)
+    res = eng.benchmark(frames=args.frames, warmup=args.warmup, async_depth=args.async_depth)
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    if not eng.mock:
+        exit_now(0)
+    return 0
+
+
+def cmd_bench_kv(args: argparse.Namespace) -> int:
+    from .llm import LLMEngine
+    eng = LLMEngine(args.hef)
+    filler = "The ASUS UGen300 USB AI Accelerator integrates a Hailo-10H NPU with 8 GB LPDDR4X memory and 40 TOPS INT4. " * args.reps
+    sys_msg = [{"role": "system", "content": "Answer concisely using the knowledge base:\n" + filler}]
+    q_msg = [{"role": "user", "content": "How much memory does the ASUS UGen300 have?"}]
+
+    # Cold prefill + generate
+    eng.clear_context()
+    cold_ans = eng.generate(sys_msg + q_msg, max_tokens=24, temperature=0.0)
+    cold_stats = dict(eng.last_stats)
+
+    # Build snapshot & save
+    eng.clear_context()
+    _ = eng.generate(sys_msg + [{"role": "user", "content": "Acknowledge."}], max_tokens=2, temperature=0.0)
+    t_sv = time.perf_counter()
+    blob = eng.save_context()
+    save_ms = (time.perf_counter() - t_sv) * 1000.0
+
+    # Reload snapshot & ask new question
+    eng.clear_context()
+    t_ld = time.perf_counter()
+    eng.load_context(blob)
+    load_ms = (time.perf_counter() - t_ld) * 1000.0
+    warm_ans = eng.generate(q_msg, max_tokens=24, temperature=0.0, clear=False)
+    warm_stats = dict(eng.last_stats)
+    warm_total_ttft = load_ms + warm_stats["ttft_ms"]
+    speedup = cold_stats["ttft_ms"] / max(1.0, warm_total_ttft)
+
+    out = {
+        "model": eng.model_name,
+        "load_s": round(eng.load_s, 2),
+        "snapshot_mb": round(len(blob) / (1024 * 1024), 2),
+        "save_ms": round(save_ms, 1),
+        "load_ms": round(load_ms, 1),
+        "cold_ttft_ms": cold_stats["ttft_ms"],
+        "warm_ttft_ms": warm_stats["ttft_ms"],
+        "warm_total_ttft_ms": round(warm_total_ttft, 1),
+        "ttft_speedup": round(speedup, 2),
+        "cold_answer": cold_ans,
+        "warm_answer": warm_ans,
+        "telemetry": eng.device.telemetry().to_dict(),
+    }
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    if args.save:
+        Path(args.save).write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+    if not eng.mock:
+        exit_now(0)
+    return 0
+
+
+def cmd_export_embed(args: argparse.Namespace) -> int:
+    from .embeddings import export_embedding_tables
+    out = export_embedding_tables(args.model_id, args.out_npz, out_tokenizer=args.tokenizer_json)
+    print(f"[ugen300] exported {out} ({out.stat().st_size / 1e6:.2f} MB)")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="ugen300", description="ASUS UGen300 (Hailo-10H) SDK & Server CLI")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    sub.add_parser("doctor", help="Show live SoC telemetry and model counts").set_defaults(func=cmd_doctor)
+
+    pm = sub.add_parser("models", help="List discovered .hef models")
+    pm.add_argument("--kind", choices=["llm", "vlm", "stt", "vision", "other"])
+    pm.add_argument("--limit", type=int, default=30)
+    pm.set_defaults(func=cmd_models)
+
+    ps = sub.add_parser("serve", help="Start OpenAI-compatible HTTP/SSE server + Web UI")
+    ps.add_argument("--model", help="Initial LLM HEF name or path")
+    ps.add_argument("--host", default="127.0.0.1")
+    ps.add_argument("--port", type=int, default=8470)
+    ps.add_argument("--kv-dir", help="Disk directory for persistent KV-cache snapshots")
+    ps.set_defaults(func=cmd_serve)
+
+    pv = sub.add_parser("bench-vision", help="Benchmark vision HEF with reused bindings + async pipeline")
+    pv.add_argument("hef")
+    pv.add_argument("--frames", type=int, default=60)
+    pv.add_argument("--warmup", type=int, default=10)
+    pv.add_argument("--async-depth", type=int, default=16)
+    pv.add_argument("--float32", action="store_true")
+    pv.set_defaults(func=cmd_bench_vision)
+
+    pk = sub.add_parser("bench-kv", help="Benchmark native KV-cache save_context/load_context speedup")
+    pk.add_argument("hef")
+    pk.add_argument("--reps", type=int, default=35)
+    pk.add_argument("--save", help="Optional output JSON path")
+    pk.set_defaults(func=cmd_bench_kv)
+
+    pe = sub.add_parser("export-embed", help="Export HF BERT/E5 static embeddings to compact .npz for zero-PyTorch runtime")
+    pe.add_argument("model_id")
+    pe.add_argument("out_npz")
+    pe.add_argument("tokenizer_json")
+    pe.set_defaults(func=cmd_export_embed)
+
+    args = ap.parse_args(argv)
+    return int(args.func(args))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

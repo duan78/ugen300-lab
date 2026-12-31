@@ -127,6 +127,7 @@ def llm_answer(question: str, transcript: str, llm_hef: str, max_tokens: int = 9
     vdevice = bc.get_vdevice()
     t0 = time.perf_counter()
     llm = LLM(vdevice, str(ROOT / "models/genai" / llm_hef))
+    bc.keep(llm)
     load_s = time.perf_counter() - t0
     prompt = [{"role": "user", "content": f"Transcript: {transcript}\n\nQuestion: {question}\nAnswer briefly in the transcript's language."}]
     t0 = time.perf_counter()
@@ -210,6 +211,10 @@ def main():
            "total_s": round(time.perf_counter() - t0, 2)}
     (ROOT / "bench/results/voice_qa.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     print("[saved] bench/results/voice_qa.json", flush=True)
+    if not a.host_only:
+        sys.path.insert(0, str(ROOT / "bench"))
+        import bench_common as bc
+        bc.exit_now(0)
 
 
 if __name__ == "__main__":

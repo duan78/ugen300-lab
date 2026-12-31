@@ -60,6 +60,10 @@ def check_lock() -> tuple[bool, str]:
             msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
             fh.seek(0)
             msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
         fh.close()
         return True, "libre"
     except OSError:

@@ -1,0 +1,25 @@
+{
+  "model": "Qwen3-4B-Instruct-2507",
+  "load_s": 20.29,
+  "snapshot_mb": 180.47,
+  "save_ms": 3034.1,
+  "load_ms": 3847.9,
+  "cold_ttft_ms": 19895.8,
+  "warm_ttft_ms": 1535.0,
+  "warm_total_ttft_ms": 5382.9,
+  "ttft_speedup": 3.7,
+  "cold_answer": "The ASUS UGen300 has 8 GB of LPDDR4X memory.",
+  "warm_answer": "The ASUS UGen300 USB AI Accelerator has 8 GB of LPDDR4X memory.",
+  "telemetry": {
+    "ram_used_mb": 6236.4,
+    "ram_total_mb": 7408.2,
+    "nnc_util_pct": 0.0,
+    "cpu_util_pct": 0.0,
+    "temp_ts0_c": 33.6,
+    "temp_ts1_c": 33.7,
+    "nnc_mhz": 600,
+    "mock": false,
+    "ram_free_mb": 1171.8,
+    "temp_max_c": 33.7
+  }
+}

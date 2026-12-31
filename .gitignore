@@ -52,3 +52,6 @@ bench/results/*.log
 bench/results/_stale_530era/
 bench/results/genai_json_retry_stale523.json
 /can
+*.egg-info/
+build/
+dist/
