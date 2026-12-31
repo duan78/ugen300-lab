@@ -1,13 +1,17 @@
 """
 bench_vision.py - latency (ms) and throughput (img/s) for one vision .hef.
 
-Usage: python bench_vision.py <hef> [--frames N] [--warmup N]
+Usage: python bench_vision.py <hef> [--frames N] [--warmup N] [--isolated]
 The input frame is prepared once (resize, as in the ASUS demos) so the timing covers
 only the accelerator call. Models with several outputs (pose, face detection) have
 every output bound; models with several inputs (open-vocabulary detection, text
 encoders) get zeros for the inputs that are not the image, and a model without any
 image input is fed zeros everywhere: its timing covers the accelerator only.
 Results go to bench/results/vision_<name>.json.
+
+--isolated : run the whole bench in a child process (watchdog.run_isolated),
+so a USB drop kills only the child and the run is retried instead of losing
+the whole session. Default: run in-process (historical behaviour).
 """
 import argparse
 import time
@@ -18,19 +22,19 @@ import numpy as np
 
 import bench_common as bc
 
-parser = argparse.ArgumentParser()
-parser.add_argument("hef")
-parser.add_argument("--frames", type=int, default=200)
-parser.add_argument("--warmup", type=int, default=20)
-args = parser.parse_args()
-hef = str(Path(args.hef).resolve())
-name = Path(hef).stem
-
 NP_DTYPE = {"UINT8": np.uint8, "UINT16": np.uint16, "INT16": np.int16, "INT32": np.int32,
             "FLOAT16": np.float16, "FLOAT32": np.float32}
 
-try:
+
+def bench_vision_run(hef: str, frames: int = 200, warmup: int = 20) -> dict:
+    """Run one vision bench and return the result row (no save, no exit).
+
+    Isolated-friendly: safe to call from a child process (watchdog).
+    """
     from hailo_platform import FormatType
+
+    hef = str(Path(hef).resolve())
+    name = Path(hef).stem
 
     t0 = time.perf_counter()
     infer_model = bc.get_vdevice().create_infer_model(hef)
@@ -93,12 +97,12 @@ try:
     def infer():
         configured.run([make_bindings()], 10000)
 
-    for _ in range(args.warmup):
+    for _ in range(warmup):
         infer()
 
     latencies = []
     t_start = time.perf_counter()
-    for _ in range(args.frames):
+    for _ in range(frames):
         t = time.perf_counter()
         infer()
         latencies.append((time.perf_counter() - t) * 1000.0)
@@ -110,7 +114,7 @@ try:
     configured.run(bindings, 30000)
     batch_fps = 8 / (time.perf_counter() - t)
 
-    row = {
+    return {
         "model": name,
         "status": "ok",
         "size_mb": round(Path(hef).stat().st_size / 1e6, 1),
@@ -119,19 +123,49 @@ try:
         "output_shape": outs[0] if len(outs) == 1 else outs,
         "load_s": load_s,
         "configure_s": configure_s,
-        "frames": args.frames,
+        "frames": frames,
         "latency_ms": bc.summarize(latencies),
-        "fps_sync": args.frames / total,
+        "fps_sync": frames / total,
         "fps_batch8": batch_fps,
     }
-    bc.save(f"vision_{name}", [row])
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("hef")
+    parser.add_argument("--frames", type=int, default=200)
+    parser.add_argument("--warmup", type=int, default=20)
+    parser.add_argument("--isolated", action="store_true",
+                        help="run the bench in an isolated child process (watchdog)")
+    parser.add_argument("--timeout", type=float, default=300.0,
+                        help="child timeout in seconds (isolated mode)")
+    parser.add_argument("--retries", type=int, default=2,
+                        help="child retries on USB drop (isolated mode)")
+    args = parser.parse_args()
+
+    try:
+        if args.isolated:
+            from watchdog import run_isolated
+            row = run_isolated(bench_vision_run, (args.hef, args.frames, args.warmup),
+                               timeout_s=args.timeout, max_retries=args.retries,
+                               label=f"vision-{Path(args.hef).stem}")
+        else:
+            row = bench_vision_run(args.hef, args.frames, args.warmup)
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        bc.fail("vision", args.hef, e)
+        bc.exit_now(1)
+
+    bc.save(f"vision_{row['model']}", [row])
     l = row["latency_ms"]
-    print(f"{name}: input={in_shape} extra_inputs={len(extra_inputs)} outputs={len(names)} "
+    print(f"{row['model']}: input={row['input_shape']} extra_inputs={len(row['extra_inputs'])} "
+          f"outputs={len(row['output_shape']) if isinstance(row['output_shape'], list) else 1} "
           f"latency mean={l['mean']:.2f} ms p95={l['p95']:.2f} ms | "
-          f"{row['fps_sync']:.1f} img/s (sync) | {batch_fps:.1f} img/s (batch 8)", flush=True)
+          f"{row['fps_sync']:.1f} img/s (sync) | {row['fps_batch8']:.1f} img/s (batch 8)",
+          flush=True)
     bc.exit_now(0)
-except Exception as e:  # noqa: BLE001
-    import traceback
-    traceback.print_exc()
-    bc.fail("vision", hef, e)
-    bc.exit_now(1)
+
+
+if __name__ == "__main__":
+    main()
