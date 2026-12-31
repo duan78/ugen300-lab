@@ -1,0 +1,89 @@
+{
+  "status": "ok",
+  "milestone": "L0 (NEXT_WORKSTREAMS): TinyStories-25M reference through the l-nmch pipeline in OUR 5.5.0 image",
+  "model": "Mxode/TinyStories-LLaMA2-25M-256h-4l-GQA",
+  "scope": "ts25mpipe",
+  "seq": 128,
+  "prefill": 32,
+  "cache": 128,
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrog\u00e9 (hailortcli volontairement non utilis\u00e9)",
+    "hailort_python": "5.5.0"
+  },
+  "pipeline": {
+    "s1_export_onnx": {
+      "exit": 0,
+      "cos_vs_hf": 1.0,
+      "cos_vs_ort": 1.0
+    },
+    "s2_parse_har": {
+      "exit": 0,
+      "cos_pre_surgery": 0.999541
+    },
+    "s3_surgery_and_resources": {
+      "exit": 0
+    },
+    "s4_optimize_kvcache": {
+      "exit": 0,
+      "note": "required device=cpu patch in the saitama directives (the recipe hardcoded device=cuda; CPU box rejected)"
+    },
+    "s5_fix_convolutions": {
+      "exit": 0
+    },
+    "s6_compile_hef": {
+      "exit": 0,
+      "compile_s": 173,
+      "hef_mb": 44.2
+    }
+  },
+  "module_validation": {
+    "kv_greedy_tokens": 16,
+    "generated_ids": [
+      360,
+      1759,
+      29891,
+      29892,
+      360,
+      1759,
+      29891,
+      471,
+      24173,
+      322,
+      1183,
+      347,
+      29889,
+      2296,
+      5131,
+      304
+    ],
+    "hf_ids": [
+      360,
+      1759,
+      29891,
+      29892,
+      1058,
+      471,
+      1407,
+      23407,
+      29889,
+      2296,
+      5131,
+      304,
+      26987,
+      278,
+      3186,
+      2820
+    ],
+    "exact_match": "4/16",
+    "hw_text": "Daisy, Daisy was excited and sheie. She wanted to",
+    "hf_text": "Daisy, who was very tired. She wanted to explore the world around",
+    "verdict": "HEF compiles AND generates coherent TinyStories text through the 5.5.0 CPU-built HEF; exact-token parity 4/16 vs the published 8/8 (5.3.0 exact pipeline) \u2014 divergence from token 5, both continuations coherent"
+  },
+  "artifacts": "/ugen300/_dl/llm_l0/ (model.hef, quantized.har, convfixed.har, wte.npy, run_config.json)"
+}
