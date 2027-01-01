@@ -123,13 +123,15 @@ def main() -> None:
             "hef_mb": round((L3 / f"w_{name}" / HEF_NAME).stat().st_size / 1e6, 1),
             "exact_run": run, "exact_tokens_of": NEW,
             "argmax_agree": sum(int(a == b) for a, b in zip(hf_toks[len(PROMPT):], hw_toks[len(PROMPT):])),
-            "cos_step0": round(cos[0], 4), "cos_mean": round(float(np.mean(cos)), 4),
+            # cos over steps compared on the SAME prefix (meaningful); the plain mean mixes
+            "cos_step0": round(cos[0], 4), "cos_same_prefix_mean": round(float(np.mean(cos[: run + 1])), 4),
+            "cos_mean_all_steps": round(float(np.mean(cos)), 4),
             "hf_tokens": hf_toks[len(PROMPT):], "hw_tokens": hw_toks[len(PROMPT):],
             "pass": bool(run >= NEW - 1),
         }
         res["points"][name] = point
         print(f"[l3] {name}: exact_run={run}/{NEW} argmax={point['argmax_agree']}/{NEW} "
-              f"cos0={point['cos_step0']} cosmean={point['cos_mean']} hef={point['hef_mb']}MB -> {'PASS' if point['pass'] else 'FAIL'}", flush=True)
+              f"cos0={point['cos_step0']} cos_same_prefix={point['cos_same_prefix_mean']} hef={point['hef_mb']}MB -> {'PASS' if point['pass'] else 'FAIL'}", flush=True)
         res_path.write_text(json.dumps(res, indent=2), encoding="utf-8")
     bc.exit_now()
 
