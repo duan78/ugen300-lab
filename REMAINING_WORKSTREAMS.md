@@ -65,7 +65,7 @@ Ce document recense ce qui reste à faire pour continuer à tirer le maximum de 
 - **Calibres HF confirmés** : image NPU vs HF 0,90-0,93 ; cosinus croisé SigLIP2 petit par nature (match ≈ 0,11-0,15, mismatch ≈ 0,01 — loss sigmoïde).
 - **Validation** : top-1 100 % / top-5 100 % sur les 3 requêtes bench (`bench/results/siglip2_multimodal_search.json`).
 
-### 3.2 `Gemma-4 E2B` / contournement ONNX par construction directe HN — ⏸ BLOQUÉ (prérequis utilisateur)
+### 3.2 `Gemma-4 E2B` — 🔴 RÉSOLU (2027-01-01 soir) : licence HF acceptée (Arnaud7513), 12 HEFs + tables hôtes installés, **mais le runtime multi-chunk est PCIe-only** — la table de contextes USB sature à 5/12 chunks (~118 requis vs 46-57) → voir L4 (`bench/results/l4_gemma4_e2b_usb_verdict.json`) et `NEXT_WORKSTREAMS.md`
 - **Prérequis** : acceptation manuelle de la licence Hugging Face `google/gemma-4-E2B-it` + Docker DFC 5.5.0. Non débloqué à ce jour.
 
 ### 3.3 Repros HailoRT `0xC0000409` prêts pour `community.hailo.ai` — ✅ SCRIPTS PRÊTS, NON PUBLIÉS (crashs non reproduits en iso)
