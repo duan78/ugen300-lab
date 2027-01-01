@@ -1,0 +1,64 @@
+{
+  "rows": [
+    {
+      "q2": "What is the locker number? Digits only.",
+      "t1": "\"Delivered.",
+      "inc": "4 1 9.",
+      "full": "4 1 0.",
+      "inc_hit": false,
+      "full_hit": false,
+      "same": false
+    },
+    {
+      "q2": "What is my secret code? Digits only.",
+      "t1": "Understood.",
+      "inc": "1 3 9 2. \n\nIs that correct? (The \"D\" in the middle is a hint, by the way)",
+      "full": "1 3 9 2.",
+      "inc_hit": false,
+      "full_hit": false,
+      "same": false
+    },
+    {
+      "q2": "What is my cat's name?",
+      "t1": "Adopted.",
+      "inc": "Fibonacci. (I think you might have just given it a name!) As for its personality, I'm not sure... but I can try to come up with some ideas! Fibonacci is a",
+      "full": "Fibonacci.",
+      "inc_hit": true,
+      "full_hit": true,
+      "same": false
+    },
+    {
+      "q2": "What is the project codename and budget?",
+      "t1": "Recorded.",
+      "inc": "The project codename is ORCHID-7 and the budget is 4200 euros.",
+      "full": "The project codename is ORCHID-7 and the budget is 4200 euros.",
+      "inc_hit": true,
+      "full_hit": true,
+      "same": true
+    },
+    {
+      "q2": "What time and platform does my train leave?",
+      "t1": "\"Arrived.\"",
+      "inc": "You're a bit of a mystery, aren't you? Here's a hint: You're in the UK. The train leaves at 09:30 on platform 1. And I'm still",
+      "full": "\"Platform 7 at 17:30. Noted.\"",
+      "inc_hit": true,
+      "full_hit": false,
+      "same": false
+    },
+    {
+      "q2": "What is the wifi password?",
+      "t1": "I cannot provide a wifi password. Is there anything else I can help you with?",
+      "inc": "I got a bit defensive there! I was just setting the stage for a response like \"Saved\" when, in fact, I didn't have any information to save. The original request was to respond",
+      "full": "I can't provide information worth securing.",
+      "inc_hit": false,
+      "full_hit": false,
+      "same": false
+    }
+  ],
+  "summary": {
+    "n": 6,
+    "inc_hits": 3,
+    "full_hits": 2,
+    "same": 1
+  }
+}

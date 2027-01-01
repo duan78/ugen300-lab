@@ -1,0 +1,84 @@
+{
+  "model": "Llama3.2-1B-Instruct.hef",
+  "source_facts": {
+    "wrapper": "create_generator() -> write(prompt) -> generate() in one Python call (llm_api.cpp L80-90)",
+    "header": "llm.hpp L313-345: writes are discarded if the generator is destructed before generate()"
+  },
+  "call_latency": [
+    {
+      "call_ms": 1.6,
+      "ttft_ms": 354.6,
+      "text": "1",
+      "prompt_words": 20
+    },
+    {
+      "call_ms": 1.4,
+      "ttft_ms": 2009.3,
+      "text": "35.",
+      "prompt_words": 400
+    },
+    {
+      "call_ms": 1.5,
+      "ttft_ms": 5348.4,
+      "text": "1000",
+      "prompt_words": 1200
+    }
+  ],
+  "turn2": [
+    {
+      "trial": 1,
+      "turn1_ttft_ms": 339.4,
+      "turn1_tokens_est": 144,
+      "incremental": {
+        "call_ms": 1.4,
+        "ttft_ms": 338.2,
+        "text": "Running language models on small NPU sticks like hardware accelerates training times by orders of magnitude due to increased processing power."
+      },
+      "full_replay": {
+        "call_ms": 1.4,
+        "ttft_ms": 674.9,
+        "text": "Running language models on small NPU (Neuron Processing Units) instead of cloud APIs can accelerate training, increase accuracy in low-power environments, reduce memory requirements for data transfer, and improve performance."
+      },
+      "same_answer": false
+    },
+    {
+      "trial": 2,
+      "turn1_ttft_ms": 338.6,
+      "turn1_tokens_est": 144,
+      "incremental": {
+        "call_ms": 1.3,
+        "ttft_ms": 337.7,
+        "text": "Running language models on small NPU sticks like hardware accelerates training times by orders of magnitude due to increased processing power."
+      },
+      "full_replay": {
+        "call_ms": 1.3,
+        "ttft_ms": 672.9,
+        "text": "Running language models on small NPU (Neuron Processing Units) instead of cloud APIs can accelerate training, increase accuracy in low-power environments, reduce memory requirements for data transfer, and improve performance."
+      },
+      "same_answer": false
+    },
+    {
+      "trial": 3,
+      "turn1_ttft_ms": 339.5,
+      "turn1_tokens_est": 144,
+      "incremental": {
+        "call_ms": 1.3,
+        "ttft_ms": 337.7,
+        "text": "Running language models on small NPU sticks like hardware accelerates training times by orders of magnitude due to increased processing power."
+      },
+      "full_replay": {
+        "call_ms": 1.4,
+        "ttft_ms": 674.4,
+        "text": "Running language models on small NPU (Neuron Processing Units) instead of cloud APIs can accelerate training, increase accuracy in low-power environments, reduce memory requirements for data transfer, and improve performance."
+      },
+      "same_answer": false
+    }
+  ],
+  "summary": {
+    "inc_ttft_ms_mean": 337.9,
+    "full_ttft_ms_mean": 674.1,
+    "answers_identical": false,
+    "call_ms_longest_prompt": 1.5,
+    "ttft_ms_longest_prompt": 5348.4
+  }
+}

@@ -405,9 +405,9 @@ SSE qui se déconnecte libère le NPU immédiatement.
 résolution par 4 tuiles avec embeddings mis en cache. **Fin quand** : même question sur la même image : seconde
 réponse sans ré-encodage ; mesure `bench/results/vlm_embeddings_cache.json`.
 
-#### N4 · Évaluer `LLMGenerator::write()` comme préfill incrémental natif · ⬜ [W] M · après N2 — comparer au
-contournement « contexte persistant » (`LLMEngine._try_incremental`). **Fin quand** : cos/sortie identiques et
-latence mesurée ; conclusion notée dans ce document.
+#### N4 · Évaluer `LLMGenerator::write()` comme préfill incrémental natif · ✅ 2027-01-01 (conclusion : **aucune voie native au-delà du contexte persistant**) · `bench/results/n4_write_prefill.json`, `bench/results/n4_needle.json`, `bench/bench_n4_write_prefill.py`
+> **Sources 5.5.0** : le wrapper Python fait `create_generator()` → `write(prompt)` → `generate()` dans **un seul appel** (`bindings/python/src/llm_api.cpp` L80-90) et le générateur meurt avec lui (« inputs discarded if the generator is destructed before generate() », `llm.hpp` L313-345). `write()` n'est donc qu'une mise en tampon de l'entrée, pas un préfill KV : **mesuré** — `llm.generate()` rend en 1,5 ms que le prompt fasse 20 ou 1 200 mots (TTFT 355 ms → 5 348 ms, tout dans la completion).
+> **Le contournement actuel (contexte persistant, `_try_incremental`) est la seule voie** : tour 2 en n'écrivant que la suite → TTFT 338 ms contre 674 ms en rejeu complet (−50 %). **Mais il n'est pas équivalent au rejeu** : quand la réponse du tour 1 a été *générée* (KV écrit en mode décodage), la réponse du tour 2 diverge dans 5 cas sur 6 (aiguilles : 3/6 vs 2/6 — aucune des deux voies ne sort meilleure sur un 1B, échantillon trop petit pour trancher) ; quand le tour 1 a été *préfillé* (réponse forcée), les deux voies donnent un texte **identique** (2/2). Hypothèse (non prouvée) : KV décodage ≠ KV préfill numériquement. DoD « sorties identiques » **non atteint et non atteignable** côté runtime → rien à changer au serving ; à retenir : un A/B multi-tours doit se faire en rejeu complet.
 
 ---
 
