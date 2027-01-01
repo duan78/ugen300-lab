@@ -356,19 +356,26 @@ class TestPostprocessAndSTT(unittest.TestCase):
             b64 = base64.b64encode(buf.getvalue()).decode("ascii")
 
             d = ShardDispatcher([f"http://127.0.0.1:{port}"])
-            self.assertEqual(d.wait_healthy(deadline_s=5), [0])
-            res, idx = d.infer({"task": "detect", "image_b64": b64, "score_thresh": 0.25})
-            self.assertEqual(idx, 0)
-            self.assertTrue(res.get("mock"))
-            self.assertIn("detections", res)
+            try:
+                self.assertEqual(d.wait_healthy(deadline_s=5), [0])
+                res, idx = d.infer({"task": "detect", "image_b64": b64, "score_thresh": 0.25})
+                self.assertEqual(idx, 0)
+                self.assertTrue(res.get("mock"))
+                self.assertIn("detections", res)
+            finally:
+                d.close()
 
             # fail-over: the first URL is unreachable, the dispatcher must fall through
             d2 = ShardDispatcher(["http://127.0.0.1:1", f"http://127.0.0.1:{port}"])
-            res2, idx2 = d2.infer({"task": "detect", "image_b64": b64})
-            self.assertEqual(idx2, 1)
-            self.assertIn("detections", res2)
+            try:
+                res2, idx2 = d2.infer({"task": "detect", "image_b64": b64})
+                self.assertEqual(idx2, 1)
+                self.assertIn("detections", res2)
+            finally:
+                d2.close()
         finally:
             srv.shutdown()
+            srv.server_close()
 
     def test_vision_upscale_and_clip_embed_tasks(self):
         from ugen300.server import _TASK_DEFAULT_HEF, _vision_task_impl

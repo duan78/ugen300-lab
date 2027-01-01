@@ -299,9 +299,11 @@ class LLMEngine:
     # ~0.68 ms/char); Qwen2.5-1.5B ~1120 (kv_load ~0.8 s LOSES at 999 chars); Qwen3-4B ~975
     # (kv_load ~3.4 s but prefill ~5 ms/char) -> rounded up with margin.
     AUTO_PREFIX_MIN_CHARS_BY_MODEL: dict[str, int] = {
-        "llama3.2-1b": 600,   # recalibrated 2027-01-01 after G3+G1 (kv_load 284 ms, break-even ~550 chars)
-        "qwen2.5-1.5b": 1200,
-        "qwen3-4b": 1200,
+        # Recalibrated 2027-01-01 after G3+G1 (load_context -68 to -70 %):
+        # auto_prefix_kv_calibration.json (UGEN_AUTO_PREFIX_MIN_CHARS=0, UGEN_KV_DEFER=0)
+        "llama3.2-1b": 450,    # kv_load ~284 ms, warm TTFT ~341 ms, cold@596=680 ms (was 1500)
+        "qwen2.5-1.5b": 600,   # kv_load ~244 ms, warm TTFT ~370 ms, cold@596=737 ms (was 1200)
+        "qwen3-4b": 600,       # kv_load ~1048 ms, warm TTFT ~1536 ms, cold@596=3074 ms (was 1200)
     }
 
     def _auto_prefix_min_chars(self) -> int:

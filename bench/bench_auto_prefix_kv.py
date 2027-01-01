@@ -65,6 +65,11 @@ def run_child(model: str, lengths: list[int], max_tokens: int) -> dict:
     """Calibration child: one VDevice, one LLM; prints __RESULT__{json} and os._exit(0)s."""
     import os
 
+    # Force threshold=0 and synchronous snapshot build so EVERY length measures true
+    # miss / saved / hit (otherwise call 3 absorbs the deferred build inline!).
+    os.environ["UGEN_AUTO_PREFIX_MIN_CHARS"] = "0"
+    os.environ["UGEN_KV_DEFER"] = "0"
+
     from ugen300.device import get_device
     from ugen300.llm import KVCacheStore, LLMEngine
 
