@@ -1,0 +1,12 @@
+
+----- the command has ended, now checking the device -----
+
+Found: chip hailo10h, HailoRT 5.5.0, firmware 5.5.0
+
+The installation is fine: the chip answers, and its driver, library and firmware fit together.
+So look at the program, the model file or the input first. The output of your command is in the report.
+
+Report for a forum post or an issue: hailo-report.md
+Names, addresses and serial numbers are removed as far as they are recognised. Please read it before you post it.
+No problem found: the chip answers, and its driver, library and firmware fit together.
+

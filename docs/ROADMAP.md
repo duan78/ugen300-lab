@@ -22,15 +22,20 @@ restart (rapport `results/watchdog_validation_20261231_114143.json`) ;
 129,9 batch 8 (identique à la mesure directe). Reste : appliquer le même
 flag `--isolated` aux autres scripts de bench au fil des campagnes.
 
-### 2. Monitoring `ugentop` (🔌 carte requise)
-Installer et lancer `realzombiegeek/ugentop` (stdlib uniquement) dès le
-retour de la carte : corréler les crashs avec température, erreurs, lien
-USB/PCIe, programme fautif. Lister les lectures typiques dans
+### 2. Monitoring `ugentop` (🖥️ box Ubuntu uniquement — cloné dans `_dl/ugentop`)
+`ugentop` est une TUI **Linux-only** (`termios`) : ne tourne PAS sous Windows.
+Cloné le 2027-01-01 ; à lancer **sur la box** (module branché, stdlib seule :
+`python3 _dl/ugentop/ugentop`) lors de la prochaine session Ubuntu, pour
+corréler crashs/température/lien USB. Ajouter les lectures typiques à
 `docs/UBUNTU.md` (section « si la carte décroche »).
 
-### 3. `hailo_doctor` au premier crash (🔌 carte requise)
-Lancer le diagnostic lecture seule et archiver la sortie dans
-`notes/logs/` plutôt que de spéculer sur la cause.
+### 3. `hailo_doctor` au premier crash — ✅ outil validé sous Windows (01/01)
+Source : `a96020183/ugen300-watchdog` (cloné `_dl/ugen300-watchdog`), lançable
+depuis notre venv : `PYTHONPATH=_dl/ugen300-watchdog .venv/Scripts/python.exe -m hailo_doctor`
+(read-only, `--run <cmd>`, `--text error.txt`). Sortie archivée :
+`notes/logs/hailo_doctor_2027-01-01.txt` — verdict « No problem found »
+(hailo10h / HailoRT 5.5.0 / fw 5.5.0 cohérents). À relancer et archiver au
+premier crash avant toute spéculation.
 
 ### 4. Alimentation USB (physique — Arnaud)
 Vérifier que le port utilisé délivre **3 A** et non 1,5 A (cas documenté
