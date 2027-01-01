@@ -895,7 +895,20 @@ class VLMEngine:
         context (and that context is still fresh enough), answer on the hot image KV
         without re-encoding (N3); the answer then carries `reused_image_kv: True`.
         """
+        import numpy as np
+
         if self.mock:
+            # exercise the same hot-image bookkeeping as the hardware path (N3)
+            h = hashlib.sha1(np.asarray(image_rgb).tobytes()).hexdigest()
+            if reuse_hot and clear and h == self._hot_image and self._hot_turns < self.HOT_IMAGE_MAX_TURNS:
+                self._hot_turns += 1
+                return {
+                    "model": self.model_name,
+                    "answer": f"[mock:{self.model_name}] Followup: {question[:60]}",
+                    "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5,
+                    "finish_reason": "stop", "reused_image_kv": True, "hot_turn": self._hot_turns,
+                }
+            self._hot_image, self._hot_turns = h, 0
             return {
                 "model": self.model_name,
                 "answer": f"[mock:{self.model_name}] Image analyzed: {question[:60]}",
@@ -903,11 +916,10 @@ class VLMEngine:
                 "total_ms": 20.0,
                 "output_tokens": 6,
                 "finish_reason": "stop",
+                "reused_image_kv": False,
             }
 
         frame = self._to_frame(image_rgb)
-        import hashlib
-
         img_hash = hashlib.sha1(frame.tobytes()).hexdigest()
         if (reuse_hot and clear and img_hash == self._hot_image
                 and self._hot_turns < self.HOT_IMAGE_MAX_TURNS):
