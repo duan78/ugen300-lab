@@ -130,22 +130,28 @@ exposer `abort()` (N2). La procédure Linux ci-dessus se traduit ainsi :
    exposés dans le wheel officiel (`pyhailort.cpp` §LLMGeneratorParams) — le plan
    N2-initial se trompait, seul `abort()` manquait.
 
-## Patches du wheel reconstruit (état 2027-01-02, G3+G1 — PERF_PLAN)
+## Patches du wheel reconstruit (état 2027-01-01 soir, Lot 3 — rebuild MSVC 14.29)
 
-Au-delà de `abort()` (N2), le wheel `wheelout/hailort-5.5.0-cp312-cp312-win_amd64.whl` du
-2027-01-02 contient, dans `src/llm_api.{cpp,hpp}` + `platform/.../pyhailort.py` :
+Au-delà de `abort()` (N2) et de G3+G1 sur `LLM`, le wheel
+`wheelout/hailort-5.5.0-cp312-cp312-win_amd64.whl` (`438 110` o,
+`sha256=461a1cd70cd55cde89ae8c64b0d23f6b3f694918bb6892f13f96691c8a1325b8`) contient :
 
 - **G3** `LLMWrapper::load_context(py::buffer)` — MemoryView direct sur le buffer Python,
-  zéro conversion (l'ancien chemin passait par `list(blob)` : 50,7 M ints, 387 Mo de pointe) ;
-  une liste est désormais REJETÉE (TypeError) — c'est la preuve que le fast path est lié.
-- **G1** GIL libéré pendant `save_context` / `load_context` / `clear_context` / `create`
-  (`py::call_guard` + scopes manuels ; PAS sur `read()`, qui rend déjà le GIL entre tokens).
-- **`save_context` retourne `py::bytes`** — un C++ memcpy au lieu de la conversion
-  vector→liste Python (symptôme HRT-19106) : 720 ms → 304 ms mesurés.
+  validation `ndim <= 1` et taille `info.size * info.itemsize`, zéro conversion ; une liste
+  est REJETÉE (`TypeError`).
+- **G1** GIL libéré pendant `save_context` / `load_context` / `clear_context` / `create` /
+  **`generate()`** (prefill long) — `py::call_guard` + scopes manuels ; PAS sur `read()`,
+  qui rend déjà le GIL entre tokens.
+- **`save_context` retourne `py::bytes` directement depuis `BufferPtr`** — suppression de la
+  copie intermédiaire `std::vector<uint8_t>` (pic RAM 1× le blob).
+- **Portage complet G3+G1 sur `VLMWrapper`** (`vlm_api.{hpp,cpp}` + `pyhailort.py` sans
+  `list(context_data)`) : `Qwen2-VL-2B-Instruct` mesuré à `save` **262,2 ms** (`save_peak`
+  42,28 Mo = 1× blob), `load` **235,9 ms** (`load_peak` **0,0 Mo**), `list` rejetée.
+- **`Speech2TextWrapper::generate_all_{text,segments}`** : GIL libéré pendant l'inférence USB.
 
-Mesures après rebuild (`bench/results/gil_genai.json`) : save 720 → 304 ms, load 923 → 298 ms,
-ticker 7 % → ~200 % pendant les transferts KV ; hits KV −655 ms (`kv_deferred_build.json`) ;
-non-régressions abort 200,4 ms / decode 10,15 tok/s / OCR 249 ms / 133 tests.
-Validation : `bench/validate_rebuilt_wheel.py` (venv distinct puis `.venv`) — 5/5.
+Mesures après rebuild (`bench/results/gil_genai.json`) : `save` **332 ms** @ ticker **195,3 %**,
+`load` **312 ms** @ **191,2 %**, `native load(bytes)` **314 ms** @ **196,4 %**, `generate()`
+48 tokens @ **24,4 %** (pire écart 110,1 ms). `VERDICT: no call blocks the interpreter`.
+Validation : `bench/validate_rebuilt_wheel.py` (`_dl/wheeltest` puis `.venv`) — **5/5 OK**.
 `LLM::set_model` n'existe PAS sur un LLM vivant (c'est un setter de `LLMParams`) : hot-swap
 = respawn, voir PERF_PLAN §G2.
