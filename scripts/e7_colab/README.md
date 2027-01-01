@@ -59,6 +59,28 @@ colab exec -s ugen300-dfc-e7 -f scripts/e7_colab/e7_validate.py              --t
 | `verboselogs`, `torchmetrics`, `torchvision` manquants | l'install batch `-r freeze` échoue en bloc au premier conflit → `e7_setup_d` installe **paquet par paquet** et continue ; torch/torchvision en wheels CPU |
 | `hailo_tutorials`/`hailo_tools` (670 MB) | ne PAS les packer — seuls 5 paquets + dist-infos sont nécessaires |
 
+## Résultat de la session du 2027-01-01 (1,91 CU)
+
+- **Optimize niveau 2 sur T4 : OK** (statistics collector 64 entrées + fine-tuning GPU) ; HEF
+  **3,6 MB en 88 s** — MobileNetV4-Conv-Small, `--level 2`, calib 1 024 images.
+- **Émulateur** (`verify_har.py`) : étage 1 float parsé **128/128**, étage 2 +normalisation
+  **128/128** ; étage 3 (quantifié) interrompu à 60/128 sur décision — **le verdict est le test
+  en direct sur la puce** (`check_hef.py` avec `test_set.npz`, module sur Ubuntu ou Windows).
+- HEF disponible côté Windows : `custom_models/_downloads/mobilenetv4_conv_small/build_e7_l2/`
+  (git-ignoré ; le transférer vers la box via le manifeste scp du runbook Linux).
+- Session libérée (`colab stop`) — coût total **1,91 CU** ; recréer au besoin :
+  `colab new -s ugen300-dfc-e7 --gpu T4` puis rejouer les scripts (ou réutiliser les étapes
+  pertinentes ; le venv de la VM est éphémère).
+
+## Pièges supplémentaires rencontrés au compile
+
+| Piège | Fix |
+|---|---|
+| `runner.compile()` → `FileNotFoundError: .../hailo_tools/build/compiler` | le compilateur HEF natif + le solveur `or-tools` (157 MB) doivent être packés depuis le container (`hailo_tools/build` + `hailo_tools/or-tools`, 16 MB + 43 MB compressés) |
+| l'émulateur quantifié complet meurt SILENCIEusement (pas de traceback) | OOM probable pendant l'init de l'émulation quantifiée → lancer l'étage 3 SEUL, détaché, avec progression par image (`e7_stage3.py` pattern) |
+| le nom du ONNX doit être celui du champ `file` du .json | sinon parse échoue (FileNotFoundError) — renommer le .onnx en conséquence |
+| `colab ssh` est cassé sous Git Bash Windows (shim uv → `exec C:Users...` mangled) | superviser via `colab exec` sur des cellules courtes, ou tout en nohup VM-side + poll de logs |
+
 ## Lancer un compile niveau 2 (prochaine étape)
 
 1. Uploader l'ONNX + le set de calibration (npz généré par `custom_models/make_calib.py`).
