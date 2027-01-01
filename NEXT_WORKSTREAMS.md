@@ -485,16 +485,16 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 
 | Voie | Verdict | Source |
 |---|---|---|
-| NNC au-dessus de 600 MHz | ✗ rejeté par le firmware (610 → 3 000 MHz) | CLAUDE.md |
+| NNC au-dessus de 600 MHz | ✗ rejeté par le firmware (610 → 3 000 MHz) | README.md |
 | Deux `generate()` simultanés sur un LLM | ✗ `HAILO_INVALID_OPERATION(6)`, objet LLM mort ensuite | `llm_concurrent_generate.json` |
 | Vstreams sur l'USB | ✗ `HAILO_NOT_IMPLEMENTED` | `ugen300/vision.py` |
 | `abort()` / `generate_from_embeddings` / `LLMGenerator` depuis le Python d'origine | ✗ absents du binding → voie N1-N2 | `pyhailort.py`, headers |
 | `skip_thinking` (Hailo), `HAILO_logger_level`, `HAILO_RT_LOG_LEVEL` | ✗ n'existent pas (noms réels `HAILORT_CONSOLE_LOGGER_LEVEL`, `HAILORT_SYSLOG_LOGGER_LEVEL`) | grep |
 | Accélérer `save_context` par un knob hôte | ✗ 7 configurations sans effet | `kv_knobs.json` |
-| `power_measurement`, `set_throttling_state` sous Windows USB | ✗ erreurs 13 / 16 | CLAUDE.md |
+| `power_measurement`, `set_throttling_state` sous Windows USB | ✗ erreurs 13 / 16 | README.md |
 | Compiler un GenAI avec le DFC officiel | ✗ Hailo : « DFC supports only non-GenAI models » | forum 19368 |
 | Whisper-Turbo en un seul HEF, ou queue 16–31 en HEF QuaRot 2-blocs | ✗ limites DFC / cos 0,049 | mémoire projet, `stt_whisper_turbo_quarot_2blk.json` |
-| `efficientformer_l1.hef` | ✗ crashe le module | CLAUDE.md |
+| `efficientformer_l1.hef` | ✗ crashe le module | README.md |
 | Recette `hailo-llm.alls` comme solution toute faite | ✗ mesurée moins bonne que la défaut sur TinyStories ; effet sur `hidden ≥ 576` jamais testé → L2 | `recipes/README.md` |
 
 ---
