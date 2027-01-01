@@ -1,0 +1,73 @@
+{
+  "status": "ok",
+  "hef": "squeezenet_v1.1.hef",
+  "duration_s": 8.0,
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.3",
+    "os": "Linux 7.0.0-56-generic #56~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Dec 10 13:49:54 UTC 2",
+    "cpu": "AMD Ryzen 7 PRO 6850U with Radeon Graphics",
+    "ram_gb": "12",
+    "machine": "mini-NucBox-M7-Ultra",
+    "module": "non interrog\u00e9 (hailortcli volontairement non utilis\u00e9)",
+    "hailort_python": "5.5.0"
+  },
+  "scenarios": {
+    "A_single_default": [
+      {
+        "pid": 85209,
+        "open_s": 0.02,
+        "fps": 604.9,
+        "ok": true,
+        "mode": "default"
+      }
+    ],
+    "C_two_shared_group_id": [
+      {
+        "pid": 85359,
+        "open_s": 0.09,
+        "fps": 543.6,
+        "ok": true,
+        "mode": "SHARED"
+      },
+      {
+        "pid": 85360,
+        "open_s": 0.08,
+        "fps": 543.8,
+        "ok": true,
+        "mode": "SHARED"
+      }
+    ],
+    "G_four_group_id_no_service": [
+      {
+        "pid": 85450,
+        "open_s": 0.26,
+        "fps": 419.1,
+        "ok": true,
+        "mode": "SHARED"
+      },
+      {
+        "pid": 85451,
+        "open_s": 0.24,
+        "fps": 420.4,
+        "ok": true,
+        "mode": "SHARED"
+      },
+      {
+        "pid": 85452,
+        "open_s": 0.11,
+        "fps": 415.9,
+        "ok": true,
+        "mode": "SHARED"
+      },
+      {
+        "pid": 85453,
+        "open_s": 0.25,
+        "fps": 421.5,
+        "ok": true,
+        "mode": "SHARED"
+      }
+    ]
+  },
+  "note": "children open their own VDevice (UGEN_NO_LOCK=1, UGEN_GROUP_ID=SHARED); Windows reference: SHARED rejected, 2nd default process kills the 1st"
+}
