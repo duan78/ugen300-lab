@@ -2,12 +2,12 @@
 
 Replaces, per ALBERT layer, the attention-output tail
     attn [1,12,128,64] -> Transpose(0,2,1,3) -> Reshape -> [1,128,768]
-with Transpose-free matmuls on flat 3-D shapes:
-    attn -> Reshape [1,1536,64] -> MatMul(P [1,1536,1536], row permutation) -> Reshape [1,128,768]
-The permutation maps row h*128+s (head-major) to s*12+h (seq-major); reshaping
-[1536,64] -> [128,768] then groups rows 12s..12s+11 into columns h*64+dh, exactly the
-HF concat order. No 5-D packed layout survives; the keras shapes that broke the
-quantized rebuild (extra seq dim) have nothing left to double-count.
+with per-head gathers (the only reshape-free formulation DFC 5.5.0 accepts — the
+row-permutation-matmul version died on UnsupportedShuffleLayerError for [1,12,128,64]
+-> [1,1536,64]):
+    for h: scores[:, h] [1,128,128] Gather(axis=1) @ value[:, h] [1,128,64] -> [1,128,64]
+    Concat(axis=2) of the 12 heads -> [1,128,768]
+Every tail op is 3-D [1,*,C] — no transpose, no packed layout, no seq-dim reshape.
 Run: python -I custom_models/tools/e2_preflat_restructure.py
 Input : custom_models/_downloads/kokoro_encoder_ab/kokoro_encoder_qkv_masked.onnx (cos 1.0)
 Output: kokoro_encoder_preflat.onnx + float cos vs kokoro_enc_cpu.onnx (gate 0.999)
@@ -26,22 +26,19 @@ H, NH, DH, SEQ = 768, 12, 64, 128
 LAYERS = 12
 
 
-def row_perm() -> np.ndarray:
-    """P[j,i]=1 with j=s*NH+h (dest) and i=h*SEQ+s (source)."""
-    P = np.zeros((NH * SEQ, NH * SEQ), np.float32)
-    for h in range(NH):
-        for s in range(SEQ):
-            P[s * NH + h, h * SEQ + s] = 1.0
-    return P
+def blk(name: str) -> str:
+    # 'attention_5' suffix from '.../albert_layers.0/attention_5/Transpose_3'
+    seg = name.split("/albert_layers.0/")[-1]
+    return seg.split("/")[0].replace("attention", "") or "0"
 
 
 def main() -> None:
     m = onnx.load(SRC)
     g = m.graph
     nodes = list(g.node)
-    P = row_perm()
-    P3 = np.ascontiguousarray(P[np.newaxis])  # [1,1536,1536]: MatMul(P3, X) permutes rows
-    perm_init = numpy_helper.from_array(P3, "preflat_row_perm")
+
+    def add_init(name: str, arr: np.ndarray) -> None:
+        g.initializer.append(numpy_helper.from_array(arr, name))
 
     replaced = 0
     new_nodes: list[onnx.NodeProto] = []
@@ -55,29 +52,37 @@ def main() -> None:
             continue
         mm_out = n.input[0]                       # scores @ V, [1,12,128,64]
         t_out = n.output[0]
-        # the Reshape consuming the transpose -> [1,128,768]
         rs = next(r for r in nodes if r.op_type == "Reshape" and r.input[0] == t_out)
         final = rs.output[0]
-        flat = f"{mm_out}_pf"
-        pm = f"{mm_out}_pfp"
-        new_nodes += [
-            helper.make_node("Reshape", [mm_out, f"{flat}_shape"], [flat], name=f"{flat}_rs"),
-            helper.make_node("MatMul", ["preflat_row_perm", flat], [pm], name=f"{pm}_mm"),
-            helper.make_node("Reshape", [pm, f"{final}_shape"], [final], name=f"{final}_rs"),
-        ]
-        g.initializer.extend([
-            numpy_helper.from_array(np.array([1, NH * SEQ, DH], np.int64), f"{flat}_shape"),
-            numpy_helper.from_array(np.array([1, SEQ, H], np.int64), f"{final}_shape"),
-        ])
-        nodes.remove(rs)  # keep scanning the rest from the filtered list
+        # scores = the MatMul's first input; value = its second input (both [1,12,*,*])
+        scores_name, value_name = None, None
+        for mm in nodes:
+            if mm.op_type == "MatMul" and mm.output[0] == mm_out:
+                scores_name, value_name = mm.input[0], mm.input[1]
+        assert scores_name and value_name
+        head_outs = []
+        for h in range(NH):
+            b = blk(n.name)
+            sh = f"pf{b}_h{h}"
+            vh = f"pf{b}_v{h}"
+            ah = f"pf{b}_a{h}"
+            new_nodes += [
+                helper.make_node("Gather", [scores_name, f"{sh}_idx"], [sh], axis=1, name=f"{sh}_g"),
+                helper.make_node("Gather", [value_name, f"{vh}_idx"], [vh], axis=1, name=f"{vh}_g"),
+                helper.make_node("MatMul", [sh, vh], [ah], name=f"{ah}_mm"),
+            ]
+            add_init(f"{sh}_idx", np.array(h, np.int64))
+            add_init(f"{vh}_idx", np.array(h, np.int64))
+            head_outs.append(ah)
+        new_nodes.append(helper.make_node("Concat", head_outs, [final], axis=2, name=f"{final}_c"))
+        nodes.remove(rs)
         replaced += 1
     assert replaced == LAYERS, replaced
-    g.initializer.append(perm_init)
     del g.node[:]
     g.node.extend(new_nodes)
     onnx.checker.check_model(m)
     onnx.save(m, DST)
-    print(f"[preflat] rewired {replaced} attention tails -> {DST}")
+    print(f"[preflat] rewired {replaced} attention tails (per-head gather/matmul/concat) -> {DST}")
 
     # float validation vs the FP32 CPU reference
     calib = np.load("custom_models/_downloads/kokoro_full/kokoro_calib.npy").astype(np.float32)[:8]
