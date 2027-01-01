@@ -1,142 +1,156 @@
-"""apps/voice_qa.py - Voice Q&A pipeline on the UGen300: VAD -> STT (hybrid NPU) -> LLM (genai).
+"""apps/voice_qa.py - Voice Q&A pipeline on the UGen300: VAD -> STT (zero-PyTorch NPU) -> LLM (genai).
 
-Stages:
-  1. VAD par énergie (numpy, host, quasi gratuit) -> segments de parole
-  2. STT Whisper-Small hybride : stem host -> b00_05 NPU INT8 -> b6-11 CPU FP32 ->
-     layer_norm host -> décodeur HF CPU (10 s windows)
-  3. LLM genai Hailo (models/genai/*.hef, 1 seul par VDevice) -> réponse
+Stages (2.4, REMAINING_WORKSTREAMS — zero PyTorch on the NPU path):
+  1. VAD par énergie (ugen300.stt.vad_energy_causal, numpy, host) -> segments de parole
+  2. STT Whisper hybride zéro-torch, encodé dans un process enfant qui possède le VDevice :
+     - Whisper-Small : ORT INT8 stem -> b00_05 NPU INT8 -> ORT tail b6-11 -> LN
+       (HybridWhisperTranscriber(prefer_ort=True, decoder="ort-ct2"), le chemin serveur éprouvé)
+     - --turbo       : ORT stem -> b00_07 + b08_15 NPU -> ORT INT8 b16-31 -> LN (HybridTurboEncoder)
+  3. Le parent (SANS VDevice pendant le STT, rule 12) décode avec CTranslate2 INT8, détruit le
+     décodeur, PUIS ouvre le VDevice genai pour le LLM.
 
-Tout le calcul LLM/vision est sur le module ; le host ne fait que l'I/O + le VAD énergie
-et la queue b6-11 (le sink ±790 du bloc 6 rend les chunks INT8 infidèles).
+Tout le calcul LLM est sur le module ; le host ne fait que l'I/O, le VAD énergie et le décodage CT2.
 
 Usage:
   python apps/voice_qa.py bench/audio/fr_30s.wav "Résume cette réunion en 3 points."
   python apps/voice_qa.py bench/audio/en_30s.wav "Summarize in 3 bullets." --llm Qwen3-4B-Instruct-2507.hef
+  python apps/voice_qa.py bench/audio/fr_30s.wav "..." --turbo
+  python apps/voice_qa.py ... --host-only   # sans NPU : faster-whisper small CPU + SmolLM2-135M CPU
 """
 from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import tempfile
 import time
+import wave
 from pathlib import Path
 
 import numpy as np
-import torch
-import torch.nn.functional as F
 
 ROOT = Path(__file__).resolve().parent.parent
 DL = ROOT / "custom_models" / "_downloads"
-sys.path.insert(0, str(ROOT / "custom_models" / "whisper_turbo"))
-sys.path.insert(0, str(ROOT / "custom_models" / "whisper_fr_finetune"))
-from whisper_turbo_hybrid import load_wav, split_audio_smart, word_error_rate  # noqa: E402
-from whisper_turbo_quarot_eval2 import run_stages  # noqa: E402
-from export_whisper_small_chunks import Body  # noqa: E402
-
-HEF_RAW = DL / "whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef"
+CT2_SMALL = DL / "fw_small_ct2"
+CT2_TURBO = DL / "fw_turbo_ct2"
 
 
-def vad_energy(audio: np.ndarray, sr: int = 16000, win_s: float = 0.03, thresh_db: float = -45.0):
-    """VAD énergie pure : retourne les segments [start, end) en samples où l'énergie > seuil."""
-    win = int(win_s * sr)
-    n = len(audio) // win
-    e = np.sqrt(np.mean(audio[: n * win].reshape(n, win) ** 2, axis=1) + 1e-12)
-    db = 20 * np.log10(e + 1e-12)
-    active = db > thresh_db
-    # lissage : min 0.25 s actif, gap < 0.3 s fusionné
-    segs, start = [], None
-    for i, a in enumerate(active):
-        if a and start is None:
-            start = i
-        elif not a and start is not None:
-            segs.append((start, i))
-            start = None
-    if start is not None:
-        segs.append((start, n))
-    merged = []
-    for s, e in segs:
-        if merged and (s - merged[-1][1]) * win_s < 0.3:
-            merged[-1] = (merged[-1][0], e)
-        else:
-            merged.append((s, e))
-    return [(s * win, min(e * win + win, len(audio))) for s, e in merged if (e - s) * win_s >= 0.25]
+def _read_wav16k(path: Path) -> np.ndarray:
+    """16 kHz mono s16 WAV -> float32 [-1, 1] (le format des clips bench ; zéro torch)."""
+    with wave.open(str(path), "rb") as w:
+        if w.getframerate() != 16000 or w.getnchannels() != 1 or w.getsampwidth() != 2:
+            raise SystemExit(f"[voice_qa] {path}: WAV 16 kHz mono s16 attendu (voir bench/audio)")
+        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32) / 32768.0
 
 
-def stt_hybrid(wav_path: Path, hf_model_dir: str, tmp: Path):
-    from transformers import WhisperForConditionalGeneration, WhisperProcessor
-    torch.set_grad_enabled(False)
-    hf = WhisperForConditionalGeneration.from_pretrained(hf_model_dir).float().eval()
-    processor = WhisperProcessor.from_pretrained(hf_model_dir)
-    enc = hf.model.encoder
-    allblocks = Body(hf, 0, 12).eval()
+def stt_hybrid(wav_path: Path, tmp: Path, turbo: bool = False):
+    """VAD + encodage NPU zéro-torch dans un enfant, décodage CT2 dans ce parent (rule 12)."""
+    from ugen300.stt import split_audio_smart, vad_energy_causal
 
-    audio = load_wav(wav_path)
+    audio = _read_wav16k(wav_path)
     t_vad = time.perf_counter()
-    speech = vad_energy(audio)
+    speech = vad_energy_causal(audio)
     vad_s = time.perf_counter() - t_vad
     if not speech:  # fallback: tout l'audio
         speech = [(0, len(audio))]
-    # découpe en fenêtres <=10 s sur silences (on garde la durée de parole réelle
-    # de chaque fenêtre pour le budget de tokens du décodeur — pipeline S1)
-    wins, win_speech = [], []
+    # découpe en fenêtres <=10 s sur silences (même pipeline que le serveur), pad à 30 s de
+    # référence comme le serveur le fait côté iter_encode_windows : fenêtres fixes de 10 s max,
+    # chaque fenêtre est passée telle quelle par le split_audio_smart de l'enfant.
+    wins = []
     for s, e in speech:
-        seg = audio[s:e]
-        for w in split_audio_smart(seg, max_sec=10.0):
-            win_speech.append(len(w) / 16000.0)
+        for w in split_audio_smart(audio[s:e], max_sec=10.0):
             wins.append(np.pad(w, (0, max(0, 160000 - len(w))))[:160000])
+    if not wins:
+        wins = [np.zeros(160000, dtype=np.float32)]
+    win_speech = [min(len(w), 160000) / 16000.0 for w in wins]
 
-    X0 = []
+    # Encodage dans un process enfant qui possède le VDevice : le parent reste SANS VDevice
+    # pendant tout le STT (rule 12 : CTranslate2 + VDevice ouvert dans le même process = crash).
+    pcm_npy = tmp / "pcm.npy"
+    out_npy = tmp / "encs.npy"
+    out_json = tmp / "encs.json"
+    np.save(pcm_npy, np.concatenate(wins))
+    cmd = [sys.executable, str(Path(__file__).resolve()), "--stt-child",
+           "--pcm-npy", str(pcm_npy), "--out-npy", str(out_npy), "--out-json", str(out_json)]
+    if turbo:
+        cmd.append("--turbo")
     t0 = time.perf_counter()
-    for seg in wins:
-        mel = processor.feature_extractor(seg, sampling_rate=16000, return_tensors="pt").input_features[0]
-        h = F.gelu(enc.conv1(mel.unsqueeze(0)))
-        h = F.gelu(enc.conv2(h))
-        h = h.squeeze(0).permute(1, 0)[:500] + enc.embed_positions.weight[:500]
-        X0.append(h.numpy())
-    X0 = np.stack(X0)
-    stem_s = time.perf_counter() - t0
+    p = subprocess.run(cmd, cwd=str(ROOT), capture_output=True, text=True, timeout=600)
+    enc_s = time.perf_counter() - t0
+    if p.returncode != 0 or not out_npy.exists():
+        raise RuntimeError(f"STT encode child failed (rc={p.returncode}): {p.stderr[-500:]}")
+    enc_out = np.load(out_npy)
+    # child windows come out as [N, 1, 500, D] (batch dim from _encode_window) — flatten to
+    # [N, 500, D] for the CT2 decoder (3D expected)
+    enc_out = enc_out.reshape(enc_out.shape[0], enc_out.shape[-2], enc_out.shape[-1])
+    meta = json.loads(out_json.read_text(encoding="utf-8"))
+    if "speech_s" in meta and len(meta["speech_s"]) == len(enc_out):
+        win_speech = [float(s) for s in meta["speech_s"]]
 
-    t0 = time.perf_counter()
-    X6, _ = run_stages([HEF_RAW], X0, tmp, "r", max_per_worker=4, dim=768)
-    npu_s = time.perf_counter() - t0
-
-    t0 = time.perf_counter()
-    h = torch.from_numpy(X6)
-    for i in range(6, 12):
-        h = allblocks.blocks[i](h)
-    Y = h.numpy().astype(np.float32)
-    enc_out = enc.layer_norm(torch.from_numpy(Y)).numpy()
-    cpu_tail_s = time.perf_counter() - t0
-
-    # S6: CTranslate2 INT8 decode (the S1 winner) instead of HF greedy — ~6x faster at
-    # equal quality. The decoder lives ONLY here: this function must destroy it before
-    # llm_answer() opens the VDevice in-process (rule 12: CT2 + open VDevice = crash).
+    # S6: CTranslate2 INT8 decode dans ce parent (sans VDevice ouvert — rule 12). Le décodeur
+    # doit être détruit AVANT que llm_answer() n'ouvre le VDevice genai.
     import gc as _gc
-    import sys as _sys
 
-    p = str(ROOT / "ugen300")
-    if p not in _sys.path:
-        _sys.path.insert(0, p)
     from ugen300.stt import CTranslate2WhisperDecoder
 
-    ct2_dir = ROOT / "custom_models" / "_downloads" / "fw_small_ct2"
+    ct2_dir = CT2_TURBO if turbo else CT2_SMALL
     t0 = time.perf_counter()
     dec = CTranslate2WhisperDecoder(ct2_dir, compute_type="int8")
-    dec_load_s = time.perf_counter() - t0
+    ct2_load_s = time.perf_counter() - t0
     lang = wav_path.with_suffix(".lang").read_text().strip() if wav_path.with_suffix(".lang").exists() else "fr"
     t0 = time.perf_counter()
     texts = []
-    for i in range(len(wins)):
+    for i in range(len(enc_out)):
         budget = max(32, min(224, int(win_speech[i] * 13.0) + 8))
         texts.append(dec.decode(enc_out[i:i + 1].astype(np.float32), language=lang,
-                                max_length=budget, repetition_penalty=1.0))
+                                max_length=budget, repetition_penalty=1.15 if turbo else 1.0))
     dec_s = time.perf_counter() - t0
     dec = None  # release the CT2 model BEFORE the VDevice opens (rule 12)
     _gc.collect()
-    return " ".join(texts), {"vad_s": vad_s, "n_windows": len(wins), "stem_s": stem_s,
-                             "npu_enc_s": npu_s, "cpu_tail_s": cpu_tail_s, "decode_s": dec_s,
-                             "ct2_load_s": round(dec_load_s, 2), "decoder": "ct2-int8"}
+    return " ".join(texts), {"vad_s": vad_s, "n_windows": len(enc_out), "encode_s": enc_s,
+                             "encode_backend": meta.get("backend"), "decode_s": dec_s,
+                             "ct2_load_s": round(ct2_load_s, 2),
+                             "decoder": "ct2-int8-turbo" if turbo else "ct2-int8",
+                             "zero_pytorch": True}
+
+
+def _stt_child_main() -> None:
+    """Internal: owns the VDevice, encodes the windows with the zero-PyTorch hybrid, exits clean."""
+    import argparse as _ap
+
+    ap = _ap.ArgumentParser()
+    ap.add_argument("--stt-child", action="store_true", help=argparse.SUPPRESS)
+    ap.add_argument("--pcm-npy", required=True)
+    ap.add_argument("--out-npy", required=True)
+    ap.add_argument("--out-json", required=True)
+    ap.add_argument("--turbo", action="store_true")
+    a = ap.parse_args()
+
+    sys.path.insert(0, str(ROOT))
+    # CRITICAL Windows DLL ordering rule (same as the server worker): onnxruntime MUST be
+    # imported BEFORE hailo_platform or native init crashes with 0xC0000005.
+    try:
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        pass
+    from ugen300.device import UGenDevice, exit_now
+    from ugen300.transcribe import HybridTurboEncoder, HybridWhisperTranscriber
+
+    pcm = np.load(a.pcm_npy)
+    dev = UGenDevice()
+    dev.open()
+    if a.turbo:
+        tr = HybridTurboEncoder(device=dev)
+    else:
+        tr = HybridWhisperTranscriber(device=dev, prefer_ort=True, decoder="ort-ct2")
+    encs, speech_s = tr.encode_windows(pcm)
+    import json as _json
+
+    (Path(a.out_json)).write_text(_json.dumps(
+        {"speech_s": [round(float(s), 3) for s in speech_s], "backend": tr.backend}), encoding="utf-8")
+    np.save(a.out_npy, np.stack(encs))
+    exit_now(0)
 
 
 def llm_answer(question: str, transcript: str, llm_hef: str, max_tokens: int = 96):
@@ -163,8 +177,8 @@ def llm_answer(question: str, transcript: str, llm_hef: str, max_tokens: int = 9
 def stt_host_only(wav_path: Path):
     """STT sans NPU : faster-whisper small int8 CPU."""
     from faster_whisper import WhisperModel
-    m = WhisperModel(str(ROOT / "custom_models/_downloads/fw_small_ct2"), device="cpu", compute_type="int8")
-    audio = load_wav(wav_path)
+    m = WhisperModel(str(CT2_SMALL), device="cpu", compute_type="int8")
+    audio = _read_wav16k(wav_path)
     lang = wav_path.with_suffix(".lang").read_text().strip() if wav_path.with_suffix(".lang").exists() else "fr"
     t0 = time.perf_counter()
     segs, _ = m.transcribe(audio, language=lang, vad_filter=False)
@@ -174,7 +188,7 @@ def stt_host_only(wav_path: Path):
 
 
 def llm_answer_host(question: str, transcript: str, max_tokens: int = 96):
-    """LLM sans NPU : SmolLM2-135M transformers CPU."""
+    """LLM sans NPU : SmolLM2-135M transformers CPU (seul chemin volontairement torch)."""
     import torch
     from transformers import AutoModelForCausalLM, AutoTokenizer
     torch.set_grad_enabled(False)
@@ -198,21 +212,29 @@ def llm_answer_host(question: str, transcript: str, max_tokens: int = 96):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("wav")
+    ap.add_argument("wav", nargs="?", help="WAV 16 kHz mono s16 (bench/audio/*.wav)")
     ap.add_argument("question", nargs="?", default="Résume en 3 points.")
     ap.add_argument("--llm", default="Llama3.2-1B-Instruct.hef")
-    ap.add_argument("--stt-model", default="openai/whisper-small")
+    ap.add_argument("--turbo", action="store_true",
+                    help="encodeur Whisper-large-v3-turbo zéro-torch (HybridTurboEncoder) + CT2 turbo")
     ap.add_argument("--host-only", action="store_true", help="sans NPU : faster-whisper small CPU + SmolLM2-135M CPU")
-    a = ap.parse_args()
+    a = ap.parse_known_args()[0]
+    if "--stt-child" in sys.argv:
+        _stt_child_main()
+        return
+    if not a.wav:
+        ap.error("wav is required")
 
     wav = Path(a.wav)
+    tmp = Path(tempfile.mkdtemp(prefix="voiceqa_"))
     t0 = time.perf_counter()
     if a.host_only:
         transcript, st = stt_host_only(wav)
     else:
-        tmp = Path(tempfile.mkdtemp(prefix="voiceqa_"))
-        transcript, st = stt_hybrid(wav, a.stt_model, tmp)
+        transcript, st = stt_hybrid(wav, tmp, turbo=a.turbo)
     stt_s = time.perf_counter() - t0
+    if not a.host_only:
+        assert "torch" not in sys.modules, "2.4: torch must not be imported on the NPU path"
     print(f"[voice_qa] transcript ({stt_s:.1f}s): {transcript[:300]}", flush=True)
     print(f"[voice_qa] stt stages: {json.dumps(st, default=lambda x: round(x,3))}", flush=True)
 
@@ -223,20 +245,20 @@ def main():
     print(f"[voice_qa] answer ({lst['gen_s']:.1f}s, {lst['tok_s']} tok/s): {answer[:400]}", flush=True)
     print(f"[voice_qa] TOTAL {time.perf_counter()-t0:.1f}s | stt={stt_s:.1f}s llm_load={lst['load_s']:.1f}s llm_gen={lst['gen_s']:.1f}s", flush=True)
 
+    sys.path.insert(0, str(ROOT / "bench"))
+    import bench_common as bc
+
     ref = wav.with_suffix(".txt")
-    wer = word_error_rate(ref.read_text(encoding="utf-8").strip(), transcript) if ref.exists() else None
-    out = {"wav": str(wav), "llm": a.llm, "transcript": transcript, "answer": answer,
+    wer = bc.wer(ref.read_text(encoding="utf-8").strip(), transcript) if ref.exists() else None
+    out = {"wav": str(wav), "llm": a.llm, "turbo": a.turbo, "transcript": transcript, "answer": answer,
            "wer": round(wer, 4) if wer is not None else None, "stt": st, "llm_stages": lst,
+           "zero_pytorch_stt": not a.host_only,
            "total_s": round(time.perf_counter() - t0, 2)}
     (ROOT / "bench/results/voice_qa.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
-    if not a.host_only and tmp.exists():
-        import shutil
-        shutil.rmtree(tmp, ignore_errors=True)
+    import shutil
+    shutil.rmtree(tmp, ignore_errors=True)
     print("[saved] bench/results/voice_qa.json", flush=True)
-    if not a.host_only:
-        sys.path.insert(0, str(ROOT / "bench"))
-        import bench_common as bc
-        bc.exit_now(0)
+    bc.exit_now(0)
 
 
 if __name__ == "__main__":

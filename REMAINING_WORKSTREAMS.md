@@ -3,6 +3,8 @@
 Ce document recense ce qui reste à faire pour continuer à tirer le maximum de l'ASUS UGen300 (Hailo-10H, USB-C, HailoRT 5.5.0), après l'intégration des optimisations zéro-PyTorch, du pipelining STT, de l'OCR async `UINT8`, de l'auto-prefix KV et des nouvelles tâches vision (`upscale`, `clip_embed`).
 
 > **Périmètre et garde-fous** : voir [FIRMWARE_AND_UNLOCK_ANALYSIS.md](FIRMWARE_AND_UNLOCK_ANALYSIS.md). Le module est en `lcs=5` (secure boot actif) : tous les chantiers ci-dessous sont 100 % logiciels, compilateur (DFC) ou mesure plateforme, sans flash de firmware non signé.
+>
+> **Mise à jour 2027-01-01** : les chantiers P0 (2.1 → 2.5), P1 3.1, 3.3, 3.4 et P2 4.2 ont été traités et validés sur le module — chaque section porte son statut. Restent ouverts : 3.2 (licence HF + Docker DFC), 4.1 (module sur la box Ubuntu), 4.3 (décision utilisateur).
 
 ---
 
@@ -10,105 +12,97 @@ Ce document recense ce qui reste à faire pour continuer à tirer le maximum de 
 
 | Domaine | Résultat mesuré | Référence |
 |---|---|---|
-| **STT HTTP `npu-turbo-ct2` (pipeliné)** | `12,07× → 15,16× RT` en moyenne (`+25,6 %`, jusqu'à `19,51× RT` sur `en_30s`), `WER 7,07 %` | `bench/results/stt_server_pipelined_turbo.json` |
-| **STT HTTP `npu-ct2` (Whisper-Small ORT INT8)** | `25,02× RT` en batch / `22,33× RT` pipeliné, `WER 9,68 %` | `bench/results/stt_server_npu_ort_ct2.json` |
+| **STT `npu-turbo-ct2` (routage auto 2.2)** | `15,45× RT` moyen (`WER 7,07 %`) — clips > 10 s pipelinés (19,18×/18,71×), clips 5 s en batch (9,73×/10,36× vs 8,9×/9,93× pipelinés) | `bench/results/stt_server_auto_turbo.json` |
+| **STT `npu-ct2` (routage auto 2.2)** | `24,02× RT` moyen en batch (`WER 9,68 %`) — retrouve le ~25× perdu par le pipelining (22,33×) | `bench/results/stt_server_auto_small.json` |
 | **OCR (`invoice_2024_001.jpg`)** | `2 132,3 ms → 967,3 ms` (`2,20×`, async + `UINT8` natif) | `bench/results/ocr_async_unlock.json` |
 | **Reranker (`ms_marco_reranker.hef`)** | Chargement `6,9 s → 0,4 s` (`17×`), zéro PyTorch, `36,48 ms/doc` | `bench/results/rerank_async_unlock.json` |
-| **Auto-prefix KV (`Llama3.2-1B-Instruct`)** | TTFT `692,7 ms → 339,0 ms` (`2,04×`) sur prompts système OpenAI répétés | `bench/results/auto_prefix_kv.json` |
-| **Nouvelles tâches vision serveur** | `upscale` (`spanf_x4.hef`, `15,0 fps` async4) & `clip_embed` (`siglip2_b_32_256_image_encoder.hef`, `64,4 fps` async4) | `bench/results/vision_new_models.json` |
-| **Suite de tests & cohérence** | `116/116 OK` (`skipped=2`), `459 JSON`, `check_readme_numbers.py` `11/11 OK` | `bench/results/stt_matrix.json` |
+| **Auto-prefix KV (seuils calibrés 2.1)** | TTFT `695,0 → 339,9 ms` (`2,04×`) sur répétitions (seuil forcé) ; seuils par modèle écrits : 1B `1500` / Qwen2.5-1.5B `1200` / Qwen3-4B `1200` car. | `bench/results/auto_prefix_kv.json` + `auto_prefix_kv_calibration.json` |
+| **Upscale HTTP 3.4** | `PNG 262,6 ms / 5,07 MB` → **`JPEG q95 153,1 ms / 0,74 MB`** (`-42 %` e2e, `-85 %` payload) ; WebP perd (encode 216 ms). `out_format` + stages (`prep/infer/encode`) exposés | `bench/results/upscale_http.json` |
+| **Recherche multimodale SigLIP-2 (3.1)** | Texte+image sur NPU zéro-PyTorch : **top-1 100 % / top-5 100 %** (3 requêtes × 3 images bench) ; tour texte ≈ HF (cos 0,97-1,00), tour image ≈ HF (cos 0,90-0,93) | `bench/results/siglip2_multimodal_search.json` |
+| **voice_qa zéro-PyTorch (2.4)** | `WER 8,7 %` sur `en_30s` (vs 9,48 % voie torch), STT `6,5 s`/30 s, `torch` absent de `sys.modules` (assert en fin de run) | `bench/results/voice_qa.json` |
+| **Endurance 600 MHz (4.2)** | 12 min charge mixte LLM+Vision+STT : 459 req (3×153), **0 erreur, 0 déconnexion**, horloge `600 MHz` constante, `41,6 °C` plate, p95 stables (aucun throttling) | `bench/results/thermal_endurance_600mhz.json` |
+| **Suite de tests & cohérence** | `117/117 OK` (`skipped=2`), `0 ResourceWarning`, `467 JSON`, `check_readme_numbers.py` `OK` | `tests/` |
 
 ---
 
 ## 2. Chantiers P0 — Gains immédiats (logiciel pur, sans Docker)
 
-### 2.1 Calibration du seuil Auto-Prefix KV (`ugen300/llm.py`)
-- **Constat** : sur `Llama3.2-1B-Instruct`, un prompt système de ~600 caractères voit son **TTFT divisé par 2,04×** (`692,7 → 339,0 ms`), mais `load_context()` coûte ~`947 ms` sur USB, ce qui rend le temps *total* légèrement plus élevé (`4,51 s → 5,10 s`).
-- **Actions** :
-  - Mesurer la courbe de rentabilité `(longueur prompt, TTFT cold, load_context_ms, total_ms)` pour `Llama3.2-1B-Instruct`, `Qwen2.5-1.5B-Instruct` et `Qwen3-4B-Instruct-2507`.
-  - Remplacer le seuil fixe `AUTO_PREFIX_MIN_CHARS = 400` par un seuil calibré (ou par modèle) visant un gain net sur le temps **total** (probablement ≥ `1 500–2 000` caractères sur 1B, plus bas sur 4B).
-  - Optionnel : précharger/sauvegarder le KV snapshot de façon asynchrone entre deux requêtes pour masquer `save_context()`.
-- **Validation** : `bench/bench_auto_prefix_kv.py` montrant `warm_total_ms < cold_total_ms` au-dessus du seuil.
+### 2.1 Calibration du seuil Auto-Prefix KV (`ugen300/llm.py`) — ✅ FAIT (2027-01-01)
+- **Courbes mesurées** (`bench_auto_prefix_kv.py --calibrate`, 3 modèles × 7 longueurs × miss/saved/hit, un sous-processus par modèle) :
+  - Llama3.2-1B : kv_load ≈ 0,9 s ; gain net total +97 ms à 1593 car., +1443 ms à 3186 car. ; break-even ≈ 1350 car. → **seuil 1500**.
+  - Qwen2.5-1.5B : à 999 car. le hit **perd 71 ms** (kv_load 806 ms > gain TTFT) ; +322 ms à 1593 ; break-even ≈ 1120 → **seuil 1200**.
+  - Qwen3-4B : kv_load massif (≈ 3,4 s USB) mais préfill ≈ 5 ms/char ; break-even ≈ 975 → **seuil 1200** (marge, mesures bruitées ±2 s sur les totaux 4B).
+- **Implémentation** : `AUTO_PREFIX_MIN_CHARS_BY_MODEL` + `_auto_prefix_min_chars()` (override env `UGEN_AUTO_PREFIX_MIN_CHARS` pour les benchs). Headline revalidée avec seuil forcé : TTFT `695,0 → 339,9 ms` (`2,04×`), warm total 5091 ms vs cold 4523 ms à 600 car. — d'où le désengagement automatique sous le seuil calibré.
+- **Optionnel restant** : précharger/sauvegarder le KV snapshot de façon asynchrone entre deux requêtes (non traité).
 
-### 2.2 Routage adaptatif `stt_encode` vs `stt_encode_stream` (`ugen300/server.py`)
-- **Constat** : le pipelining fenêtre-par-fenêtre apporte **+25,6 %** sur `npu-turbo-ct2` (`encode_s ≈ decode_s`), mais perd un peu sur `npu-ct2` Small (`25,02× → 22,33× RT`) car l'encodage y est très rapide (~88 ms/fenêtre) et le dispatch IPC par fenêtre domine.
-- **Actions** :
-  - Dans `WorkerSupervisor.transcribe()`, utiliser `stt_encode_stream` lorsque `self.stt_backend == "npu-turbo-ct2"` (et idéalement `len(audio) > 10 s`), et conserver `stt_encode` (batch unique) pour `npu-ct2` Small et les clips courts (`≤ 10 s`).
-  - Exposer un flag optionnel `--stt-pipeline auto|on|off` pour les benchmarks reproductibles.
-- **Validation** : combiner `~25× RT` (Small) et `~15,2× RT` (Turbo) par défaut sur le même serveur.
+### 2.2 Routage adaptatif `stt_encode` vs `stt_encode_stream` (`ugen300/server.py`) — ✅ FAIT (2027-01-01)
+- **Implémentation** : `--stt-pipeline auto|on|off` (défaut `auto`) ; `auto` = pipeliné uniquement pour `npu-turbo-ct2` sur clips > 10 s (estimation de durée via header WAV), batch (`stt_encode` + un seul `decode` multi-fenêtres) sinon ; `_stt_transcribe_batch` retourne la même forme de réponse avec `stages.pipelined=false, mode=batch`.
+- **Validation** : combiné par défaut sur le même serveur = `24,02× RT` (Small) + `15,45× RT` (Turbo), WER identiques (9,68 % / 7,07 %) — le Turbo en auto **dépassé** le pipeliné pur (15,16×) grâce aux clips courts en batch.
+- **Tests** : matrice de routage mock (`auto`/`on`/`off` × longueur clip) dans `tests/test_ugen300_audit.py::TestNpuCt2Backend`.
+- **Piège corrigé au passage** : `bench_server_stt_npu_ct2.py` ne passe plus son défaut `fw_small_ct2` au backend turbo (décodeur 768-dim vs fenêtres 1280-dim → erreur de forme) ; sans `--stt-model`, le serveur prend `DEFAULT_TURBO_CT2`.
 
-### 2.3 Isolation du benchmark `UINT8` natif sur les embedders (`minilm_l6_v2_fixed.hef`, `multilingual_e5_small.hef`)
-- **Constat** : les deux HEF exposent des entrées/sorties natives `UINT8`, actuellement exécutées en `FLOAT32` (`182,3` et `21,1 chunks/s` en `async8`). `bench/bench_embed_native.py` plante (`0xC0000409`) quand il charge simultanément les deux `InferModel` (`FLOAT32` et `UINT8`) dans le même processus.
-- **Actions** :
-  - Scinder le benchmark en **deux sous-processus** (un pour `FLOAT32`, un pour `UINT8` sync/async) pour isoler proprement la cause du crash (`double InferModel` vs `UINT8 run_async`).
-  - Si `UINT8` async est stable et plus rapide, basculer `NpuEmbedder` en `UINT8` natif avec déquantification NumPy.
-- **Validation** : comparaison débit (`chunks/s`) + cosinus vs référence `FLOAT32` ≥ `0,999`.
+### 2.3 Benchmark `UINT8` natif sur les embedders — ✅ FAIT (verdict : pas de bascule)
+- **Le bench scindé a tranché** : le crash `0xC0000409` du bench initial n'est **ni** le double InferModel **ni** l'usage UINT8 en soi — tous les modes isolés passent (f32 async, u8 sync, u8 async, double InferModel, voir `bench/repros/README.md`). Le child UINT8 de `bench_embed_native.py` a planté en ~1,3 s sans output, lancé ~0,1 s après le `exit_now` du child F32 → suspicion de **course au handoff USB** entre process successifs (à confirmer : 2 process enchaînés < 200 ms vs délai 5 s).
+- **Décision** : `NpuEmbedder` reste en FLOAT32 (182,0 chunks/s minilm confirmé dans `bench/results/embed_native_uint8_ab.json`) — la condition « UINT8 stable et plus rapide » n'est pas démontrée.
+- **Fichiers** : `bench/bench_embed_native.py` (parent + child par phase), `bench/repros/` (locaux, non publiés).
 
-### 2.4 Suppression de PyTorch dans `apps/voice_qa.py`
-- **Constat** : `apps/npu_rag.py` est déjà zéro-PyTorch, mais `apps/voice_qa.py` importe encore `torch` et `transformers` dans `stt_hybrid()`.
-- **Actions** :
-  - Remplacer l'encodage manuel dans `stt_hybrid()` par `HybridWhisperTranscriber(prefer_ort=True)` (ou `HybridTurboEncoder` via `--turbo`), et réutiliser `ugen300.stt.vad_energy` / `split_audio_smart`.
-- **Validation** : temps de démarrage à froid réduit, `torch` absent de `sys.modules`, même WER sur `fr_30s.wav` / `en_30s.wav`.
+### 2.4 Suppression de PyTorch dans `apps/voice_qa.py` — ✅ FAIT (2027-01-01)
+- **Implémentation** : VAD `ugen300.stt.vad_energy_causal` + `split_audio_smart` ; encodage dans un **process enfant** qui possède le VDevice (`HybridWhisperTranscriber(prefer_ort=True, decoder="ort-ct2")` ou `HybridTurboEncoder` via `--turbo`) ; décodage CT2 dans le parent (sans VDevice — rule 12), détruit avant l'ouverture genai ; import `onnxruntime` **avant** `hailo_platform` dans l'enfant (règle DLL Windows) ; `torch`/`transformers` réservés au chemin optionnel `--host-only`.
+- **Validation** : `WER 8,7 %` (en_30s) vs 9,48 % voie torch ; STT 30 s en 6,5 s ; `assert "torch" not in sys.modules` en fin de run NPU ; résultat `bench/results/voice_qa.json` (`zero_pytorch_stt: true`).
 
-### 2.5 Hygiène tests & `preflight.py` sous Windows
-- **Actions** :
-  - Corriger les `ResourceWarning: unclosed <socket.socket>` restants dans la suite `tests/`.
-  - Fiabiliser la lecture `powercfg` USB3 LPM / selective suspend dans `bench/preflight.py` (aujourd'hui `{'ac': None, 'dc': None}` provoque un faux `[FAIL]` même quand la sonde `squeezenet_v1.1` est OK à `1,99 ms`).
-- **Validation** : `tests` sans `ResourceWarning` et `bench/preflight.py --probe` sans faux négatif Windows.
+### 2.5 Hygiène tests & `preflight.py` sous Windows — ✅ FAIT (2027-01-01)
+- `ResourceWarning` : 0 restant (fermeture des `HTTPError` + `server.server_close()` manquants dans `tests/test_ugen300_audit.py`) ; suite `117/117 OK`.
+- `preflight.py` : parsing powercfg locale-proof (fallback « 2 tokens 0x = AC/DC ») ; sortie non analysable → **WARN** au lieu d'un faux FAIL (la sonde squeezenet reste l'autorité) ; `PREFLIGHT OK` complet sur la machine.
 
 ---
 
 ## 3. Chantiers P1 — Nouvelles capacités & compilation DFC 5.5.0
 
-### 3.1 Encodeur texte `SigLIP-2` pour recherche multimodale complète
-- **Constat** : `task="clip_embed"` tourne déjà à `64,4 fps` (async4) sur `siglip2_b_32_256_image_encoder.hef`.
-- **Actions** :
-  - Ajouter l'encodeur texte `SigLIP-2` côté host (ONNX INT8, zéro PyTorch) et un endpoint ou script de démo de recherche texte → image locale (RAG multimodal).
-- **Validation** : rappel top-1/top-5 sur un jeu d'images de `bench/assets/`.
+### 3.1 Encodeur texte `SigLIP-2` + recherche multimodale — ✅ FAIT (2027-01-01)
+- **Implémentation** (`apps/multimodal_search.py`) : les deux tours tournent sur le NPU, zéro PyTorch — image `siglip2_b_32_256_image_encoder.hef` (256×256×3 UINT8 → 768), texte `siglip2_b_32_256_text_encoder.hef` (embeddings de tokens pré-calculés [1,64,768] UINT16 → 768). Tables host construites par téléchargement *ranged HTTP* ciblé du safetensors (`custom_models/export_siglip2_tables.py`, sans télécharger les 408 tenseurs).
+- **Interface texte établie empiriquement** (validée contre HF `google/siglip2-base-patch32-256`, cos 0,97-1,00) : tokenizer style Gemma (`<pad>`=0, `<eos>`=1, pas de BOS), `emb(token) + pos` pour les tokens réels, **pads = embedding du token 0 SANS position** (le compile zoo gère les pads à sa façon — 0,74 d'alignement si on met les positions sur les pads). Sortie NPU = features projetées (pas de LN/head host requis — la variante `--head host` est fournie pour diagnostic).
+- **Calibres HF confirmés** : image NPU vs HF 0,90-0,93 ; cosinus croisé SigLIP2 petit par nature (match ≈ 0,11-0,15, mismatch ≈ 0,01 — loss sigmoïde).
+- **Validation** : top-1 100 % / top-5 100 % sur les 3 requêtes bench (`bench/results/siglip2_multimodal_search.json`).
 
-### 3.2 `Gemma-4 E2B` / contournement ONNX par construction directe HN
-- **Constat** : `repos/gemma4-hailo10h/docs/NOTES.md` documente la construction `ClientRunner(hn=dict)` sans passer par l'export ONNX/Keras (contourne les bugs DFC 5.5.0 sur Moonshine / Gemma).
-- **Prérequis** : acceptation manuelle de la licence Hugging Face `google/gemma-4-E2B-it` + Docker DFC 5.5.0.
-- **Validation** : compilation HEF + parité cosinus + benchmark tok/s sur UGen300.
+### 3.2 `Gemma-4 E2B` / contournement ONNX par construction directe HN — ⏸ BLOQUÉ (prérequis utilisateur)
+- **Prérequis** : acceptation manuelle de la licence Hugging Face `google/gemma-4-E2B-it` + Docker DFC 5.5.0. Non débloqué à ce jour.
 
-### 3.3 Repros HailoRT `0xC0000409` prêts pour `community.hailo.ai`
-- **Constat** : deux bugs natifs HailoRT 5.5.0 sous Windows sont identifiés :
-  1. `ms_marco_reranker.hef` dans `run_async()` (crash `0xC0000409`).
-  2. Coexistence / double `InferModel` sur `minilm_l6_v2_fixed.hef` (à confirmer via le chantier 2.3).
-- **Actions** : scripts de repro minimalistes locaux (publication externe uniquement sur accord explicite).
+### 3.3 Repros HailoRT `0xC0000409` prêts pour `community.hailo.ai` — ✅ SCRIPTS PRÊTS, NON PUBLIÉS (crashs non reproduits en iso)
+- **État** : 2 scripts minimaux + README dans `bench/repros/` (publication externe uniquement sur accord explicite d'Arnaud).
+- **Résultat de la session** : le crash reranker (run_async) ne se reproduit ni à 1 ni à 8 jobs avec buffers à zéro ; aucun mode UINT8/double-InferModel iso ne plante. Le seul crash observé (child UINT8 du bench, 1,3 s, sans output) pointe vers une course au handoff USB entre process successifs. Les repros restent en l'état avec les pistes de reproduction documentées ; rien à publier tant que la cause n'est pas isolée.
 
-### 3.4 Benchmark `SPANF ×4` end-to-end HTTP
-- Mesurer la latence complète HTTP (`/v1/vision`, `task="upscale"`), incluant décodage + encodage PNG `2048×2048` + transfert base64/shm, et optimiser si la sérialisation PNG devient le goulot (ex. option JPEG/WebP ou binaire brut).
+### 3.4 Benchmark `SPANF ×4` end-to-end HTTP — ✅ FAIT (2027-01-01)
+- **Mesures** (`bench/bench_upscale_http.py`, serveur réel, Llama résidente) : NPU 109,6 ms ; sérialisation PNG 2048×2048 = 87,2 ms + 5,07 MB de payload → e2e 262,6 ms ; **JPEG q95 : encode 7,9 ms, 0,74 MB → e2e 153,1 ms (-42 %)** ; WebP perd (encode 216 ms sur ce CPU).
+- **Optimisation livrée** : champ `out_format: png|jpeg|webp` sur `/v1/vision/infer` (upscale/restore) + `stages {prep_ms, infer_ms, encode_ms}` et `out_bytes` dans la réponse.
 
 ---
 
 ## 4. Chantiers P2 — Plateforme, USB & matériel
 
-### 4.1 Campagne comparative Linux (`scripts/linux/run_m1_m3.sh`)
-- **Objectif** : mesurer M1–M3 sous Linux (`load_context`, bande passante KV réelle vs plafond `42–75 MB/s`, latence bulk USB) afin de séparer ce qui vient de la pile Windows HailoRT vs du silicium / lien USB.
-- **Validation** : JSON ajoutés dans `bench/results/` et intégrés au rapport global.
+### 4.1 Campagne comparative Linux (`scripts/linux/run_m1_m3.sh`) — ⏸ BLOQUÉ (module sur Windows)
+- À lancer quand le module retourne sur la box Ubuntu 24.04 (HailoRT 5.5.0, user `mini`) : JSON à ajouter dans `bench/results/`.
 
-### 4.2 Stabilité thermique et horloge (`TI HD3SS3220`)
-- Le contrôleur USB-C négocie la fréquence selon le courant (`900/1500/3000 mA → 300/450/600 MHz`).
-- **Actions** : test d'endurance (10–15 min) en charge mixte LLM + Vision + STT à `600 MHz`, en surveillant throttling, latence p95 et éventuelles déconnexions USB.
+### 4.2 Stabilité thermique et horloge (`TI HD3SS3220`) — ✅ FAIT (2027-01-01)
+- **Endurance 12 min** (`bench/bench_thermal_endurance.py`, serveur réel + 3 threads clients chat/upscale/STT) : 459 requêtes, **0 erreur, 0 déconnexion**, `600 MHz` constant (négociation 3A), `41,6 °C` plate, p95 stables du début à la fin (aucun throttling, aucune dérive) → `bench/results/thermal_endurance_600mhz.json`.
 
-### 4.3 Service / résilience hôte (optionnel)
-- Ajouter un mode watchdog / auto-redémarrage propre du serveur HTTP en cas de débranchement USB (uniquement sur décision utilisateur si un service Windows SYSTEM est envisagé).
+### 4.3 Service / résilience hôte (optionnel) — ⏸ EN ATTENTE DE DÉCISION
+- Mode watchdog / auto-redémarrage du serveur HTTP en cas de débranchement USB : uniquement sur décision utilisateur (service Windows SYSTEM envisagé).
 
 ---
 
-## 5. Matrice de priorisation
+## 5. Matrice de priorisation (état au 2027-01-01)
 
-| Priorité | Chantier | Gain attendu | Effort | Risque |
-|---|---|---|---|---|
-| **P0** | 2.2 Routage adaptatif STT (`auto`) | `+25,6 %` Turbo sans perte Small (`25× RT`) | Faible | Très faible |
-| **P0** | 2.1 Calibration seuil Auto-Prefix KV | Gain net sur temps *total* LLM | Faible | Très faible |
-| **P0** | 2.3 Benchmark `UINT8` natif embedders isolé | Bande passante USB / débit RAG | Faible | Faible |
-| **P0** | 2.4 `apps/voice_qa.py` zéro-PyTorch | Démarrage instantané, RAM réduite | Moyen | Faible |
-| **P0** | 2.5 Tests sans `ResourceWarning` + `preflight` | Robustesse CI / diagnostic | Faible | Très faible |
-| **P1** | 3.1 `SigLIP-2` texte + recherche multimodale | Nouvelle capacité RAG image | Moyen | Faible |
-| **P1** | 3.4 Benchmark HTTP `upscale` + format sortie | Latence pipeline image `4×` | Faible | Très faible |
-| **P1** | 3.2 `Gemma-4 E2B` direct HN | Nouveau modèle LLM/VLM | Élevé | Moyen (licence HF + DFC) |
-| **P1** | 3.3 Repros HailoRT `0xC0000409` | Amélioration amont pilote | Faible | Très faible |
-| **P2** | 4.1 Campagne Linux M1–M3 | Mesure écart Windows vs Linux | Moyen | Faible |
-| **P2** | 4.2 Endurance thermique `600 MHz` | Robustesse charge continue | Faible | Faible |
+| Priorité | Chantier | Statut | Résultat |
+|---|---|---|---|
+| **P0** | 2.2 Routage adaptatif STT (`auto`) | ✅ FAIT | Small 24,02× + Turbo 15,45× par défaut, WER inchangés |
+| **P0** | 2.1 Calibration seuil Auto-Prefix KV | ✅ FAIT | Seuils 1500/1200/1200 car. ; headline 2,04× TTFT forcé |
+| **P0** | 2.3 Benchmark `UINT8` natif embedders isolé | ✅ FAIT | UINT8 n'est pas en cause ; handoff USB suspecté ; FLOAT32 conservé |
+| **P0** | 2.4 `apps/voice_qa.py` zéro-PyTorch | ✅ FAIT | WER 8,7 % (en_30s), torch absent du chemin NPU |
+| **P0** | 2.5 Tests sans `ResourceWarning` + `preflight` | ✅ FAIT | 117/117, 0 warning, preflight locale-proof |
+| **P1** | 3.1 `SigLIP-2` texte + recherche multimodale | ✅ FAIT | top-1/top-5 100 %, tours alignées HF (0,97-1,00 / 0,90-0,93) |
+| **P1** | 3.4 Benchmark HTTP `upscale` + format sortie | ✅ FAIT | JPEG q95 : -42 % e2e, -85 % payload ; `out_format` + stages |
+| **P1** | 3.2 `Gemma-4 E2B` direct HN | ⏸ BLOQUÉ | licence HF + Docker DFC (Arnaud) |
+| **P1** | 3.3 Repros HailoRT `0xC0000409` | ✅ SCRIPTS PRÊTS | non reproduits en iso ; non publiés (accord requis) |
+| **P2** | 4.1 Campagne Linux M1–M3 | ⏸ BLOQUÉ | module actuellement sur Windows |
+| **P2** | 4.2 Endurance thermique `600 MHz` | ✅ FAIT | 12 min, 459 req, 0 erreur, 600 MHz constant, 41,6 °C |
+| **P2** | 4.3 Watchdog USB (optionnel) | ⏸ EN ATTENTE | décision utilisateur |

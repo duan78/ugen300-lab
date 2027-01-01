@@ -43,6 +43,36 @@ MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MB safety cap
 GEN_FIRST_LINE_TIMEOUT_S = float(os.environ.get("UGEN_FIRST_TOKEN_TIMEOUT_S", "300"))
 GEN_LINE_STALL_TIMEOUT_S = float(os.environ.get("UGEN_LINE_STALL_TIMEOUT_S", "120"))
 
+# 2.2 adaptive STT routing: window-by-window pipelining only pays off when NPU encode is the
+# slow half (turbo HEF, long clips). On npu-ct2 Small (~88 ms/window encode) the per-window
+# IPC dispatch dominates and a single batch encode + one CT2 decode is faster (25x vs 22x RT).
+STT_PIPELINE_MIN_S = 10.0
+
+
+def _estimate_audio_seconds(audio: bytes, filename: str) -> float:
+    """Best-effort duration for the pipeline-vs-batch routing decision. Parses the WAV header
+    when possible; otherwise assumes 16 kHz mono s16 PCM (10 s ~ 320 kB). Compressed inputs
+    fall back to the byte heuristic, which only skews short clips toward the batch path."""
+    if filename.lower().endswith(".wav") and len(audio) >= 44 \
+            and audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
+        try:
+            pos = 12
+            rate, channels, bits = 16000, 1, 16
+            while pos + 8 <= len(audio):
+                cid = audio[pos:pos + 4]
+                csz = int.from_bytes(audio[pos + 4:pos + 8], "little")
+                if cid == b"fmt " and pos + 24 <= len(audio):
+                    channels = int.from_bytes(audio[pos + 10:pos + 12], "little")
+                    rate = int.from_bytes(audio[pos + 12:pos + 16], "little")
+                    bits = int.from_bytes(audio[pos + 22:pos + 24], "little")
+                elif cid == b"data":
+                    data_len = min(csz, len(audio) - pos - 8)
+                    return data_len / max(1, rate * channels * max(1, bits // 8))
+                pos += 8 + csz + (csz & 1)
+        except Exception:  # noqa: BLE001
+            pass
+    return len(audio) / 32000.0
+
 
 class ModelNotFoundError(ValueError):
     """Raised when a request names a model that is neither a known HEF nor an existing path."""
@@ -306,6 +336,27 @@ def _encode_png_b64(arr) -> str:
     return base64.b64encode(buf.tobytes()).decode("ascii") if ok else ""
 
 
+def _encode_image_b64(arr, fmt: str = "png") -> str:
+    """3.4: PNG by default; 'jpeg'/'webp' cut the 2048x2048 base64 payload when PNG encoding
+    or transfer dominates the upscale pipeline (cv2 lossy, quality 95)."""
+    import base64
+
+    import cv2
+    import numpy as np
+
+    a = np.asarray(arr)
+    if a.dtype != np.uint8:
+        a = np.clip(a, 0, 255).astype(np.uint8)
+    fmt = str(fmt or "png").lower()
+    ext, params = ".png", []
+    if fmt in ("jpeg", "jpg"):
+        ext, params = ".jpeg", [int(cv2.IMWRITE_JPEG_QUALITY), 95]
+    elif fmt == "webp":
+        ext, params = ".webp", [int(cv2.IMWRITE_WEBP_QUALITY), 95]
+    ok, buf = cv2.imencode(ext, a, params)
+    return base64.b64encode(buf.tobytes()).decode("ascii") if ok else ""
+
+
 def _dequant_outputs(eng, outs: dict) -> dict:
     """Dequantize native outputs with the engine's per-output (scale, zp)."""
     import numpy as np
@@ -388,10 +439,14 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         elif task == "restore":
             base["image_b64"] = "bW9jaw=="
             base["model"] = hef_stem
+            base["out_format"] = str(req.get("out_format") or "png").lower()
+            base["stages"] = {"prep_ms": 0.0, "infer_ms": 0.0, "encode_ms": 0.0}
         elif task == "upscale":
             base["image_b64"] = "bW9jaw=="
             base["model"] = hef_stem
             base["output_hw"] = [2048, 2048]
+            base["out_format"] = str(req.get("out_format") or "png").lower()
+            base["stages"] = {"prep_ms": 0.0, "infer_ms": 0.0, "encode_ms": 0.0}
         elif task == "clip_embed":
             base["model"] = hef_stem
             base["dim"] = 768
@@ -496,8 +551,13 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
                 "text": " ".join(r["text"] for r in regions)}
 
     eng = get_engine(hef_stem, native=(task != "detect"), pool=4)
+    _t0 = time.perf_counter()
     prep = eng.prepare_image(img)
+    _t1 = time.perf_counter()
     outs = eng.infer(prep)
+    _t2 = time.perf_counter()
+    _prep_ms = round((_t1 - _t0) * 1000.0, 1)
+    _infer_ms = round((_t2 - _t1) * 1000.0, 1)
 
     if task == "pose":
         dq = _dequant_outputs(eng, outs)
@@ -556,9 +616,16 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
                 from .postprocess import dequantize
 
                 out_arr = dequantize(out_arr, qp[0], qp[1])
+        out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
+        _t3 = time.perf_counter()
+        fmt = str(req.get("out_format") or "png").lower()
+        image_b64 = _encode_image_b64(out_arr, fmt)
         return {"task": "restore", "hef": hef_stem, "model": hef_stem,
-                "image_b64": _encode_png_b64(out_arr),
-                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])]}
+                "image_b64": image_b64, "out_format": fmt,
+                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])],
+                "out_bytes": len(image_b64) * 3 // 4,
+                "stages": {"prep_ms": _prep_ms, "infer_ms": _infer_ms,
+                           "encode_ms": round((time.perf_counter() - _t3) * 1000.0, 1)}}
 
     if task == "upscale":
         out_arr = np.asarray(outs[eng.output_names[0]])
@@ -569,9 +636,15 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
 
                 out_arr = dequantize(out_arr, qp[0], qp[1])
         out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
+        _t3 = time.perf_counter()
+        fmt = str(req.get("out_format") or "png").lower()
+        image_b64 = _encode_image_b64(out_arr, fmt)
         return {"task": "upscale", "hef": hef_stem, "model": hef_stem,
-                "image_b64": _encode_png_b64(out_arr),
-                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])]}
+                "image_b64": image_b64, "out_format": fmt,
+                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])],
+                "out_bytes": len(image_b64) * 3 // 4,
+                "stages": {"prep_ms": _prep_ms, "infer_ms": _infer_ms,
+                           "encode_ms": round((time.perf_counter() - _t3) * 1000.0, 1)}}
 
     if task == "clip_embed":
         dq = _dequant_outputs(eng, outs)
@@ -1260,6 +1333,7 @@ class WorkerSupervisor:
         lora_name: str = "",
         stt_backend: Optional[str] = None,
         stt_model: Optional[str] = None,
+        stt_pipeline: str = "auto",
         ipc_arena_mb: float = 96.0,
     ) -> None:
         self._lock = threading.Lock()
@@ -1277,6 +1351,7 @@ class WorkerSupervisor:
         self.lora_name = lora_name
         self.stt_backend = stt_backend
         self.stt_model = stt_model
+        self.stt_pipeline = stt_pipeline if stt_pipeline in ("auto", "on", "off") else "auto"
         self._stt_proc: Optional[subprocess.Popen[str]] = None
         self._stt_q: "queue.Queue[Optional[str]]" = queue.Queue()
         self._stt_lock = threading.Lock()
@@ -1582,17 +1657,19 @@ class WorkerSupervisor:
         self.stt_ready = True
 
     def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25,
-                     task: str = "detect", embed: bool = False,
+                     task: str = "detect", embed: bool = False, out_format: str = "png",
                      timeout_s: float | None = None) -> dict[str, Any]:
         """V1 business-vision tasks (detect/pose/face/segment/depth/restore/ocr/hand).
 
         Non-GenAI engines coexist with the resident LLM; PNG payloads (depth/restore/
-        segment) make the answer big, so the default timeout is raised accordingly."""
+        segment) make the answer big, so the default timeout is raised accordingly.
+        3.4: `out_format` png|jpeg|webp selects the upscale/restore response encoding."""
         import base64
 
         payload: dict[str, Any] = {
             "cmd": "vision_infer", "hef": hef_stem,
             "score_thresh": score_thresh, "task": task, "embed": bool(embed),
+            "out_format": out_format,
         }
         desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
         if desc is not None:
@@ -1653,6 +1730,82 @@ class WorkerSupervisor:
             "cmd": "rerank", "query": query, "documents": documents, "top_n": int(top_n),
         }, event="rerank", timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 300.0))
 
+    def _stt_transcribe_batch(self, audio: bytes, filename: str, language: str,
+                              timeout_s: float) -> dict[str, Any]:
+        """2.2 batch STT: one `stt_encode` on the NPU worker, then a single CT2 `decode` carrying
+        all windows (decode_windows joins/dedups internally). Wins on npu-ct2 Small, where the
+        encode is so fast (~88 ms/window) that per-window IPC dispatch dominates."""
+        import base64
+
+        t_wall0 = time.perf_counter()
+        audio_desc = self._put_payload(audio)
+        enc_payload: dict[str, Any] = {"cmd": "stt_encode", "filename": filename}
+        if audio_desc is not None:
+            enc_payload["audio_shm"] = audio_desc
+        else:
+            enc_payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
+        enc_msg: dict[str, Any] = {}
+        msg_d: dict[str, Any] = {}
+        try:
+            with self._lock:
+                self._ensure_worker_unlocked()
+                assert self._proc and self._proc.stdin
+                self._proc.stdin.write(json.dumps(enc_payload) + "\n")
+                self._proc.stdin.flush()
+                while True:
+                    ev = json.loads(self._read_line(timeout_s=timeout_s))
+                    etype = ev.get("event")
+                    if etype == "stt_embeddings":
+                        enc_msg = ev
+                        break
+                    if etype == "error":
+                        raise RuntimeError(ev.get("error", "stt_encode failed"))
+
+            dec_payload: dict[str, Any] = {
+                "cmd": "decode",
+                "speech_s": [float(s) for s in (enc_msg.get("speech_s") or [])],
+                "language": language,
+            }
+            if enc_msg.get("enc_shm") is not None:
+                dec_payload["enc_shm"] = enc_msg["enc_shm"]
+            else:
+                dec_payload["enc"] = enc_msg.get("enc") or []
+
+            with self._stt_lock:
+                if self._stt_proc is None or self._stt_proc.poll() is not None:
+                    self._spawn_stt_worker_unlocked()
+                assert self._stt_proc and self._stt_proc.stdin
+                self._stt_proc.stdin.write(json.dumps(dec_payload) + "\n")
+                self._stt_proc.stdin.flush()
+                try:
+                    line = self._stt_q.get(timeout=timeout_s)
+                except queue.Empty:
+                    raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
+                msg_d = json.loads(line) if line else {}
+                if msg_d.get("event") != "transcription":
+                    raise RuntimeError(msg_d.get("error", "decode failed"))
+        finally:
+            self._release_payload(audio_desc)
+
+        wall_s = time.perf_counter() - t_wall0
+        audio_s = float(enc_msg.get("audio_s") or 0.0)
+        return {
+            "text": str(msg_d.get("text") or ""),
+            "backend": msg_d.get("backend") or self.stt_backend,
+            "audio_s": audio_s,
+            "windows": int(msg_d.get("windows") or len(dec_payload["speech_s"])),
+            "s": round(wall_s, 3),
+            "x_rt": round(audio_s / max(1e-6, wall_s), 2) if audio_s else None,
+            "stages": {
+                "encode_s": enc_msg.get("encode_s"),
+                "decode_s": msg_d.get("s"),
+                "encode_backend": enc_msg.get("backend"),
+                "pipelined": False,
+                "mode": "batch",
+            },
+            "language": language,
+        }
+
     def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr") -> dict[str, Any]:
         """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
         process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
@@ -1662,6 +1815,18 @@ class WorkerSupervisor:
         timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
 
         if self.stt_backend in ("npu-ct2", "npu-turbo-ct2"):
+            # 2.2 adaptive routing (`--stt-pipeline auto|on|off`): pipelined window stream only
+            # for npu-turbo-ct2 on clips > 10 s; npu-ct2 Small and short clips take the batch
+            # path (single stt_encode + one CT2 decode). "on" = always pipeline (A3 behaviour,
+            # reproducible benchmarks); "off" = always batch.
+            want_stream = self.stt_pipeline == "on" or (
+                self.stt_pipeline == "auto"
+                and self.stt_backend == "npu-turbo-ct2"
+                and _estimate_audio_seconds(audio, filename) > STT_PIPELINE_MIN_S
+            )
+            if not want_stream:
+                return self._stt_transcribe_batch(audio, filename, language, timeout_s)
+
             # S2/A3 pipelined split pipeline: NPU worker streams each encoded window
             # (stt_encode_stream) while the STT process overlaps CTranslate2 decode on a
             # companion thread (rule 12: CT2 stays strictly out of the NPU process).
@@ -1950,6 +2115,7 @@ def create_server(
     lora_name: str = "",
     stt_backend: Optional[str] = None,
     stt_model: Optional[str] = None,
+    stt_pipeline: str = "auto",
     ipc_arena_mb: float = 96.0,
 ) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
     sup = WorkerSupervisor(
@@ -1961,6 +2127,7 @@ def create_server(
         lora_name=lora_name,
         stt_backend=stt_backend,
         stt_model=stt_model,
+        stt_pipeline=stt_pipeline,
         ipc_arena_mb=ipc_arena_mb,
     )
 
@@ -2163,7 +2330,8 @@ def create_server(
                                            str(body.get("image_b64") or ""),
                                            score_thresh=float(body.get("score_thresh", 0.25)),
                                            task=str(body.get("task") or "detect"),
-                                           embed=bool(body.get("embed", False)))
+                                           embed=bool(body.get("embed", False)),
+                                           out_format=str(body.get("out_format") or "png"))
                     payload = {"object": "vision"}
                     payload.update({k: v for k, v in res.items() if k != "event"})
                     self._send_json(200, payload)
@@ -2432,6 +2600,10 @@ def main() -> None:
                     help="STT backend for /v1/audio/transcriptions (default: auto). npu-ct2 / npu-turbo-ct2 = "
                          "split zero-PyTorch ORT INT8 NPU encode + dedicated CTranslate2 decode process")
     ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
+    ap.add_argument("--stt-pipeline", choices=["auto", "on", "off"], default="auto",
+                    help="2.2 adaptive STT routing (default auto): pipelined window stream only for "
+                         "npu-turbo-ct2 on clips > 10 s, batch stt_encode otherwise. 'on'/'off' force "
+                         "one path for reproducible benchmarks")
     ap.add_argument("--abort-fd", type=int, help="internal: inherited control pipe for mid-stream abort")
     ap.add_argument("--ipc-shm", help="internal: attach this shared-memory arena (children)")
     ap.add_argument("--ipc-arena-mb", type=float, default=96.0,
@@ -2470,6 +2642,7 @@ def main() -> None:
         lora_name=a.lora or "",
         stt_backend=a.stt_backend,
         stt_model=a.stt_model,
+        stt_pipeline=a.stt_pipeline,
         ipc_arena_mb=a.ipc_arena_mb,
     )
     print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)

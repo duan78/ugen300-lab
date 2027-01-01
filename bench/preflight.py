@@ -50,7 +50,14 @@ def powercfg_values(setting: str) -> dict:
     sep = r"[\s\ufffd]*"
     ac = re.search(r"(?:AC Power Setting Index|courant alternatif)" + sep + r":" + sep + r"0x([0-9a-fA-F]+)", out)
     dc = re.search(r"(?:DC Power Setting Index|courant continu)" + sep + r":" + sep + r"0x([0-9a-fA-F]+)", out)
-    return {"ac": int(ac.group(1), 16) if ac else None, "dc": int(dc.group(1), 16) if dc else None}
+    if ac and dc:
+        return {"ac": int(ac.group(1), 16), "dc": int(dc.group(1), 16), "parsed": True}
+    # 2.5 locale-proof fallback: the only 0x... tokens in /qh output are the two
+    # "current AC/DC index" lines (possible values print as plain decimal), in AC-then-DC order.
+    toks = re.findall(r"0x([0-9a-fA-F]+)", out)
+    if len(toks) == 2:
+        return {"ac": int(toks[0], 16), "dc": int(toks[1], 16), "parsed": True}
+    return {"ac": None, "dc": None, "parsed": False}
 
 
 def check_lock() -> tuple[bool, str]:
@@ -86,12 +93,18 @@ def main():
     def add(name, ok, detail, mandatory=True):
         checks.append({"check": name, "ok": bool(ok), "mandatory": mandatory, "detail": detail})
 
-    # a) power management
+    # a) power management (2.5: unparseable powercfg output is a WARN, not a false FAIL —
+    #    the probe below is the authoritative device check)
     try:
         lpm = powercfg_values(USB3_LINK_PM)
         sus = powercfg_values(USB_SELECTIVE_SUSPEND)
-        add("USB3 Link Power Management = 0", lpm["ac"] == 0 and lpm["dc"] in (0, None), lpm)
-        add("USB selective suspend = 0", sus["ac"] == 0 and sus["dc"] in (0, None), sus, mandatory=False)
+        lpm_ok = lpm.get("parsed") and lpm["ac"] == 0 and lpm["dc"] in (0, None)
+        add("USB3 Link Power Management = 0", lpm_ok,
+            lpm if lpm.get("parsed") else f"sortie powercfg non analysable {lpm} (WARN si la sonde passe)",
+            mandatory=bool(lpm.get("parsed")))
+        sus_ok = sus.get("parsed") and sus["ac"] == 0 and sus["dc"] in (0, None)
+        add("USB selective suspend = 0", sus_ok,
+            sus if sus.get("parsed") else f"sortie powercfg non analysable {sus}", mandatory=False)
     except Exception as e:  # noqa: BLE001
         add("powercfg", False, str(e))
 

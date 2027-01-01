@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import time
 from collections import OrderedDict
@@ -282,6 +283,31 @@ class LLMEngine:
     incremental prefill, raw-prefix JSON/FIM/R1 & map-reduce."""
 
     AUTO_PREFIX_MIN_CHARS = 400
+    # 2.1 calibrated per-model thresholds: below these (prompt chars), the USB load_context()
+    # costs more wall time than the TTFT it saves, so auto-prefix caching LOSES on total time.
+    # Source: bench/bench_auto_prefix_kv.py --calibrate -> bench/results/auto_prefix_kv_calibration.json
+    # (engaged rows only, kv_load>0): 1B break-even ~1350 chars (kv_load ~0.9 s, TTFT slope
+    # ~0.68 ms/char); Qwen2.5-1.5B ~1120 (kv_load ~0.8 s LOSES at 999 chars); Qwen3-4B ~975
+    # (kv_load ~3.4 s but prefill ~5 ms/char) -> rounded up with margin.
+    AUTO_PREFIX_MIN_CHARS_BY_MODEL: dict[str, int] = {
+        "llama3.2-1b": 1500,
+        "qwen2.5-1.5b": 1200,
+        "qwen3-4b": 1200,
+    }
+
+    def _auto_prefix_min_chars(self) -> int:
+        """2.1 calibrated auto-prefix threshold for THIS model (env override for A/B benches)."""
+        env = os.environ.get("UGEN_AUTO_PREFIX_MIN_CHARS")
+        if env:
+            try:
+                return max(0, int(env))
+            except ValueError:
+                pass
+        name = (self.model_name or "").lower()
+        for frag, v in self.AUTO_PREFIX_MIN_CHARS_BY_MODEL.items():
+            if frag in name:
+                return v
+        return self.AUTO_PREFIX_MIN_CHARS
 
     def __init__(
         self,
@@ -603,7 +629,7 @@ class LLMEngine:
                 and len(msgs) >= 2
                 and msgs[0].get("role") == "system"
                 and isinstance(msgs[0].get("content"), str)
-                and len(msgs[0]["content"]) >= self.AUTO_PREFIX_MIN_CHARS
+                and len(msgs[0]["content"]) >= self._auto_prefix_min_chars()
             ):
                 # Automatic KV prefix caching for repeated OpenAI system prompts.
                 # 1st sighting: normal prefill (no warm-up penalty on one-shot requests).

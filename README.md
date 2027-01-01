@@ -92,7 +92,7 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 ```
 ugen300-lab/
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 459 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 467 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/, genai/, community/
 ├── apps/             # voice_qa.py — end-to-end VAD → STT → LLM voice assistant
@@ -228,7 +228,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed, pyhailort 5.5.0 wheel in `.venv` |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper) |
-| Results | 459 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
+| Results | 467 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap

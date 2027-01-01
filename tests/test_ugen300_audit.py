@@ -366,6 +366,7 @@ class TestTranscriptionsEndpoint(unittest.TestCase):
             self.assertEqual(d["language"], "fr")
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
 
@@ -516,6 +517,7 @@ class TestVisionVlmEndpoints(unittest.TestCase):
             self.assertIsInstance(d["detections"], list)  # mock engine output decodes to []
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
     def test_vlm_analyze_requires_vlm(self):
@@ -535,6 +537,7 @@ class TestVisionVlmEndpoints(unittest.TestCase):
             self.assertIn("VLM", d["error"]["message"])
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
 
@@ -651,6 +654,7 @@ class TestServeApiKeyCli(unittest.TestCase):
             with self.assertRaises(HTTPError) as ctx:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/v1/models", timeout=30)
             self.assertEqual(ctx.exception.code, 401)
+            ctx.exception.close()  # HTTPError wraps an open response: close it (ResourceWarning)
             req = urllib.request.Request(f"http://127.0.0.1:{port}/v1/models",
                                          headers={"Authorization": "Bearer toto"})
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -660,6 +664,7 @@ class TestServeApiKeyCli(unittest.TestCase):
                 self.assertEqual(r.status, 200)
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
 class TestHailoFatalWorkerRespawn(unittest.TestCase):
@@ -761,10 +766,81 @@ class TestNpuCt2Backend(unittest.TestCase):
             self.assertEqual(d["language"], "fr")
             self.assertEqual(sup.stt_backend, "npu-ct2")
             self.assertIsNotNone(sup._stt_proc)  # the ct2-decode process is up
+            # 2.2 adaptive routing: npu-ct2 Small always takes the batch path under `auto`
+            self.assertFalse(d["ugen300_stt"]["stages"]["pipelined"])
+            self.assertEqual(d["ugen300_stt"]["stages"]["mode"], "batch")
         finally:
             sup.shutdown()
             server.shutdown()
             server.server_close()
+
+    def test_stt_adaptive_routing_matrix(self):
+        """2.2: auto -> pipeline only for npu-turbo-ct2 on >10 s clips; on/off force one path."""
+        import io
+        import json as _json
+        import threading
+        import urllib.request
+        import wave
+
+        from ugen300.server import STT_PIPELINE_MIN_S, _estimate_audio_seconds, create_server
+
+        # WAV duration estimator: exact on a canonical 16 kHz mono s16 PCM header
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(16000)
+            w.writeframes(b"\x00\x10" * 16000 * 30)  # 30 s
+        wav30 = buf.getvalue()
+        self.assertAlmostEqual(_estimate_audio_seconds(wav30, "a.wav"), 30.0, delta=0.01)
+        self.assertAlmostEqual(_estimate_audio_seconds(wav30, "a.mp3"), len(wav30) / 32000.0,
+                               delta=0.01)
+
+        def _wav_body(name: str, blob: bytes) -> bytes:
+            b = "XB7"
+            return (
+                f"--{b}\r\n"
+                f'Content-Disposition: form-data; name="file"; filename="{name}"\r\n'
+                f"Content-Type: audio/wav\r\n\r\n"
+            ).encode() + blob + f"\r\n--{b}\r\n".encode() + (
+                f'Content-Disposition: form-data; name="language"\r\n\r\nfr\r\n--{b}--\r\n'
+            ).encode()
+
+        def _transcribe(sup_kw: dict, blob: bytes, name: str) -> dict:
+            from ugen300.server import create_server
+
+            server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef", **sup_kw)
+            port = server.server_address[1]
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                req = urllib.request.Request(
+                    f"http://127.0.0.1:{port}/v1/audio/transcriptions",
+                    data=_wav_body(name, blob),
+                    headers={"Content-Type": "multipart/form-data; boundary=XB7"},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    return _json.loads(r.read())
+            finally:
+                sup.shutdown()
+                server.shutdown()
+                server.server_close()
+
+        short = wav30[:44 + 16000 * 5]  # 5 s cut of the same 16 kHz mono s16 PCM
+        self.assertLess(_estimate_audio_seconds(short, "t.wav"), STT_PIPELINE_MIN_S)
+
+        # auto + turbo + 30 s -> pipelined; auto + turbo + 5 s -> batch
+        d = _transcribe({"stt_backend": "npu-turbo-ct2"}, wav30, "t.wav")
+        self.assertTrue(d["ugen300_stt"]["stages"]["pipelined"])
+        d = _transcribe({"stt_backend": "npu-turbo-ct2"}, short, "t.wav")
+        self.assertFalse(d["ugen300_stt"]["stages"]["pipelined"])
+        self.assertIn("mock-npu-ct2", d["text"])
+
+        # off forces batch even for turbo long clips; on forces pipeline even for npu-ct2
+        d = _transcribe({"stt_backend": "npu-turbo-ct2", "stt_pipeline": "off"}, wav30, "t.wav")
+        self.assertFalse(d["ugen300_stt"]["stages"]["pipelined"])
+        d = _transcribe({"stt_backend": "npu-ct2", "stt_pipeline": "on"}, wav30, "t.wav")
+        self.assertTrue(d["ugen300_stt"]["stages"]["pipelined"])
 
 
 class TestVisionTasks(unittest.TestCase):
@@ -825,8 +901,14 @@ class TestVisionTasks(unittest.TestCase):
             d = self._post(port, urllib, json_, "detect", {"hef": "mock-vis"})
             self.assertEqual(d["object"], "vision")
             self.assertIsInstance(d["detections"], list)
+
+            # 3.4: upscale honours out_format and reports pipeline stages
+            d = self._post(port, urllib, json_, "upscale", {"out_format": "webp"})
+            self.assertEqual(d["out_format"], "webp")
+            self.assertIn("encode_ms", d["stages"])
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
 
@@ -1113,6 +1195,7 @@ class TestWsLive(unittest.TestCase):
                 raise AssertionError("expected 400")
             except HTTPError as e:
                 self.assertEqual(e.code, 400)
+                e.close()  # HTTPError wraps an open response: close it (ResourceWarning)
         finally:
             if s is not None:
                 try:
@@ -1318,6 +1401,7 @@ class TestServerVisionIpc(unittest.TestCase):
             self.assertEqual(tel["ipc"]["live_blocks"], 0)   # supervisor released after use
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
     def test_vision_infer_fallback_without_arena(self):
@@ -1337,6 +1421,7 @@ class TestServerVisionIpc(unittest.TestCase):
             self.assertIsInstance(d["detections"], list)
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()
 
 
@@ -1381,6 +1466,8 @@ class TestRerankEndpoint(unittest.TestCase):
             with self.assertRaises(HTTPError) as cm:
                 urllib.request.urlopen(req2, timeout=30)
             self.assertEqual(cm.exception.code, 400)
+            cm.exception.close()  # HTTPError wraps an open response: close it (ResourceWarning)
         finally:
             server.shutdown()
+            server.server_close()  # free the listening socket (ResourceWarning)
             sup.shutdown()

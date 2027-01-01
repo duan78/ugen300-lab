@@ -1,0 +1,73 @@
+{
+  "status": "ok",
+  "model": "spanf_x4 (task=upscale)",
+  "llm_resident": "Llama3.2-1B-Instruct",
+  "image": "C:\\Users\\Arnaud\\Desktop\\ugen300\\bench\\assets\\zidane.jpg",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "rows": [
+    {
+      "out_format": "png",
+      "reps": 6,
+      "e2e_ms_mean": 262.6,
+      "resp_kb_mean": 5065.8,
+      "client_decode_ms_mean": 42.8,
+      "server": {
+        "prep_ms": 0.5,
+        "infer_ms": 109.7,
+        "encode_ms": 87.2
+      },
+      "out_hw": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "out_format": "jpeg",
+      "reps": 6,
+      "e2e_ms_mean": 153.1,
+      "resp_kb_mean": 744.5,
+      "client_decode_ms_mean": 10.1,
+      "server": {
+        "prep_ms": 0.3,
+        "infer_ms": 109.4,
+        "encode_ms": 7.9
+      },
+      "out_hw": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "out_format": "webp",
+      "reps": 6,
+      "e2e_ms_mean": 350.3,
+      "resp_kb_mean": 355.4,
+      "client_decode_ms_mean": 23.5,
+      "server": {
+        "prep_ms": 0.6,
+        "infer_ms": 109.6,
+        "encode_ms": 216.4
+      },
+      "out_hw": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "verdict": {
+    "fastest_format": "jpeg",
+    "fastest_e2e_ms": 153.1,
+    "png_encode_ms": 87.2,
+    "png_resp_kb": 5065.8,
+    "note": "server stages: prep_ms (letterbox), infer_ms (NPU), encode_ms (PNG/JPEG/WebP of the 2048x2048 frame); e2e adds JSON base64 transfer"
+  }
+}

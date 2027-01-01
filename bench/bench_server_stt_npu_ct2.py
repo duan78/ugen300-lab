@@ -42,7 +42,11 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=8475)
     ap.add_argument("--llm", default="Llama3.2-1B-Instruct")
     ap.add_argument("--stt-backend", default="npu-ct2")
-    ap.add_argument("--stt-model", default=str(ROOT / "custom_models" / "_downloads" / "fw_small_ct2"))
+    ap.add_argument("--stt-model", default=None,
+                    help="CT2 model dir (default: fw_small_ct2 for npu-ct2; server default "
+                         "fw_turbo_ct2 for npu-turbo-ct2 when omitted)")
+    ap.add_argument("--stt-pipeline", default=None, choices=["auto", "on", "off"],
+                    help="2.2 adaptive routing override passed to the server (default: server auto)")
     ap.add_argument("--clips", default="en_5s,en_30s,en_60s,fr_5s,fr_30s,fr_60s")
     ap.add_argument("--save", default=str(RES / "stt_server_npu_encoder.json"))
     a = ap.parse_args()
@@ -50,10 +54,18 @@ def main() -> None:
     from urllib.request import Request, urlopen
 
     port = a.port
+    # default CT2 dir per backend: turbo MUST NOT get fw_small_ct2 (768-dim decoder vs 1280-dim
+    # turbo windows -> "Invalid input features shape"); omit the flag so the server picks
+    # DEFAULT_TURBO_CT2 itself.
+    stt_model = a.stt_model or ("" if a.stt_backend == "npu-turbo-ct2"
+                                else str(ROOT / "custom_models" / "_downloads" / "fw_small_ct2"))
     cmd = [sys.executable, "-m", "ugen300.server",
            "--model", a.llm, "--host", "127.0.0.1", "--port", str(port),
-           "--stt-backend", a.stt_backend,
-           "--stt-model", a.stt_model]
+           "--stt-backend", a.stt_backend]
+    if stt_model:
+        cmd += ["--stt-model", stt_model]
+    if a.stt_pipeline:
+        cmd += ["--stt-pipeline", a.stt_pipeline]
     print(f"[s2-metal] starting: {' '.join(cmd)}", flush=True)
     err_log = open(ROOT / "bench" / "results" / "s2_server_stderr.log", "w", encoding="utf-8")
     proc = subprocess.Popen(cmd, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=err_log)
