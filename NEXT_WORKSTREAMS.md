@@ -4,7 +4,7 @@
 > métal le 2026-12-31 (commit `db4f991`), puis transformé en **plan d'exécution par tickets** le même jour :
 > chaque tâche a ses vrais fichiers, ses étapes, sa commande de vérification et son critère de fin.
 > **Matériel cible** : ASUS UGen300 USB-8G (Hailo-10H, 40 TOPS INT4, **`7 408,2 Mo`** de DRAM SoC ✔, NNC `600 MHz`
-> = stock **et plafond firmware** ✔, FW & HailoRT `5.5.0`, lien USB-C **≥ 5 Gbps constaté** ✔, « 10 Gbps » ⚠ non vérifié).
+> = stock **et plafond firmware** ✔, FW & HailoRT `5.5.0`, lien USB-C **10 Gbps confirmés** ✔ (box Ubuntu, M2 2027-01-01 ; Windows 5 Gbps constaté).
 > **Objectif** : dépasser les limites du stack stock (modèles officiels, contexte 2 048 tokens, runtime boîte noire)
 > sur **vitesse, mémoire, précision, capacités multimodales et robustesse 24/7**.
 
