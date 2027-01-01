@@ -193,37 +193,43 @@ class KVCacheStore:
             self.disk_dir.mkdir(parents=True, exist_ok=True)
         self._mem: OrderedDict[str, bytes] = OrderedDict()
         self._mem_bytes = 0
+        self._lock = threading.Lock()
         self.hits = 0
         self.misses = 0
 
     def get(self, key: str) -> Optional[bytes]:
-        if key in self._mem:
-            self._mem.move_to_end(key)
-            self.hits += 1
-            return self._mem[key]
+        with self._lock:
+            if key in self._mem:
+                self._mem.move_to_end(key)
+                self.hits += 1
+                return self._mem[key]
         if self.disk_dir:
             fp_z = self.disk_dir / f"{key}.kvz"
             try:
                 if fp_z.exists():
                     import zlib
                     data = zlib.decompress(fp_z.read_bytes())
-                    self._put_mem(key, data)
-                    self.hits += 1
+                    with self._lock:
+                        self._put_mem(key, data)
+                        self.hits += 1
                     return data
                 fp = self.disk_dir / f"{key}.kv"
                 if fp.exists():
                     data = fp.read_bytes()
-                    self._put_mem(key, data)
-                    self.hits += 1
+                    with self._lock:
+                        self._put_mem(key, data)
+                        self.hits += 1
                     return data
             except OSError:
                 # corrupt/unreadable blob: treat as a miss, the caller re-warms the prefix
                 pass
-        self.misses += 1
+        with self._lock:
+            self.misses += 1
         return None
 
     def put(self, key: str, data: bytes) -> None:
-        self._put_mem(key, data)
+        with self._lock:
+            self._put_mem(key, data)
         if self.disk_dir:
             try:
                 if self.compress_disk:
@@ -236,7 +242,8 @@ class KVCacheStore:
                     tmp = fp.with_suffix(".kv.tmp")
                     tmp.write_bytes(data)
                 tmp.replace(fp)
-                self._prune_disk()
+                with self._lock:
+                    self._prune_disk()
             except OSError:
                 pass
 
@@ -270,13 +277,14 @@ class KVCacheStore:
         self._mem_bytes += len(data)
 
     def stats(self) -> dict[str, Any]:
-        return {
-            "items": len(self._mem),
-            "ram_mb": round(self._mem_bytes / (1024 * 1024), 2),
-            "hits": self.hits,
-            "misses": self.misses,
-            "disk_dir": str(self.disk_dir) if self.disk_dir else None,
-        }
+        with self._lock:
+            return {
+                "items": len(self._mem),
+                "ram_mb": round(self._mem_bytes / (1024 * 1024), 2),
+                "hits": self.hits,
+                "misses": self.misses,
+                "disk_dir": str(self.disk_dir) if self.disk_dir else None,
+            }
 
 
 class LLMEngine:
@@ -291,7 +299,7 @@ class LLMEngine:
     # ~0.68 ms/char); Qwen2.5-1.5B ~1120 (kv_load ~0.8 s LOSES at 999 chars); Qwen3-4B ~975
     # (kv_load ~3.4 s but prefill ~5 ms/char) -> rounded up with margin.
     AUTO_PREFIX_MIN_CHARS_BY_MODEL: dict[str, int] = {
-        "llama3.2-1b": 1500,
+        "llama3.2-1b": 600,   # recalibrated 2027-01-01 after G3+G1 (kv_load 284 ms, break-even ~550 chars)
         "qwen2.5-1.5b": 1200,
         "qwen3-4b": 1200,
     }
@@ -785,16 +793,16 @@ class LLMEngine:
                 self._context_dirty = True
                 self._last_messages = msgs
                 self._last_raw_answer = "".join(chunks)
+            else:
+                self._context_dirty = True
+                self._last_messages = None
+                self._last_raw_answer = None
             # response fully delivered: RECORD the pending build; the server (or the next
             # request, via _flush_pending_inline) runs it when the device is free.
             # Do NOT spawn the thread here: the binding holds the GIL during generate(),
             # so the response close would stall for the whole warm-up prefill.
             if pending_build is not None:
                 self._pending_build = pending_build
-            else:
-                self._context_dirty = True
-                self._last_messages = None
-                self._last_raw_answer = None
 
     def _ctx_usage(self) -> Optional[int]:
         if self.mock:

@@ -33,8 +33,11 @@ _NP_DTYPE = {
 
 
 def dequantize(arr: np.ndarray, qp_scale: float, qp_zp: float) -> np.ndarray:
-    """Vectorized affine dequantization: (x - zp) * scale."""
-    return (arr.astype(np.float32) - np.float32(qp_zp)) * np.float32(qp_scale)
+    """Vectorized affine dequantization: (x - zp) * scale (in-place on float32 copy)."""
+    out = arr.astype(np.float32, copy=True)
+    out -= np.float32(qp_zp)
+    out *= np.float32(qp_scale)
+    return out
 
 
 def letterbox(
@@ -276,7 +279,8 @@ class VisionEngine:
             try:
                 self._cm.run([b], timeout_ms)
             except Exception as e:
-                if "timeout" in type(e).__name__.lower() or "abort" in type(e).__name__.lower():
+                emsg = f"{type(e).__name__}: {e}".lower()
+                if "timeout" in emsg or "abort" in emsg or "hailo_timeout" in emsg:
                     self.broken = True
                 raise
             return {nm: buf.copy() for nm, buf in out_bufs.items()}
@@ -327,12 +331,16 @@ class VisionEngine:
                     idx, slot, job = q.popleft()
                     job.wait(timeout_ms)
                     if job_errors:
+                        if q:
+                            # Other DMA jobs are still in flight against _pool buffers: retire engine
+                            self.broken = True
                         raise RuntimeError(f"async vision job failed: {job_errors[0]}")
                     _, _, out_bufs = self._pool[slot]
                     results[idx] = {nm: buf.copy() for nm, buf in out_bufs.items()}
                     done += 1
             except Exception as e:
-                if "timeout" in type(e).__name__.lower() or "abort" in type(e).__name__.lower():
+                emsg = f"{type(e).__name__}: {e}".lower()
+                if "timeout" in emsg or "abort" in emsg or "hailo_timeout" in emsg:
                     self.broken = True
                 raise
         return results  # type: ignore[return-value]

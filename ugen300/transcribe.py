@@ -80,20 +80,20 @@ def load_audio(data: bytes, filename: str = "audio.wav", target_sr: int = 16000)
         ) from e
     import av
 
-    container = av.open(io.BytesIO(data))
-    frames = []
-    for frame in container.decode(audio=0):
-        arr = frame.to_ndarray()
-        if arr.dtype != np.float32:
-            arr = arr.astype(np.float32)
-        # to_ndarray for planar/interleaved layouts: collapse to mono samples
-        if arr.ndim == 2:
-            arr = arr.mean(axis=0) if arr.shape[0] < arr.shape[1] else arr.mean(axis=1)
-        frames.append(arr.reshape(-1))
-    if not frames:
-        raise ValueError("no audio frames decoded")
-    mono = np.concatenate(frames)
-    sr = container.streams.audio[0].rate
+    with av.open(io.BytesIO(data)) as container:
+        frames = []
+        for frame in container.decode(audio=0):
+            arr = frame.to_ndarray()
+            if arr.dtype != np.float32:
+                arr = arr.astype(np.float32)
+            # to_ndarray for planar/interleaved layouts: collapse to mono samples
+            if arr.ndim == 2:
+                arr = arr.mean(axis=0) if arr.shape[0] < arr.shape[1] else arr.mean(axis=1)
+            frames.append(arr.reshape(-1))
+        if not frames:
+            raise ValueError("no audio frames decoded")
+        mono = np.concatenate(frames)
+        sr = container.streams.audio[0].rate
     return _resample(mono.astype(np.float32), int(sr), target_sr)
 
 
@@ -224,11 +224,13 @@ class HybridWhisperTranscriber:
 
         self.device = device or get_device()
         self.decoder_mode = decoder
+        self.device.check_oom_guard(hef_path)
         im = self.device.vdevice.create_infer_model(str(hef_path))
         im.input().set_format_type(FormatType.UINT8)
         im.output().set_format_type(FormatType.FLOAT32)
         cm = im.configure()
         self.device.keep(im, cm)
+        self.device.note_loaded_hef(hef_path)
         self._cm = cm
         self._in_buf = np.zeros(im.input().shape, dtype=np.uint8)
         self._out_buf = np.empty(im.output().shape, dtype=np.float32)
@@ -311,9 +313,6 @@ class HybridWhisperTranscriber:
         return encs, speech_s
 
     def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
-        import torch
-        from transformers.modeling_outputs import BaseModelOutput
-
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
         win = 10 * 16000
@@ -332,6 +331,9 @@ class HybridWhisperTranscriber:
             if self.ct2 is not None:
                 texts.append(self.ct2.decode(enc_out, language=language))
             else:
+                import torch
+                from transformers.modeling_outputs import BaseModelOutput
+
                 ids = self.hf.generate(
                     encoder_outputs=BaseModelOutput(last_hidden_state=torch.from_numpy(enc_out)),
                     language=language, task="transcribe", max_new_tokens=224,
@@ -377,11 +379,13 @@ class HybridTurboEncoder:
         for hp in (Path(hef_a), Path(hef_b)):
             if not hp.exists():
                 raise FileNotFoundError(f"Turbo encoder chunk HEF not found: {hp}")
+            self.device.check_oom_guard(hp)
             im = self.device.vdevice.create_infer_model(str(hp))
             im.input().set_format_type(FormatType.UINT8)
             im.output().set_format_type(FormatType.FLOAT32)
             cm = im.configure()
             self.device.keep(im, cm)
+            self.device.note_loaded_hef(hp)
             in_buf = np.zeros(im.input().shape, dtype=np.uint8)
             out_buf = np.empty(im.output().shape, dtype=np.float32)
             qi = im.input().quant_infos[0]
@@ -463,7 +467,7 @@ class Ct2DecodeTranscriber:
         texts = []
         for blob, spk in zip(encs, speech_s):
             if isinstance(blob, np.ndarray):
-                arr = blob.astype(np.float32, copy=True)
+                arr = np.ascontiguousarray(blob, dtype=np.float32)
             else:
                 arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).copy()
             d = self.hidden_dim if arr.size == 500 * self.hidden_dim else int(arr.size // 500)

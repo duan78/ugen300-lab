@@ -199,6 +199,14 @@ class NpuEmbedder:
         self._m_in = [i for i in im.inputs if i.shape[-1] != dim][0]
         self._h_shape = tuple(int(d) for d in self._h_in.shape)
         self._m_shape = tuple(int(d) for d in self._m_in.shape)
+        if self.native_u8:
+            hs, hz = self._in_q[self._h_in.name]
+            ms, mz = self._in_q[self._m_in.name]
+            self._h_inv_s = np.float32(1.0 / hs)
+            self._h_zp = np.float32(hz)
+            self._m_q_valid = np.uint8(np.clip(np.round(0.0 / ms + mz), 0, 255))
+            self._m_q_pad = np.uint8(np.clip(np.round(-30.0 / ms + mz), 0, 255))
+            self._m_is_2d = int(np.prod(self._m_shape)) == self.seq_len * self.seq_len
         self._h_buf = np.empty(self._h_shape, dtype=buf_dtype)
         self._m_buf = np.empty(self._m_shape, dtype=buf_dtype)
         self._out_buf = np.empty(tuple(int(d) for d in im.output().shape), dtype=buf_dtype)
@@ -251,12 +259,9 @@ class NpuEmbedder:
         mask = np.array(enc.attention_mask, dtype=np.float32)
 
         emb = self._lookup_and_norm(ids, tids)
-        mflat = build_attention_mask(
-            mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
-        )
-        self._fill_inputs(self._h_buf, self._m_buf, emb, mflat)
+        self._fill_inputs(self._h_buf, self._m_buf, emb, mask)
         self._cm.run([self._b], 10000)
-        return mean_pool_l2(self._read_output(self._out_buf), mask)
+        return self._pool_output(self._out_buf, mask)
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         return np.stack([self.embed_one(t) for t in texts], axis=0)
@@ -271,13 +276,14 @@ class NpuEmbedder:
 
         d = max(1, min(int(depth), n))
         self._ensure_pool(d)
+        encs = self._tok.encode_batch(list(texts))
         results: list[Optional[np.ndarray]] = [None] * n
         q: collections.deque[tuple[int, int, np.ndarray, object]] = collections.deque()
         sub = 0
         done = 0
         job_errors: list[Exception] = []  # run_async reports failures ONLY via completion_info.exception
 
-        def on_done(completion_info):
+        def on_done(completion_info=None, **_kw):
             if completion_info is not None and completion_info.exception is not None:
                 job_errors.append(completion_info.exception)
 
@@ -285,15 +291,12 @@ class NpuEmbedder:
             while sub < n and len(q) < d:
                 slot = sub % d
                 b, hb, mb, _ = self._pool[slot]
-                enc = self._tok.encode(texts[sub])
+                enc = encs[sub]
                 ids = np.array(enc.ids, dtype=np.int64)
                 tids = np.array(enc.type_ids, dtype=np.int64)
                 mask = np.array(enc.attention_mask, dtype=np.float32)
                 emb = self._lookup_and_norm(ids, tids)
-                mflat = build_attention_mask(
-                    mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
-                )
-                self._fill_inputs(hb, mb, emb, mflat)
+                self._fill_inputs(hb, mb, emb, mask)
                 self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
                 job = self._cm.run_async([b], on_done)
                 q.append((sub, slot, mask, job))
@@ -303,21 +306,49 @@ class NpuEmbedder:
             if job_errors:
                 raise RuntimeError(f"async embedding job failed: {job_errors[0]}")
             _, _, _, ob = self._pool[slot]
-            results[idx] = mean_pool_l2(self._read_output(ob), mask)
+            results[idx] = self._pool_output(ob, mask)
             done += 1
         return np.stack(results, axis=0)  # type: ignore[arg-type]
 
     def _fill_inputs(self, hb, mb, emb: np.ndarray, mflat: np.ndarray) -> None:
-        """FLOAT32: straight copy. Native UINT8: affine-quantize with the HEF's input qparams
-        (cos vs FLOAT32 measured 1.0 on minilm and e5, bench_embed_native 2027-01-01)."""
+        """FLOAT32: straight copy. Native UINT8: in-place affine quantize + direct binary
+        mask broadcast (avoids allocating a 786 KB float32 mask per text)."""
         if self.native_u8:
-            hs, hz = self._in_q[self._h_in.name]
-            ms, mz = self._in_q[self._m_in.name]
-            np.copyto(hb, np.clip(np.round(emb / hs + hz), 0, 255).astype(np.uint8))
-            np.copyto(mb, np.clip(np.round(mflat / ms + mz), 0, 255).astype(np.uint8))
+            if hasattr(self, "_h_inv_s") and mflat.ndim == 1:
+                emb *= self._h_inv_s
+                emb += self._h_zp
+                np.rint(emb, out=emb)
+                np.clip(emb, 0.0, 255.0, out=emb)
+                np.copyto(hb, emb.astype(np.uint8, copy=False).reshape(self._h_shape))
+                m_row = np.where(mflat[:self.seq_len] > 0.5, self._m_q_valid, self._m_q_pad)
+                if self._m_is_2d:
+                    mb.reshape(self.seq_len, self.seq_len)[:] = m_row[None, :]
+                else:
+                    mb.reshape(1, self.seq_len, self.heads, self.seq_len)[:] = m_row[None, None, None, :]
+            else:
+                hs, hz = self._in_q[self._h_in.name]
+                ms, mz = self._in_q[self._m_in.name]
+                np.copyto(hb, np.clip(np.round(emb / hs + hz), 0, 255).astype(np.uint8))
+                np.copyto(mb, np.clip(np.round(mflat / ms + mz), 0, 255).astype(np.uint8))
         else:
+            if mflat.ndim == 1:
+                mflat = build_attention_mask(
+                    mflat, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
+                )
             np.copyto(hb, emb.reshape(self._h_shape))
             np.copyto(mb, mflat)
+
+    def _pool_output(self, ob: np.ndarray, mask_1d: np.ndarray) -> np.ndarray:
+        """Mean-pool over valid tokens, dequantizing AFTER pooling (128x less float work)."""
+        if self.native_u8:
+            os_, oz = self._out_q
+            h = ob.reshape(self.seq_len, self.dim)
+            m = mask_1d.astype(np.float32)
+            denom = max(1.0, float(m.sum()))
+            pooled = ((h.astype(np.float32) * m[:, None]).sum(axis=0) / denom - np.float32(oz)) * np.float32(os_)
+            norm = float(np.linalg.norm(pooled)) + 1e-12
+            return (pooled / norm).astype(np.float32)
+        return mean_pool_l2(ob.reshape(self.seq_len, self.dim), mask_1d)
 
     def _read_output(self, ob: np.ndarray) -> np.ndarray:
         if self.native_u8:

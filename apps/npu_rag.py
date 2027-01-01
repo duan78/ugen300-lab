@@ -51,13 +51,17 @@ class NpuMiniLMEmbedder:
     default run has no torch dependency at all."""
 
     def __init__(self, vd, hef_path, bc, tables_npz=None, tokenizer_json=None):
+        from ugen300.device import get_device
         from ugen300.embeddings import NpuEmbedder
 
         tables_npz = tables_npz or ROOT / "custom_models/embed_tables/minilm_l6_v2_tables.npz"
         tokenizer_json = tokenizer_json or ROOT / "custom_models/embed_tables/minilm_l6_v2_tokenizer.json"
+        dev = bc.get_device() if hasattr(bc, "get_device") else get_device()
+        if getattr(dev, "_vdevice", None) is None and vd is not None:
+            dev._vdevice = vd
         t0 = time.perf_counter()
         self.eng = NpuEmbedder(hef_path, tables_npz=tables_npz, tokenizer_json=tokenizer_json,
-                               device=bc.get_device() if hasattr(bc, "get_device") else None)
+                               device=dev)
         self.load_s = time.perf_counter() - t0
 
     def embed_one(self, text: str):

@@ -38,17 +38,35 @@ def handshake(socket, headers) -> None:
 
 
 def _read_exact(socket, n: int) -> bytes:
-    buf = b""
-    while len(buf) < n:
-        chunk = socket.recv(n - len(buf))
-        if not chunk:
+    if n == 0:
+        return b""
+    buf = bytearray(n)
+    mv = memoryview(buf)
+    got = 0
+    while got < n:
+        r = socket.recv_into(mv[got:])
+        if r == 0:
             raise ConnectionError("websocket closed")
-        buf += chunk
-    return buf
+        got += r
+    return bytes(buf)
 
 
-def _read_single(socket) -> tuple[int, bytes]:
+def _unmask(payload: bytes, mask: bytes) -> bytes:
+    if not payload:
+        return payload
+    try:
+        import numpy as np
+        arr = np.frombuffer(payload, dtype=np.uint8).copy()
+        m = np.frombuffer(mask, dtype=np.uint8)
+        arr ^= m[np.arange(arr.size) & 3]
+        return arr.tobytes()
+    except ImportError:
+        return bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+
+
+def _read_single(socket, max_bytes: int = 16 * 1024 * 1024) -> tuple[bool, int, bytes]:
     h = _read_exact(socket, 2)
+    fin = bool(h[0] & 0x80)
     opcode = h[0] & 0x0F
     masked = h[1] & 0x80
     length = h[1] & 0x7F
@@ -56,18 +74,21 @@ def _read_single(socket) -> tuple[int, bytes]:
         length = struct.unpack(">H", _read_exact(socket, 2))[0]
     elif length == 127:
         length = struct.unpack(">Q", _read_exact(socket, 8))[0]
+    if length > max_bytes:
+        raise ValueError(f"ws frame too large ({length} > {max_bytes})")
     mask = _read_exact(socket, 4) if masked else None
     payload = _read_exact(socket, length) if length else b""
     if mask:
-        payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
-    return opcode, payload
+        payload = _unmask(payload, mask)
+    return fin, opcode, payload
 
 
 def read_text(socket, max_bytes: int = 16 * 1024 * 1024) -> str:
-    """Read one text message. Answers ping with pong; returns "" on close."""
+    """Read one text message (supports fragmented frames). Answers ping with pong; returns "" on close."""
     parts: list[bytes] = []
+    total = 0
     while True:
-        opcode, payload = _read_single(socket)
+        fin, opcode, payload = _read_single(socket, max_bytes=max(0, max_bytes - total))
         if opcode == 8:  # close
             try:
                 _write_frame(socket, 8, payload[:2])
@@ -80,10 +101,10 @@ def read_text(socket, max_bytes: int = 16 * 1024 * 1024) -> str:
         if opcode == 10:  # pong
             continue
         parts.append(payload)
-        total = sum(len(p) for p in parts)
+        total += len(payload)
         if total > max_bytes:
             raise ValueError(f"ws message too large ({total} > {max_bytes})")
-        if opcode in (1, 2):
+        if fin and opcode in (0, 1, 2):
             break
     return b"".join(parts).decode("utf-8", "replace")
 

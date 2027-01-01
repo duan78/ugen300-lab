@@ -8,6 +8,7 @@ Pure NumPy (zero PyTorch), ready to pair with VisionEngine native uint8/float32 
 """
 from __future__ import annotations
 
+import functools
 from typing import Any, Callable, Sequence
 
 import numpy as np
@@ -101,19 +102,21 @@ def decode_yolo_nms(
         if arr.ndim == 3 and arr.shape[1] == 5 and arr.shape[-1] != 5:
             arr = arr.transpose(0, 2, 1)
         if arr.ndim == 3 and arr.shape[-1] >= 5:
-            for cls_id in range(arr.shape[0]):
-                for box in arr[cls_id]:
-                    score = float(box[4])
-                    if score < score_thresh:
-                        continue
+            cls_ids, box_ids = np.where(arr[:, :, 4] >= score_thresh)
+            if cls_ids.size:
+                matched = arr[cls_ids, box_ids]
+                scores_m = matched[:, 4]
+                order = np.argsort(-scores_m)
+                for k in order:
+                    cid = int(cls_ids[k])
+                    box = matched[k]
                     y1, x1, y2, x2 = float(box[0]) * h, float(box[1]) * w, float(box[2]) * h, float(box[3]) * w
                     dets.append({
-                        "class_id": cls_id,
-                        "label": labels[cls_id] if labels and cls_id < len(labels) else str(cls_id),
-                        "score": round(score, 4),
+                        "class_id": cid,
+                        "label": labels[cid] if labels and cid < len(labels) else str(cid),
+                        "score": round(float(box[4]), 4),
                         "bbox": [round(x1, 1), round(y1, 1), round(x2, 1), round(y2, 1)],
                     })
-            dets.sort(key=lambda d: d["score"], reverse=True)
             return dets
 
     # Ragged object array: one (N_c, 5) array per class
@@ -199,13 +202,16 @@ def tile_blend(
 
     for y in ys:
         for x in xs:
-            tile = image[y : y + th, x : x + tw]
-            if tile.shape[0] < th or tile.shape[1] < tw:
-                pad = np.zeros((th, tw, image.shape[2]), dtype=image.dtype)
-                pad[: tile.shape[0], : tile.shape[1]] = tile
-                tile = pad
-            res = tile_fn(tile).astype(np.float32)
             oy, ox = int(round(y * scale_h)), int(round(x * scale_w))
+            if y == 0 and x == 0:
+                res = out0.astype(np.float32, copy=False)
+            else:
+                tile = image[y : y + th, x : x + tw]
+                if tile.shape[0] < th or tile.shape[1] < tw:
+                    pad = np.zeros((th, tw, image.shape[2]), dtype=image.dtype)
+                    pad[: tile.shape[0], : tile.shape[1]] = tile
+                    tile = pad
+                res = tile_fn(tile).astype(np.float32, copy=False)
             rh = min(res.shape[0], oh - oy)
             rw = min(res.shape[1], ow - ox)
             acc[oy : oy + rh, ox : ox + rw] += res[:rh, :rw] * mask[:rh, :rw]
@@ -295,24 +301,27 @@ def decode_yolov8_pose(outputs: dict, img_hw: tuple[int, int], conf_thresh: floa
         cy = (gy.ravel() * stride)
 
         scores = _sigmoid(cls_s.reshape(-1)) if float(cls_s.max()) > 1.5 else cls_s.reshape(-1)
-        d = box_d.reshape(-1, 4, _POSE_REG_MAX + 1)
-        dist = _softmax(d, axis=-1) * np.arange(_POSE_REG_MAX + 1, dtype=np.float32)
-        dist = dist.sum(axis=-1) * stride  # (N, 4) l,t,r,b
-        l, t, r, b = dist[:, 0], dist[:, 1], dist[:, 2], dist[:, 3]
-        xyxy = np.stack([cx - l, cy - t, cx + r, cy + b], axis=1)
-
-        k = kpts.reshape(-1, _POSE_NKEYPOINTS, 3).copy()
-        if float(np.abs(k[:, :, :2]).max()) > 2.0:
-            k[:, :, :2] = _sigmoid(k[:, :, :2])
-        k[:, :, 0] = stride * (2.0 * k[:, :, 0] - 0.5) + cx[:, None]
-        k[:, :, 1] = stride * (2.0 * k[:, :, 1] - 0.5) + cy[:, None]
-
-        keep = scores > 0.05
+        keep = scores >= conf_thresh
         if not keep.any():
             continue
-        det_boxes.append(xyxy[keep])
-        det_scores.append(scores[keep])
-        det_kpts.append(k[keep])
+        idx = np.where(keep)[0]
+        cx_k = cx[idx]
+        cy_k = cy[idx]
+        d = box_d.reshape(-1, 4, _POSE_REG_MAX + 1)[idx]
+        dist = _softmax(d, axis=-1) * np.arange(_POSE_REG_MAX + 1, dtype=np.float32)
+        dist = dist.sum(axis=-1) * stride  # (K, 4) l,t,r,b
+        l, t, r, b = dist[:, 0], dist[:, 1], dist[:, 2], dist[:, 3]
+        xyxy = np.stack([cx_k - l, cy_k - t, cx_k + r, cy_k + b], axis=1)
+
+        k = kpts.reshape(-1, _POSE_NKEYPOINTS, 3)[idx].copy()
+        if float(np.abs(k[:, :, :2]).max()) > 2.0:
+            k[:, :, :2] = _sigmoid(k[:, :, :2])
+        k[:, :, 0] = stride * (2.0 * k[:, :, 0] - 0.5) + cx_k[:, None]
+        k[:, :, 1] = stride * (2.0 * k[:, :, 1] - 0.5) + cy_k[:, None]
+
+        det_boxes.append(xyxy)
+        det_scores.append(scores[idx])
+        det_kpts.append(k)
     if not det_boxes:
         return []
     boxes = np.concatenate(det_boxes)
@@ -336,6 +345,19 @@ def decode_yolov8_pose(outputs: dict, img_hw: tuple[int, int], conf_thresh: floa
 
 _SCRFD_STRIDES = (8, 16, 32)
 _SCRFD_ANCHORS = 2
+_SCRFD_ANCHOR_CACHE: dict[tuple[int, int, int], np.ndarray] = {}
+
+
+def _scrfd_anchors(in_h: int, in_w: int, s: int) -> np.ndarray:
+    key = (in_h, in_w, s)
+    ac = _SCRFD_ANCHOR_CACHE.get(key)
+    if ac is None:
+        h, w = in_h // s, in_w // s
+        ys, xs = np.mgrid[0:h, 0:w]
+        ac = np.stack([xs, ys], -1).reshape(-1, 2).astype(np.float32) * s
+        ac = np.repeat(ac, _SCRFD_ANCHORS, axis=0)
+        _SCRFD_ANCHOR_CACHE[key] = ac
+    return ac
 
 
 def decode_scrfd(outputs: dict, img_hw: tuple[int, int], input_hw: tuple[int, int],
@@ -365,15 +387,12 @@ def decode_scrfd(outputs: dict, img_hw: tuple[int, int], input_hw: tuple[int, in
         sc = layers[(s, "score")].reshape(-1)
         if logits:
             sc = _sigmoid(sc)
-        h, w = in_h // s, in_w // s
-        ys, xs = np.mgrid[0:h, 0:w]
-        ac = np.stack([xs, ys], -1).reshape(-1, 2).astype(np.float32) * s
-        ac = np.repeat(ac, _SCRFD_ANCHORS, axis=0)
-        bb = layers[(s, "bbox")].reshape(-1, 4) * s
-        kp = layers[(s, "kps")].reshape(-1, 5, 2) * s
         idx = np.where(sc >= conf_thresh)[0]
         if idx.size == 0:
             continue
+        ac = _scrfd_anchors(in_h, in_w, s)
+        bb = layers[(s, "bbox")].reshape(-1, 4) * s
+        kp = layers[(s, "kps")].reshape(-1, 5, 2) * s
         a = ac[idx]
         b = np.stack([a[:, 0] - bb[idx, 0], a[:, 1] - bb[idx, 1],
                       a[:, 0] + bb[idx, 2], a[:, 1] + bb[idx, 3]], axis=1)
@@ -415,10 +434,16 @@ def arcface_align(image_rgb: "np.ndarray", kps: Sequence[Sequence[float]]) -> "n
     return cv2.warpAffine(image_rgb, M, (112, 112), borderValue=0)
 
 
+@functools.lru_cache(maxsize=4)
+def _load_ocr_dict_cached(path_str: str) -> tuple[str, ...]:
+    with open(path_str, encoding="utf-8") as f:
+        chars = [line.rstrip("\n") for line in f]
+    return ("<blank>", *chars, " ")
+
+
 def load_ocr_dict(path) -> list:
-    """PaddleOCR charset: index 0 = CTC blank, then the dict lines, last = space."""
-    chars = [line.rstrip("\n") for line in open(path, encoding="utf-8")]
-    return ["<blank>"] + chars + [" "]
+    """PaddleOCR charset: index 0 = CTC blank, then the dict lines, last = space (cached)."""
+    return list(_load_ocr_dict_cached(str(path)))
 
 
 def ocr_db_boxes(prob: "np.ndarray", thresh: float = 0.3, box_thresh: float = 0.5,
@@ -447,9 +472,10 @@ def ocr_db_boxes(prob: "np.ndarray", thresh: float = 0.3, box_thresh: float = 0.
 
 
 def ocr_ctc_decode(logits: "np.ndarray", charset: Sequence[str]) -> tuple:
-    """(T, C) logits -> (text, mean_conf): greedy, dedup, blank-drop."""
-    idx = np.asarray(logits).argmax(axis=1)
-    probs = np.asarray(logits).max(axis=1)
+    """(T, C) logits -> (text, mean_conf): greedy, dedup, blank-drop (single pass)."""
+    arr = np.asarray(logits)
+    idx = arr.argmax(axis=1)
+    probs = arr[np.arange(idx.shape[0]), idx]
     chars, confs, prev = [], [], -1
     for i, p in zip(idx, probs):
         if int(i) != prev and int(i) != 0:

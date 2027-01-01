@@ -20,23 +20,26 @@ from __future__ import annotations
 
 import argparse
 import base64
+import http.client
 import json
 import os
 import socket
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
-from .device import ROOT
+from .device import ROOT, exit_now
 
 MAX_BODY_BYTES = 32 * 1024 * 1024
 
 
 class _ShardHandler(BaseHTTPRequestHandler):
-    engine_state: dict[str, Any] = {}
+    disable_nagle_algorithm = True
+    protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):  # noqa: A002 - silence default stderr spam
         pass
@@ -66,7 +69,7 @@ class _ShardHandler(BaseHTTPRequestHandler):
                 return
             req = json.loads(self.rfile.read(n).decode("utf-8"))
             img_raw = base64.b64decode(str(req.get("image_b64", ""))) if req.get("image_b64") else None
-            state = _ShardHandler.engine_state
+            state = self.server.engine_state  # type: ignore[attr-defined]
             with state["lock"]:
                 res = state["impl"](req, state["dev"], state["engines"], img_raw=img_raw)
                 res.setdefault("task", str(req.get("task") or "detect"))
@@ -78,6 +81,11 @@ class _ShardHandler(BaseHTTPRequestHandler):
 
 def make_shard_server(port: int = 0, group_id: Optional[str] = None, host: str = "127.0.0.1") -> "ThreadingHTTPServer":
     """Build (not serve) one shard HTTP server; returns it with .server_address bound."""
+    try:
+        import faulthandler
+        faulthandler.enable(all_threads=True)
+    except Exception:  # noqa: BLE001
+        pass
     if group_id:
         os.environ["UGEN_GROUP_ID"] = group_id  # read by UGenDevice BEFORE the VDevice opens
     from .device import get_device
@@ -85,13 +93,13 @@ def make_shard_server(port: int = 0, group_id: Optional[str] = None, host: str =
 
     dev = get_device()
     dev.open()
-    _ShardHandler.engine_state = {
+    srv = ThreadingHTTPServer((host, port), _ShardHandler)
+    srv.engine_state = {  # type: ignore[attr-defined]
         "dev": dev,
         "engines": {},
         "impl": _vision_task_impl,
         "lock": threading.Lock(),  # one request at a time per shard (per-device share)
     }
-    srv = ThreadingHTTPServer((host, port), _ShardHandler)
     return srv
 
 
@@ -100,12 +108,18 @@ def run_shard(port: int = 0, group_id: Optional[str] = None, host: str = "127.0.
     srv = make_shard_server(port=port, group_id=group_id, host=host)
     bound = srv.server_address[1]
     print(f"[vision-shard] pid={os.getpid()} group_id={group_id or 'default'} port={bound}", flush=True)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if not srv.engine_state["dev"].mock:  # type: ignore[attr-defined]
+            exit_now(0)
     return bound
 
 
 class ShardDispatcher:
-    """Round-robin client over N shard URLs; per-shard lock (each shard is single-request)."""
+    """First-idle / round-robin client over N shard URLs with HTTP/1.1 keep-alive."""
 
     def __init__(self, urls: list[str], timeout_s: float = 60.0) -> None:
         if not urls:
@@ -113,28 +127,67 @@ class ShardDispatcher:
         self.urls = list(urls)
         self.timeout_s = timeout_s
         self._locks = [threading.Lock() for _ in self.urls]
+        self._conns: list[Optional[http.client.HTTPConnection]] = [None] * len(self.urls)
+        self._parsed = [urllib.parse.urlparse(u) for u in self.urls]
         self._i = 0
         self._i_lock = threading.Lock()
 
-    def _post(self, url: str, payload: dict) -> dict:
+    def _get_conn(self, idx: int) -> http.client.HTTPConnection:
+        conn = self._conns[idx]
+        if conn is None:
+            p = self._parsed[idx]
+            conn = http.client.HTTPConnection(p.hostname or "127.0.0.1", p.port or 80, timeout=self.timeout_s)
+            self._conns[idx] = conn
+        return conn
+
+    def _post(self, idx: int, payload: dict) -> dict:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(f"{url}/infer", data=body,
-                                     headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=self.timeout_s) as r:
-            return json.loads(r.read().decode("utf-8"))
+        headers = {"Content-Type": "application/json", "Connection": "keep-alive"}
+        path = (self._parsed[idx].path.rstrip("/") or "") + "/infer"
+        for attempt in range(2):
+            conn = self._get_conn(idx)
+            try:
+                conn.request("POST", path, body=body, headers=headers)
+                resp = conn.getresponse()
+                raw = resp.read()
+                if resp.status >= 400:
+                    raise urllib.error.HTTPError(self.urls[idx] + path, resp.status, resp.reason, resp.headers, None)
+                return json.loads(raw.decode("utf-8"))
+            except (http.client.HTTPException, OSError):
+                try:
+                    conn.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._conns[idx] = None
+                if attempt == 1:
+                    raise
+        raise RuntimeError("unreachable")
 
     def infer(self, payload: dict) -> tuple[dict, int]:
-        """Send one request to the next shard; on connection error, fail over to the others."""
+        """Prefer an idle shard (non-blocking try-lock); fall back to round-robin + failover."""
         errors: list[str] = []
-        for _ in range(len(self.urls)):
-            with self._i_lock:
-                idx = self._i
-                self._i = (self._i + 1) % len(self.urls)
-            try:
-                with self._locks[idx]:
-                    return self._post(self.urls[idx], payload), idx
-            except (urllib.error.URLError, socket.timeout, ConnectionError, OSError) as e:
-                errors.append(f"{self.urls[idx]}: {type(e).__name__}")
+        n = len(self.urls)
+        with self._i_lock:
+            start = self._i
+            self._i = (self._i + 1) % n
+        # First pass: grab the first idle shard without blocking
+        for offset in range(n):
+            idx = (start + offset) % n
+            if self._locks[idx].acquire(blocking=False):
+                try:
+                    return self._post(idx, payload), idx
+                except (urllib.error.URLError, http.client.HTTPException, socket.timeout, ConnectionError, OSError) as e:
+                    errors.append(f"{self.urls[idx]}: {type(e).__name__}")
+                finally:
+                    self._locks[idx].release()
+        # Second pass: all shards were busy (or failed); block in round-robin order
+        for offset in range(n):
+            idx = (start + offset) % n
+            with self._locks[idx]:
+                try:
+                    return self._post(idx, payload), idx
+                except (urllib.error.URLError, http.client.HTTPException, socket.timeout, ConnectionError, OSError) as e:
+                    errors.append(f"{self.urls[idx]}: {type(e).__name__}")
         raise RuntimeError("all shards failed: " + " | ".join(errors))
 
     def wait_healthy(self, deadline_s: float = 30.0) -> list[int]:
@@ -154,6 +207,21 @@ class ShardDispatcher:
             if len(ok) < len(self.urls):
                 time.sleep(0.3)
         return ok
+
+    def close(self) -> None:
+        for i, conn in enumerate(self._conns):
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:  # noqa: BLE001
+                    pass
+                self._conns[i] = None
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def main() -> None:

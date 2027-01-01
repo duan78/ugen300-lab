@@ -32,6 +32,12 @@ def log(msg: str) -> None:
 
 
 def usb_restart() -> str:
+    if os.name != "nt":
+        sh = ROOT / "scripts" / "linux" / "recover_ugen300.sh"
+        if not sh.exists():
+            return f"skip ({sh.name} missing)"
+        r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=120)
+        return (r.stdout + r.stderr).strip()[-200:] or "done"
     ps1 = ROOT / "scripts" / "restart_device.ps1"
     if not ps1.exists():
         return f"skip ({ps1.name} missing)"
@@ -69,7 +75,8 @@ def main() -> None:
                 log(f"{deaths} consecutive early deaths -> USB device restart: {usb_restart()}")
                 time.sleep(5)
         else:
-            deaths = 0  # a healthy run resets the early-death counter
+            deaths = 0  # a healthy run resets the early-death counter and backoff
+            backoff = 2.0
         time.sleep(min(backoff, BACKOFF_MAX_S))
         backoff = min(backoff * 2, BACKOFF_MAX_S)
 

@@ -68,7 +68,8 @@ class PayloadArena:
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._free: list[tuple[int, int]] = []
-        self._live: dict[int, int] = {}  # offset -> nbytes (live blocks; descriptors are opaque)
+        self._live: dict[int, tuple[int, int]] = {}  # offset -> (nbytes, gen)
+        self._gen = 0
         self.stats = {"puts": 0, "put_mb": 0.0, "gets": 0, "releases": 0, "full_waits": 0, "fallbacks": 0}
         if create:
             self._shm = cls(create=True, size=int(size_mb * 1024 * 1024), name=name)
@@ -124,11 +125,12 @@ class PayloadArena:
                 self._cond.wait(timeout=remaining)
                 off = self._first_fit(need)
             self._free.remove((off, need))
-            self._live[off] = n
+            gen = self._gen
+            self._live[off] = (n, gen)
             self.stats["puts"] += 1
             self.stats["put_mb"] = round(self.stats["put_mb"] + n / 1048576.0, 3)
         self._buf[off:off + n] = mv
-        return {"shm": self.name, "off": off, "n": n}
+        return {"shm": self.name, "off": off, "n": n, "gen": gen}
 
     def get(self, desc: dict) -> memoryview:
         """Zero-copy read view of a descriptor's bytes (call .copy()/bytes() to own them)."""
@@ -153,18 +155,25 @@ class PayloadArena:
         return self.put(arr)
 
     def release(self, desc: dict) -> None:
-        off, need = int(desc["off"]), int(desc["n"])
-        need = max(ALIGN, ((need + ALIGN - 1) // ALIGN) * ALIGN)
+        off, n = int(desc["off"]), int(desc["n"])
+        gen = desc.get("gen")
+        need = max(ALIGN, ((n + ALIGN - 1) // ALIGN) * ALIGN)
         with self._cond:
-            self._live.pop(off, None)
+            entry = self._live.get(off)
+            if entry is None:
+                return  # already released or invalidated by free_all()
+            live_n, live_gen = entry
+            if (gen is not None and gen != live_gen) or live_n != n:
+                return  # stale descriptor from before free_all()
+            del self._live[off]
             self._free.append((off, need))
-            self._free.sort()
             self._merge_free()
             self.stats["releases"] += 1
             self._cond.notify_all()
 
     def free_all(self) -> None:
         with self._cond:
+            self._gen += 1
             self._live.clear()
             self._free = [(0, self.size)]
             self._cond.notify_all()
@@ -173,17 +182,16 @@ class PayloadArena:
         with self._lock:
             s = dict(self.stats)
             s["live_blocks"] = len(self._live)
-            s["live_mb"] = round(sum(self._live.values()) / 1048576.0, 3)
+            s["live_mb"] = round(sum(n for n, _ in self._live.values()) / 1048576.0, 3)
             return s
 
     # -- internals -----------------------------------------------------------
     def _first_fit(self, need: int) -> Optional[int]:
-        for off, size in self._free:
+        for i, (off, size) in enumerate(self._free):
             if size >= need:
                 if size > need:
-                    # split the tail back into the free list
-                    self._free[self._free.index((off, size))] = (off, need)
-                    self._free.insert(self._free.index((off, need)) + 1, (off + need, size - need))
+                    self._free[i] = (off, need)
+                    self._free.insert(i + 1, (off + need, size - need))
                 return off
         return None
 

@@ -16,6 +16,7 @@ Architecture: Supervisor (HTTP server) + 1 isolated NPU Worker subprocess.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import queue
@@ -95,16 +96,19 @@ _EXIT_CAUSES = {
 }
 
 
-def _worker_exit_cause(proc) -> str:
+def _worker_exit_cause(proc, stderr_tail: Optional[list[str]] = None) -> str:
     rc = proc.poll() if proc is not None else None
     if rc is None or rc == 0:
         return "worker exited unexpectedly"
     cause = _EXIT_CAUSES.get(rc)
     tail = ""
-    try:
-        tail = ("".join(proc.stderr or []) if hasattr(proc.stderr, "__iter__") and not isinstance(proc.stderr, str) else "")[-300:]
-    except Exception:  # noqa: BLE001 — diagnostics only
-        pass
+    if stderr_tail:
+        tail = "\n".join(stderr_tail[-12:])[-600:]
+    else:
+        try:
+            tail = ("".join(proc.stderr or []) if hasattr(proc.stderr, "__iter__") and not isinstance(proc.stderr, str) else "")[-300:]
+        except Exception:  # noqa: BLE001 — diagnostics only
+            pass
     msg = f"worker died with exit code {rc}"
     if cause:
         msg += f" — {cause}"
@@ -378,6 +382,8 @@ def _encode_image_b64(arr, fmt: str = "png") -> str:
     a = np.asarray(arr)
     if a.dtype != np.uint8:
         a = np.clip(a, 0, 255).astype(np.uint8)
+    if a.ndim == 3 and a.shape[2] == 3:
+        a = cv2.cvtColor(a, cv2.COLOR_RGB2BGR)  # PIL decodes RGB; cv2.imencode expects BGR
     fmt = str(fmt or "png").lower()
     ext, params = ".png", []
     if fmt in ("jpeg", "jpg"):
@@ -701,7 +707,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         if out_arr.dtype != np.uint8:
             qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
             if qp is not None:
-                from .postprocess import dequantize
+                from .vision import dequantize
 
                 out_arr = dequantize(out_arr, qp[0], qp[1])
         out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
@@ -720,7 +726,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         if out_arr.dtype != np.uint8:
             qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
             if qp is not None:
-                from .postprocess import dequantize
+                from .vision import dequantize
 
                 out_arr = dequantize(out_arr, qp[0], qp[1])
         out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
@@ -1253,7 +1259,11 @@ def _worker_main(
                     if isinstance(stop, str):
                         stop = [stop] if stop else []
                     if req.get("json_mode"):
-                        last_user = str(req["messages"][-1].get("content", ""))
+                        msgs = req.get("messages") or []
+                        if not msgs:
+                            send({"event": "error", "error": "messages must be non-empty in json_mode"})
+                            continue
+                        last_user = str(msgs[-1].get("content", ""))
                         if req.get("prefill_json", False):
                             res = engine.generate_json_prefilled(
                                 last_user,
@@ -1271,7 +1281,11 @@ def _worker_main(
                         send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res})
                     else:
                         splitter = ThinkSplitter()
-                        scrubber = StopTokenFilter(list(engine.default_stop_tokens) + list(stop or []))
+                        stop_list = list(engine.default_stop_tokens) + list(stop or [])
+                        scrubbers = {
+                            "reasoning": StopTokenFilter(stop_list),
+                            "content": StopTokenFilter(stop_list),
+                        }
                         for chunk in engine.stream(
                             req["messages"],
                             max_tokens=int(req.get("max_tokens", 256)),
@@ -1282,13 +1296,17 @@ def _worker_main(
                             tools=req.get("tools"),
                         ):
                             for kind, text in splitter.feed(chunk):
-                                clean = scrubber.feed(text)
+                                clean = scrubbers[kind].feed(text)
                                 if clean:
                                     send({"event": "chunk", "kind": kind, "delta": clean})
                         for kind, text in splitter.flush():
-                            clean = scrubber.feed(text) + scrubber.flush()
+                            clean = scrubbers[kind].feed(text)
                             if clean:
                                 send({"event": "chunk", "kind": kind, "delta": clean})
+                        for kind, sc in scrubbers.items():
+                            tail = sc.flush()
+                            if tail:
+                                send({"event": "chunk", "kind": kind, "delta": tail})
                         send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
                     # response delivered over IPC: flush any deferred KV snapshot build NOW.
                     # The worker owns the GIL, so the supervisor's HTTP close is unaffected and
@@ -1346,6 +1364,11 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
     crashes when a VDevice is open in the same process (verified 2026-12-31), so audio runs
     here while the NPU worker keeps the module. JSON-lines IPC on stdin/stdout, os._exit only."""
     try:
+        import faulthandler
+        faulthandler.enable(all_threads=True)
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         signal.signal(signal.SIGINT, signal.SIG_IGN)
     except (ValueError, OSError):  # noqa: BLE001
         pass
@@ -1375,6 +1398,7 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
         os._exit(1)
 
     try:
+        extra_arenas: dict[str, Any] = {}
         for line in sys.stdin:
             line = line.strip()
             if not line:
@@ -1385,6 +1409,10 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                 send({"event": "error", "error": "bad json"})
                 continue
             if req.get("cmd") == "shutdown":
+                for a_ in extra_arenas.values():
+                    a_.close()
+                if arena is not None:
+                    arena.close()
                 send({"event": "bye"})
                 os._exit(0)
             elif req.get("cmd") == "transcribe":
@@ -1393,8 +1421,11 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
 
                     from .transcribe import load_audio
 
-                    pcm = load_audio(base64.b64decode(req.get("audio_b64", "")),
-                                     str(req.get("filename") or "audio.wav"))
+                    if req.get("audio_shm") and arena is not None:
+                        audio = bytes(arena.get(req["audio_shm"]))
+                    else:
+                        audio = base64.b64decode(req.get("audio_b64", ""))
+                    pcm = load_audio(audio, str(req.get("filename") or "audio.wav"))
                     res = tr.transcribe(pcm, language=str(req.get("language") or "fr"))
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
@@ -1408,27 +1439,22 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                     if enc_shm:
                         import numpy as np
 
-                        extra_arenas: dict[str, Any] = {}
                         encs = []
-                        try:
-                            for d in enc_shm:
-                                sname = d.get("shm")
-                                if arena is not None and sname == arena.name:
-                                    src = arena
-                                else:
-                                    src = extra_arenas.get(sname)
-                                    if src is None and sname:
-                                        src = attach_arena(sname)
-                                        if src is not None:
-                                            extra_arenas[sname] = src
-                                if src is None:
-                                    raise RuntimeError(f"cannot attach shm arena {sname!r}")
-                                # .copy() is REQUIRED: encs outlive the arena view (CT2 StorageView
-                                # keeps them for the whole decode) — Z1 keeps this copy deliberate
-                                encs.append(np.frombuffer(src.get(d), dtype=np.float32).copy())
-                        finally:
-                            for a_ in extra_arenas.values():
-                                a_.close()
+                        for d in enc_shm:
+                            sname = d.get("shm")
+                            if arena is not None and sname == arena.name:
+                                src = arena
+                            else:
+                                src = extra_arenas.get(sname)
+                                if src is None and sname:
+                                    src = attach_arena(sname)
+                                    if src is not None:
+                                        extra_arenas[sname] = src
+                            if src is None:
+                                raise RuntimeError(f"cannot attach shm arena {sname!r}")
+                            # .copy() is REQUIRED: encs outlive the arena view (CT2 StorageView
+                            # keeps them for the whole decode) — Z1 keeps this copy deliberate
+                            encs.append(np.frombuffer(src.get(d), dtype=np.float32).copy())
                     else:
                         encs = req.get("enc") or []
                     res = tr.decode_windows(
@@ -1577,7 +1603,7 @@ class WorkerSupervisor:
                 f"NPU worker did not answer within {timeout_s:.0f}s (stalled generation or wedged USB)"
             )
         if line is None:
-            raise RuntimeError(_worker_exit_cause(self._proc))
+            raise RuntimeError(_worker_exit_cause(self._proc, self._stderr_tail))
         return line
 
     def _stop_worker_unlocked(self) -> None:
@@ -1865,7 +1891,9 @@ class WorkerSupervisor:
             "cmd": "vlm_analyze", "question": question,
             "max_tokens": max_tokens, "temperature": temperature, "reuse_hot": bool(reuse_hot),
         }
-        desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
+        desc = self._put_rgb(image_b64)
+        if desc is None and image_b64:
+            desc = self._put_payload(base64.b64decode(image_b64))
         if desc is not None:
             payload["img_shm"] = desc
         else:
@@ -1981,7 +2009,6 @@ class WorkerSupervisor:
         process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
         import base64
 
-        audio_b64 = base64.b64encode(audio).decode("ascii")
         timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
 
         if self.stt_backend in ("npu-ct2", "npu-turbo-ct2"):
@@ -2008,7 +2035,7 @@ class WorkerSupervisor:
             if audio_desc is not None:
                 enc_payload["audio_shm"] = audio_desc
             else:
-                enc_payload["audio_b64"] = audio_b64
+                enc_payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
 
             win_q: queue.Queue[Optional[dict[str, Any]]] = queue.Queue()
             dec_results: list[tuple[int, str]] = []
@@ -2101,45 +2128,49 @@ class WorkerSupervisor:
             }
 
         if self._stt_proc is not None:
-            with self._stt_lock:
-                if self._stt_proc.poll() is not None:
-                    self._spawn_stt_worker_unlocked()
-                assert self._stt_proc and self._stt_proc.stdin
-                payload = {
-                    "cmd": "transcribe",
-                    "audio_b64": base64.b64encode(audio).decode("ascii"),
-                    "filename": filename,
-                    "language": language,
-                }
-                timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
-                self._stt_proc.stdin.write(json.dumps(payload) + "\n")
-                self._stt_proc.stdin.flush()
-                try:
-                    line = self._stt_q.get(timeout=timeout_s)
-                except queue.Empty:
-                    raise WorkerTimeout(f"STT worker did not answer within {timeout_s:.0f}s")
-                msg = json.loads(line) if line else {}
+            audio_desc = self._put_payload(audio)
+            payload: dict[str, Any] = {"cmd": "transcribe", "filename": filename, "language": language}
+            if audio_desc is not None:
+                payload["audio_shm"] = audio_desc
+            else:
+                payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
+            try:
+                with self._stt_lock:
+                    if self._stt_proc.poll() is not None:
+                        self._spawn_stt_worker_unlocked()
+                    assert self._stt_proc and self._stt_proc.stdin
+                    self._stt_proc.stdin.write(json.dumps(payload) + "\n")
+                    self._stt_proc.stdin.flush()
+                    try:
+                        line = self._stt_q.get(timeout=timeout_s)
+                    except queue.Empty:
+                        raise WorkerTimeout(f"STT worker did not answer within {timeout_s:.0f}s")
+                    msg = json.loads(line) if line else {}
+                    if msg.get("event") != "transcription":
+                        raise RuntimeError(msg.get("error", "transcription failed"))
+                    return msg
+            finally:
+                self._release_payload(audio_desc)
+
+        # npu-hybrid / mock: inside the NPU worker (which owns the VDevice)
+        audio_desc = self._put_payload(audio)
+        payload = {"cmd": "transcribe", "filename": filename, "language": language}
+        if audio_desc is not None:
+            payload["audio_shm"] = audio_desc
+        else:
+            payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
+        try:
+            with self._lock:
+                self._ensure_worker_unlocked()
+                assert self._proc and self._proc.stdin
+                self._proc.stdin.write(json.dumps(payload) + "\n")
+                self._proc.stdin.flush()
+                msg = json.loads(self._read_line(timeout_s=timeout_s))
                 if msg.get("event") != "transcription":
                     raise RuntimeError(msg.get("error", "transcription failed"))
                 return msg
-
-        # npu-hybrid / mock: inside the NPU worker (which owns the VDevice)
-        with self._lock:
-            self._ensure_worker_unlocked()
-            assert self._proc and self._proc.stdin
-            payload = {
-                "cmd": "transcribe",
-                "audio_b64": base64.b64encode(audio).decode("ascii"),
-                "filename": filename,
-                "language": language,
-            }
-            timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
-            self._proc.stdin.write(json.dumps(payload) + "\n")
-            self._proc.stdin.flush()
-            msg = json.loads(self._read_line(timeout_s=timeout_s))
-            if msg.get("event") != "transcription":
-                raise RuntimeError(msg.get("error", "transcription failed"))
-            return msg
+        finally:
+            self._release_payload(audio_desc)
 
     def _put_payload(self, data: bytes) -> Optional[dict[str, Any]]:
         """V5: copy bytes into the shared arena; None -> caller falls back to base64."""
@@ -2228,12 +2259,19 @@ class WorkerSupervisor:
                 if not finished and self._proc is not None and self._proc.poll() is None:
                     self.abort()
                     deadline = time.monotonic() + 3.0
+                    drained = False
                     try:
-                        while time.monotonic() < deadline:
-                            ev = json.loads(self._read_line(GEN_LINE_STALL_TIMEOUT_S)).get("event")
+                        while True:
+                            rem = deadline - time.monotonic()
+                            if rem <= 0:
+                                break
+                            ev = json.loads(self._read_line(max(0.05, rem))).get("event")
                             if ev in ("done", "error"):
+                                drained = True
                                 break
                     except Exception:  # noqa: BLE001
+                        drained = False
+                    if not drained:
                         self._stop_worker_unlocked()
 
     def shutdown(self) -> None:
@@ -2302,6 +2340,8 @@ def create_server(
     )
 
     class Handler(BaseHTTPRequestHandler):
+        disable_nagle_algorithm = True
+
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A002
             pass
 
@@ -2315,7 +2355,7 @@ def create_server(
             if not api_key or not self.path.startswith("/v1/"):
                 return True
             auth = self.headers.get("Authorization", "")
-            return auth == f"Bearer {api_key}"
+            return hmac.compare_digest(auth, f"Bearer {api_key}")
 
         def _send_json(self, code: int, obj: Any) -> None:
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -2397,10 +2437,10 @@ def create_server(
                                 ws.write_json(self.connection, {"event": "error", "error": f"unknown type: {kind!r} (vision|stt|chat|abort)"})
                         except ModelNotFoundError as e:
                             ws.write_json(self.connection, {"event": "error", "error": str(e), "code": "model_not_found"})
-                        except RuntimeError as e:
-                            ws.write_json(self.connection, {"event": "error", "error": str(e)})
                         except WorkerTimeout as e:
                             ws.write_json(self.connection, {"event": "error", "error": str(e), "code": "timeout"})
+                        except RuntimeError as e:
+                            ws.write_json(self.connection, {"event": "error", "error": str(e)})
                 except (ConnectionError, OSError, BrokenPipeError):
                     pass  # client hung up
                 finally:
@@ -2530,6 +2570,8 @@ def create_server(
                                                             if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
                 except ModelNotFoundError as e:
                     self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                except WorkerTimeout as e:
+                    self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
                 except RuntimeError as e:
                     # worker-level typed errors (e.g. "no VLM resident") -> 409, not a crash
                     self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
@@ -2548,6 +2590,8 @@ def create_server(
                                           "finish_reason": res.get("finish_reason", "stop"),
                                           "ugen300_stats": {k: v for k, v in res.items()
                                                             if k in ("ttft_ms", "total_ms", "output_tokens")}})
+                except WorkerTimeout as e:
+                    self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
                 except RuntimeError as e:
                     self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
                 except Exception as e:  # noqa: BLE001
@@ -2744,6 +2788,9 @@ def create_server(
                     return
                 except WorkerTimeout as e:
                     self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
+                    return
+                except RuntimeError as e:
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                     return
 
             self._send_json(404, {"error": "not found"})

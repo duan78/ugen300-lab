@@ -102,6 +102,16 @@ class TestLLMEngineMock(unittest.TestCase):
         tail = self.eng._try_incremental(nxt)
         self.assertEqual(tail, [{"role": "user", "content": "And now?"}])
 
+    def test_incremental_two_turn_stream(self):
+        """Regression for 9c11548: normal turn 1 must preserve _last_messages for turn 2."""
+        m1 = [{"role": "user", "content": "Hello"}]
+        ans1 = "".join(self.eng.stream(m1, max_tokens=8)).strip()
+        self.assertIsNotNone(self.eng._last_messages)
+        self.assertIsNotNone(self.eng._last_raw_answer)
+        m2 = m1 + [{"role": "assistant", "content": ans1}, {"role": "user", "content": "Follow up?"}]
+        list(self.eng.stream(m2, max_tokens=8))
+        self.assertTrue(self.eng.last_stats["incremental_prefill"])
+
     def test_incremental_rejects_wrong_history(self):
         self.eng._context_dirty = False
         self.eng._last_messages = [{"role": "user", "content": "A"}]
@@ -1347,6 +1357,7 @@ class TestIpcArena(unittest.TestCase):
             d3 = a.put(img)  # 3-D
             back3 = np.frombuffer(a.get(d3), dtype=np.uint8).reshape(4, 5, 3)
             np.testing.assert_array_equal(back3, img)
+            del back, back3
             a.release(d3)
 
             # non-contiguous input must fail with the clear Z1 message, not a struct ValueError
@@ -1373,9 +1384,78 @@ class TestIpcArena(unittest.TestCase):
             # after release the block may be reused: the view is stale — consume BEFORE release
             d2 = a.put(b"reused!")
             self.assertNotEqual(float(view.reshape(-1)[0]), 3.5)
+            del view
             a.release(d2)
         finally:
             a.close()
+
+    def test_release_stale_and_double_are_safe(self):
+        """Stale release after free_all() and double release must not corrupt _free."""
+        from ugen300.ipc import PayloadArena
+
+        a = PayloadArena(size_mb=1.0)
+        try:
+            d1 = a.put(b"a" * 8192)
+            a.free_all()
+            d2 = a.put(b"b" * 8192)
+            a.release(d1)  # stale gen: must NOT release d2 or duplicate free space
+            self.assertEqual(a.stats_snapshot()["live_blocks"], 1)
+            a.release(d2)
+            a.release(d2)  # double release: no-op
+            self.assertEqual(len(a._free), 1)
+            self.assertEqual(a._free[0], (0, a.size))
+        finally:
+            a.close()
+
+    def test_worker_exit_cause_uses_stderr_tail(self):
+        from ugen300.server import _worker_exit_cause
+
+        class FakeProc:
+            stderr = None
+
+            def poll(self):
+                return -1073740791
+
+        msg = _worker_exit_cause(FakeProc(), stderr_tail=["Fatal Python error: Aborted", "Current thread 0x1:"])
+        self.assertIn("0xC0000409", msg)
+        self.assertIn("Fatal Python error: Aborted", msg)
+
+    def test_tile_blend_calls_origin_once(self):
+        import numpy as np
+        from ugen300.postprocess import tile_blend
+
+        calls = [0]
+
+        def fn(tile):
+            calls[0] += 1
+            return tile
+
+        img = np.full((64, 64, 3), 128, dtype=np.uint8)
+        out = tile_blend(img, fn, (64, 64), overlap=0)
+        self.assertEqual(calls[0], 1)
+        np.testing.assert_array_equal(out, img)
+
+    def test_ws_unmask_and_fragmented(self):
+        import struct
+        from ugen300 import ws
+
+        mask = b"\x12\x34\x56\x78"
+        raw = b"hello fragmented world!"
+        masked = bytes(b ^ mask[i & 3] for i, b in enumerate(raw))
+        # split into 2 frames: opcode=1 FIN=0, then opcode=0 FIN=1
+        f1 = bytes([0x01, 0x80 | 5]) + mask + masked[:5]
+        m2 = bytes(b ^ mask[i & 3] for i, b in enumerate(raw[5:]))
+        f2 = bytes([0x80, 0x80 | len(raw[5:])]) + mask + m2
+        stream = bytearray(f1 + f2)
+
+        class FakeSock:
+            def recv_into(self, mv):
+                n = min(len(mv), len(stream))
+                mv[:n] = stream[:n]
+                del stream[:n]
+                return n
+
+        self.assertEqual(ws.read_text(FakeSock()), raw.decode("utf-8"))
 
     def test_full_raises_and_fallback_counted(self):
         from ugen300.ipc import ArenaFull, PayloadArena

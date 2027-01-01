@@ -88,11 +88,12 @@ class MultimodalSearch:
         self._img_out = im.output()
         qi_o = self._img_out.quant_infos[0]
         self._img_os, self._img_oz = float(qi_o.qp_scale), float(qi_o.qp_zp)
+        self._img_in_buf = np.zeros(tuple(int(d) for d in self._img_in.shape), np.uint8)
         self._img_out_buf = np.empty(tuple(int(d) for d in self._img_out.shape), dtype=np.uint16)
         self._img_b = self._img_cm.create_bindings(
-            input_buffers={self._img_in.name: np.zeros(tuple(int(d) for d in self._img_in.shape), np.uint8)},
+            input_buffers={self._img_in.name: self._img_in_buf},
             output_buffers={self._img_out.name: self._img_out_buf})
-        self.device.keep(self._img_b)
+        self.device.keep(im, self._img_cm, self._img_b, self._img_in_buf, self._img_out_buf)
         # text tower (UINT16 pre-embedded tokens in, UINT16 embedding out)
         tm = self.device.vdevice.create_infer_model(str(TXT_HEF))
         tm.input().set_format_type(FormatType.UINT16)
@@ -109,7 +110,7 @@ class MultimodalSearch:
         self._txt_b = self._txt_cm.create_bindings(
             input_buffers={self._txt_in.name: self._txt_in_buf},
             output_buffers={self._txt_out.name: self._txt_out_buf})
-        self.device.keep(self._txt_b)
+        self.device.keep(tm, self._txt_cm, self._txt_b, self._txt_in_buf, self._txt_out_buf)
 
     # ---------- image side ----------
     def embed_image(self, img_path: Path) -> np.ndarray:
@@ -227,8 +228,11 @@ def main() -> None:
     a = ap.parse_args()
 
     ms = MultimodalSearch(head=a.head)
+    from ugen300.device import exit_now
     if a.index:
         build_index(ms, a.tag)
+        if not ms.mock:
+            exit_now(0)
         return
     if a.validate:
         files, vecs = load_index(ms, a.tag)
@@ -250,12 +254,16 @@ def main() -> None:
         out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"[msearch] saved {out_path} "
               f"(top1={out['top1_recall']} top5={out['top5_recall']})", flush=True)
+        if not ms.mock:
+            exit_now(0)
         return
     if a.query:
         files, vecs = load_index(ms)
         q = ms.embed_text_post(a.query) if a.head == "host" else ms.embed_text(a.query)
         for f, c in rank(files, vecs, q, top_k=a.top_k):
             print(f"{c:8.4f}  {f}")
+        if not ms.mock:
+            exit_now(0)
         return
     ap.error("one of --index / --query / --validate is required")
 
