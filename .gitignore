@@ -66,3 +66,4 @@ summary.json
 
 # Info machine générée par build_report() (run_all.py) — propre à la machine
 bench/results/host.json
+CLAUDE.md
