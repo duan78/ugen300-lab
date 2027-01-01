@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import os
+import sys
 import time
 from pathlib import Path
 from typing import Optional, Sequence
@@ -31,6 +33,19 @@ def build_attention_mask(
         return np.broadcast_to(m2, (seq_len, seq_len)).reshape(target_shape)
     out = np.broadcast_to(m2[None, :, None, :], (1, seq_len, heads, seq_len))
     return out.reshape(target_shape) if target_shape is not None else out
+
+
+def resolve_native_u8(mode: str, platform: str) -> bool:
+    """Native-UINT8 embedder I/O gate (2.3). mode: auto|on|off|0|1|true|false.
+    auto = ON on Linux (measured +46 % minilm async, cos 1.0), OFF elsewhere — the Windows
+    UINT8 crash was the async-callback signature bug (fixed 2027-01-01 on the box), but the
+    Windows hardware re-test has not run yet, so Windows stays conservative by default."""
+    m = str(mode).strip().lower()
+    if m in ("on", "1", "true", "yes"):
+        return True
+    if m in ("off", "0", "false", "no"):
+        return False
+    return platform.startswith("linux")
 
 
 def compute_position_ids(
@@ -102,10 +117,15 @@ class NpuEmbedder:
         seq_len: int = 128,
         heads: int = 12,
         dim: int = 384,
+        native_u8: str = "auto",
     ) -> None:
         self.hef_path = Path(hef_path).resolve()
         self.device = device or get_device()
         self.mock = self.device.mock
+        # resolved BEFORE the mock early-return so the flag is testable without hardware
+        # (2.3: auto = ON on Linux / OFF elsewhere, env UGEN_EMBED_NATIVE_U8 overrides)
+        self.native_u8 = resolve_native_u8(
+            os.environ.get("UGEN_EMBED_NATIVE_U8", str(native_u8)), sys.platform)
         self.seq_len = seq_len
         self.heads = heads
         self.dim = dim
@@ -151,22 +171,36 @@ class NpuEmbedder:
 
         self.device.check_oom_guard(self.hef_path)
         im = self.device.vdevice.create_infer_model(str(self.hef_path))
-        for i in im.inputs:
-            i.set_format_type(FormatType.FLOAT32)
-        im.output().set_format_type(FormatType.FLOAT32)
+        # 2.3 (REMAINING_WORKSTREAMS): native UINT8 I/O — measured on Linux (bench_embed_native,
+        # n=64 depth=8): minilm u8 async 247.7 chunks/s vs f32 169.9 (+46 %), cos vs f32 = 1.0;
+        # e5 neutral (21.2 vs 21.1). auto = ON on Linux, OFF on Windows (the module was away
+        # when the fix landed: the Windows re-test is still pending). UGEN_EMBED_NATIVE_U8=0/1
+        # overrides on any platform.
+        if self.native_u8:
+            self._in_q = {
+                i.name: (float(i.quant_infos[0].qp_scale), float(i.quant_infos[0].qp_zp))
+                for i in im.inputs
+            }
+            oq = im.output().quant_infos[0]
+            self._out_q = (float(oq.qp_scale), float(oq.qp_zp))
+        else:
+            for i in im.inputs:
+                i.set_format_type(FormatType.FLOAT32)
+            im.output().set_format_type(FormatType.FLOAT32)
         cm = im.configure()
         self.device.keep(im, cm)
         self.device.note_loaded_hef(self.hef_path)
 
         self._im = im
         self._cm = cm
+        buf_dtype = np.uint8 if self.native_u8 else np.float32
         self._h_in = [i for i in im.inputs if i.shape[-1] == dim][0]
         self._m_in = [i for i in im.inputs if i.shape[-1] != dim][0]
         self._h_shape = tuple(int(d) for d in self._h_in.shape)
         self._m_shape = tuple(int(d) for d in self._m_in.shape)
-        self._h_buf = np.empty(self._h_shape, dtype=np.float32)
-        self._m_buf = np.empty(self._m_shape, dtype=np.float32)
-        self._out_buf = np.empty(tuple(int(d) for d in im.output().shape), dtype=np.float32)
+        self._h_buf = np.empty(self._h_shape, dtype=buf_dtype)
+        self._m_buf = np.empty(self._m_shape, dtype=buf_dtype)
+        self._out_buf = np.empty(tuple(int(d) for d in im.output().shape), dtype=buf_dtype)
         self._b = cm.create_bindings(
             input_buffers={self._h_in.name: self._h_buf, self._m_in.name: self._m_buf},
             output_buffers={im.output().name: self._out_buf},
@@ -178,10 +212,11 @@ class NpuEmbedder:
     def _ensure_pool(self, size: int) -> None:
         if self.mock or len(self._pool) >= size:
             return
+        buf_dtype = np.uint8 if self.native_u8 else np.float32
         for _ in range(size - len(self._pool)):
-            hb = np.empty(self._h_shape, dtype=np.float32)
-            mb = np.empty(self._m_shape, dtype=np.float32)
-            ob = np.empty(tuple(int(d) for d in self._im.output().shape), dtype=np.float32)
+            hb = np.empty(self._h_shape, dtype=buf_dtype)
+            mb = np.empty(self._m_shape, dtype=buf_dtype)
+            ob = np.empty(tuple(int(d) for d in self._im.output().shape), dtype=buf_dtype)
             b = self._cm.create_bindings(
                 input_buffers={self._h_in.name: hb, self._m_in.name: mb},
                 output_buffers={self._im.output().name: ob},
@@ -218,11 +253,9 @@ class NpuEmbedder:
         mflat = build_attention_mask(
             mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
         )
-        np.copyto(self._h_buf, emb.reshape(self._h_shape))
-        np.copyto(self._m_buf, mflat)
+        self._fill_inputs(self._h_buf, self._m_buf, emb, mflat)
         self._cm.run([self._b], 10000)
-        hidden = self._out_buf.reshape(self.seq_len, self.dim)
-        return mean_pool_l2(hidden, mask)
+        return mean_pool_l2(self._read_output(self._out_buf), mask)
 
     def embed(self, texts: Sequence[str]) -> np.ndarray:
         return np.stack([self.embed_one(t) for t in texts], axis=0)
@@ -259,8 +292,7 @@ class NpuEmbedder:
                 mflat = build_attention_mask(
                     mask, seq_len=self.seq_len, heads=self.heads, pad_val=-30.0, target_shape=self._m_shape
                 )
-                np.copyto(hb, emb.reshape(self._h_shape))
-                np.copyto(mb, mflat)
+                self._fill_inputs(hb, mb, emb, mflat)
                 self._cm.wait_for_async_ready(timeout_ms=timeout_ms)
                 job = self._cm.run_async([b], on_done)
                 q.append((sub, slot, mask, job))
@@ -270,7 +302,26 @@ class NpuEmbedder:
             if job_errors:
                 raise RuntimeError(f"async embedding job failed: {job_errors[0]}")
             _, _, _, ob = self._pool[slot]
-            hidden = ob.reshape(self.seq_len, self.dim)
-            results[idx] = mean_pool_l2(hidden, mask)
+            results[idx] = mean_pool_l2(self._read_output(ob), mask)
             done += 1
         return np.stack(results, axis=0)  # type: ignore[arg-type]
+
+    def _fill_inputs(self, hb, mb, emb: np.ndarray, mflat: np.ndarray) -> None:
+        """FLOAT32: straight copy. Native UINT8: affine-quantize with the HEF's input qparams
+        (cos vs FLOAT32 measured 1.0 on minilm and e5, bench_embed_native 2027-01-01)."""
+        if self.native_u8:
+            hs, hz = self._in_q[self._h_in.name]
+            ms, mz = self._in_q[self._m_in.name]
+            np.copyto(hb, np.clip(np.round(emb / hs + hz), 0, 255).astype(np.uint8))
+            np.copyto(mb, np.clip(np.round(mflat / ms + mz), 0, 255).astype(np.uint8))
+        else:
+            np.copyto(hb, emb.reshape(self._h_shape))
+            np.copyto(mb, mflat)
+
+    def _read_output(self, ob: np.ndarray) -> np.ndarray:
+        if self.native_u8:
+            os_, oz = self._out_q
+            h = (ob.astype(np.float32) - np.float32(oz)) * np.float32(os_)
+        else:
+            h = ob
+        return h.reshape(self.seq_len, self.dim)

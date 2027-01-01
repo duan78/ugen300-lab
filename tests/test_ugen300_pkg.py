@@ -154,6 +154,67 @@ class TestEmbeddings(unittest.TestCase):
         np.testing.assert_allclose(va[0], v1)
 
 
+class TestEmbedNativeU8(unittest.TestCase):
+    """2.3 (Linux campaign): native UINT8 embedder I/O gate — auto is Linux-only until the
+    Windows hardware re-test; env UGEN_EMBED_NATIVE_U8 overrides."""
+
+    def test_resolve_native_u8_matrix(self):
+        from ugen300.embeddings import resolve_native_u8
+
+        self.assertTrue(resolve_native_u8("auto", "linux"))
+        self.assertFalse(resolve_native_u8("auto", "win32"))
+        self.assertFalse(resolve_native_u8("auto", "darwin"))
+        self.assertTrue(resolve_native_u8("on", "win32"))
+        self.assertTrue(resolve_native_u8("1", "linux"))
+        self.assertFalse(resolve_native_u8("off", "linux"))
+        self.assertFalse(resolve_native_u8("0", "linux"))
+
+    def test_mock_embedder_flag_and_env(self):
+        import os
+
+        from ugen300.embeddings import NpuEmbedder
+
+        dev = UGenDevice(mock=True)
+        self.assertFalse(NpuEmbedder("mock.hef", device=dev, dim=8).native_u8)
+        self.assertTrue(NpuEmbedder("mock.hef", device=dev, dim=8, native_u8="on").native_u8)
+        old = os.environ.get("UGEN_EMBED_NATIVE_U8")
+        try:
+            os.environ["UGEN_EMBED_NATIVE_U8"] = "on"
+            self.assertTrue(NpuEmbedder("mock.hef", device=dev, dim=8).native_u8)
+            os.environ["UGEN_EMBED_NATIVE_U8"] = "0"
+            self.assertFalse(
+                NpuEmbedder("mock.hef", device=dev, dim=8, native_u8="on").native_u8)
+        finally:
+            if old is None:
+                os.environ.pop("UGEN_EMBED_NATIVE_U8", None)
+            else:
+                os.environ["UGEN_EMBED_NATIVE_U8"] = old
+
+    def test_quantize_dequantize_roundtrip(self):
+        import numpy as np
+
+        from ugen300.embeddings import NpuEmbedder
+
+        dev = UGenDevice(mock=True)
+        e = NpuEmbedder("mock.hef", device=dev, dim=8)
+        e.native_u8 = True
+        e._in_q = {"h": (0.01, 128.0), "m": (0.05, 64.0)}
+        e._out_q = (0.02, 96.0)
+        e._h_in = type("I", (), {"name": "h"})()
+        e._m_in = type("I", (), {"name": "m"})()
+        e._h_shape, e._m_shape, e.seq_len, e.dim = (4, 8), (16, 8), 4, 8
+        hb = np.empty((4, 8), np.uint8)
+        mb = np.empty((16, 8), np.uint8)
+        emb = np.full((4, 8), 1.28, np.float32)  # -> round(1.28/0.01+128)=256 -> clipped 255
+        mflat = np.full((16, 8), -1.5, np.float32)  # -> round(-1.5/0.05+64)=34
+        e._fill_inputs(hb, mb, emb, mflat)
+        self.assertEqual(int(hb.max()), 255)
+        np.testing.assert_allclose(mb, np.full((16, 8), 34, np.uint8))
+        ob = np.full((4, 8), 200, np.uint8)
+        out = e._read_output(ob)
+        np.testing.assert_allclose(out, (200.0 - 96.0) * 0.02)
+
+
 class TestServerMock(unittest.TestCase):
     def test_http_endpoints_and_sse(self):
         server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
