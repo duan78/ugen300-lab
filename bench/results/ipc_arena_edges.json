@@ -1,0 +1,33 @@
+{
+  "status": "ok",
+  "host": "win32",
+  "payloads": {
+    "4k_rgb_mb": 23.7,
+    "4k_jpeg_q90_mb": 7.08,
+    "stt_window_mb": 1.46
+  },
+  "rows": {
+    "put_4k_rgb_tobytes_ms": 3.454,
+    "put_4k_rgb_flat_view_ms": 0.477,
+    "get_4k_bytes_copy_ms": 2.661,
+    "get_4k_ndarray_view_ms": 0.001,
+    "put_stt_window_tobytes_ms": 0.282,
+    "put_stt_window_flat_view_ms": 0.026,
+    "get_stt_np_array_copy_ms": 0.192,
+    "get_stt_frombuffer_view_ms": 0.001,
+    "decode_4k_jpeg_from_bytes_ms": 53.985,
+    "decode_4k_jpeg_from_view_ms": 53.927,
+    "put_speedup_4k": 7.2,
+    "put_speedup_stt": 10.8
+  },
+  "nd_memoryview_bug": {
+    "2d": "ValueError: memoryview assignment: lvalue and rvalue have different structures",
+    "3d": "ValueError: memoryview assignment: lvalue and rvalue have different structures"
+  },
+  "capacity": {
+    "default_arena_mb": 96,
+    "max_4k_rgb_frames_in_default": 4,
+    "note": "2 frames = 49.8 MB; a 3rd one plus any other payload saturates the 96 MB default"
+  },
+  "reading": "edge copies cost ~3-6 ms per 4K frame (x7 in flat view) but are dwarfed by the 54 ms JPEG decode; the view API mainly removes a class of hidden copies and fixes the ND memoryview rejection. Z2 (decode in the supervisor) is where the 54 ms actually moves."
+}

@@ -1,0 +1,77 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "model": "Llama3.2-1B-Instruct",
+  "abort_at_token": 10,
+  "reps": 5,
+  "rows": {
+    "direct": {
+      "runs": [
+        {
+          "tokens_before_abort": 13,
+          "abort_to_end_ms": 200.9,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 13,
+          "abort_to_end_ms": 200.7,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 13,
+          "abort_to_end_ms": 201.0,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 13,
+          "abort_to_end_ms": 201.7,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 13,
+          "abort_to_end_ms": 201.2,
+          "ttft_ms": 0.0
+        }
+      ],
+      "abort_to_end_ms_p50": 201.0,
+      "abort_to_end_ms_min": 200.7,
+      "abort_to_end_ms_max": 201.7
+    },
+    "threaded": {
+      "runs": [
+        {
+          "tokens_before_abort": 14,
+          "abort_to_end_ms": 200.3,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 14,
+          "abort_to_end_ms": 201.3,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 14,
+          "abort_to_end_ms": 200.5,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 14,
+          "abort_to_end_ms": 201.1,
+          "ttft_ms": 0.0
+        },
+        {
+          "tokens_before_abort": 14,
+          "abort_to_end_ms": 201.3,
+          "ttft_ms": 0.0
+        }
+      ],
+      "abort_to_end_ms_p50": 201.1,
+      "abort_to_end_ms_min": 200.3,
+      "abort_to_end_ms_max": 201.3
+    }
+  },
+  "direct_ms_p50": 201.0,
+  "threaded_ms_p50": 201.1,
+  "threading_penalty_ms": 0.1,
+  "note": "direct = binding+firmware latency only; threaded = what the server's reader thread achieves. penalty > ~50 ms means the abort thread waits on the GIL held by the blocking read()"
+}

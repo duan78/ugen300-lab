@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/40_TOPS-INT4-8A2BE2" alt="40 TOPS INT4"/>
   <img src="https://img.shields.io/badge/HailoRT-5.5.0-8A2BE2" alt="HailoRT 5.5.0"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
-  <img src="https://img.shields.io/badge/bench-480_JSON_results-orange" alt="467 results"/>
+  <img src="https://img.shields.io/badge/bench-493_JSON_results-orange" alt="493 results"/>
   <img src="https://img.shields.io/badge/tests-117_passing-green" alt="117 tests"/>
 </p>
 
@@ -29,7 +29,7 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 
 | 🏆 Headline result (measured on the module) | Value | Evidence |
 |---|---|---|
-| Model zoo coverage | **231 zoo + 24 vision + 16 GenAI + 9 community HEFs (280 total)** · 480 result JSONs | `bench/results/` |
+| Model zoo coverage | **231 zoo + 25 vision + 16 GenAI + 9 community HEFs (281 total)** · 493 result JSONs | `bench/results/` |
 | **STT English + French (adaptive routing, zero-PyTorch)** | Whisper-Small **`24.0× RT`** (WER `9.7 %`) · Whisper-Large-v3-Turbo **`15.5× RT`** (WER `7.1 %`) — end-to-end HTTP | `stt_server_auto_small.json` · `stt_server_auto_turbo.json` |
 | English STT (Parakeet TDT 0.6B, 100 % on NPU) | **9–11× real time, WER 0–2.6 %** | `stt_matrix.json` |
 | LLM on-device | Llama 3.2 1B at **10.3 tok/s** (TTFT `0.35 s`); Qwen3-4B = 88 % French, strict JSON 6/6 | `vs_hailo_ollama_ugen300.json` |
@@ -145,7 +145,7 @@ HTTP / SSE / WS (OpenAI-style)
 ugen300-lab/
 ├── ugen300/          # the SDK + OpenAI server (worker, STT split, KV cache, arena IPC)
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 480 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 493 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/ (24), genai/ (16), community/ (9)
 ├── apps/             # voice_qa.py (VAD → zero-PyTorch STT → LLM), multimodal_search.py (SigLIP-2)
