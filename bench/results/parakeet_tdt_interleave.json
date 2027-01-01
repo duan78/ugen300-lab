@@ -1,0 +1,12 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "seq_1_s": 0.459,
+  "seq_2_s": 0.907,
+  "inter_2_s": 0.884,
+  "calls_seq_2": 120,
+  "calls_inter": 120,
+  "same_tokens_vs_sequential": true,
+  "overhead_share_pct": 2.5,
+  "verdict": "compute-bound: nothing to hide, S3 ceiling confirmed"
+}
