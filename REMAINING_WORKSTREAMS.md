@@ -117,8 +117,8 @@ La conclusion Windows (« UINT8 n'est pas en cause ; handoff USB suspecté ») e
 ### 4.2 Stabilité thermique et horloge (`TI HD3SS3220`) — ✅ FAIT (2027-01-01)
 - **Endurance 12 min** (`bench/bench_thermal_endurance.py`, serveur réel + 3 threads clients chat/upscale/STT) : 459 requêtes, **0 erreur, 0 déconnexion**, `600 MHz` constant (négociation 3A), `41,6 °C` plate, p95 stables du début à la fin (aucun throttling, aucune dérive) → `bench/results/thermal_endurance_600mhz.json`.
 
-### 4.3 Service / résilience hôte (optionnel) — ⏸ EN ATTENTE DE DÉCISION
-- Mode watchdog / auto-redémarrage du serveur HTTP en cas de débranchement USB : uniquement sur décision utilisateur (service Windows SYSTEM envisagé).
+### 4.3 Résilience hôte — ✅ FAIT (2027-01-01 soir, go Arnaud)
+- `scripts/serve_supervised.py` : wrapper **sans élévation ni service SYSTEM** — lance `ugen300.server` comme enfant et le relance avec backoff ; 3 morts précoces consécutives → restart USB (`scripts/restart_device.ps1`, élévation ponctuelle uniquement). Usage : `python scripts/serve_supervised.py --model Llama3.2-1B-Instruct --port 8470` (flags inconnus transférés au serveur). Complémentaire de `scripts/watchdog.py` (qui surveille le module, pas le serveur). Un install en service SYSTEM reste possible mais non nécessaire.
 
 ---
 

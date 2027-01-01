@@ -1,0 +1,73 @@
+"""serve_supervised.py - 4.3 (REMAINING_WORKSTREAMS): auto-restart wrapper for the UGen300
+HTTP server. Runs `python -m ugen300.server` as a child and respawns it with backoff when it
+dies; on repeated early deaths it triggers the USB device restart (same path as
+scripts/watchdog.py: scripts/restart_device.ps1, needs elevation once) before respawning.
+
+This wrapper needs NO elevation and NO service install: run it instead of the server
+(`python scripts/serve_supervised.py --model Llama3.2-1B-Instruct --port 8470 ...` — every
+unknown flag is forwarded to `ugen300.server`). A scheduled-task/SYSTEM install stays
+optional and is NOT required for the resilience to work.
+
+Usage:
+  python scripts/serve_supervised.py --model Llama3.2-1B-Instruct [server args...]
+  python scripts/serve_supervised.py --help-supervisor   # this help, without forwarding
+"""
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+EARLY_DEATH_S = 60.0     # a child that dies faster than this counts as "not healthy"
+BACKOFF_MAX_S = 60.0     # respawn backoff cap
+USB_RESTART_AFTER = 3    # consecutive early deaths before triggering the USB restart
+
+
+def log(msg: str) -> None:
+    print(f"[supervisor {time.strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def usb_restart() -> str:
+    ps1 = ROOT / "scripts" / "restart_device.ps1"
+    if not ps1.exists():
+        return f"skip ({ps1.name} missing)"
+    r = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                       capture_output=True, text=True, timeout=120)
+    return (r.stdout + r.stderr).strip()[-200:] or "done"
+
+
+def main() -> None:
+    argv = sys.argv[1:]
+    if "--help-supervisor" in argv:
+        print(__doc__)
+        return
+    server_argv = [sys.executable, "-m", "ugen300.server"] + argv
+
+    deaths = 0
+    backoff = 2.0
+    while True:
+        log(f"starting server: {' '.join(server_argv[2:])}")
+        t0 = time.perf_counter()
+        try:
+            rc = subprocess.call(server_argv)
+        except KeyboardInterrupt:
+            log("KeyboardInterrupt — stopping supervisor (child terminated)")
+            return
+        dt = time.perf_counter() - t0
+        log(f"server exited rc={rc} after {dt:.0f}s")
+        if dt < EARLY_DEATH_S:
+            deaths += 1
+            if deaths % USB_RESTART_AFTER == 0:
+                log(f"{deaths} consecutive early deaths -> USB device restart: {usb_restart()}")
+                time.sleep(5)
+        else:
+            deaths = 0  # a healthy run resets the early-death counter
+        time.sleep(min(backoff, BACKOFF_MAX_S))
+        backoff = min(backoff * 2, BACKOFF_MAX_S)
+
+
+if __name__ == "__main__":
+    main()
