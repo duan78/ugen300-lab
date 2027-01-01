@@ -1,0 +1,30 @@
+{
+  "status": "ok",
+  "host": "win32",
+  "group_id": "default",
+  "hef": "yolov8n",
+  "requests_per_shard": 60,
+  "stages": [
+    {
+      "k_requested": 1,
+      "k_serving": 1,
+      "per_shard": [
+        {
+          "url": "http://127.0.0.1:9521",
+          "ok": 60,
+          "wall_s": 2.87,
+          "fps": 20.9
+        }
+      ],
+      "status": "ok",
+      "wall_s": 2.87,
+      "cumulative_fps": 20.9
+    },
+    {
+      "k_requested": 2,
+      "k_serving": 0,
+      "per_shard": [],
+      "status": "no shard could open the device"
+    }
+  ]
+}

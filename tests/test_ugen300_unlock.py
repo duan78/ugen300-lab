@@ -274,7 +274,13 @@ class TestPostprocessAndSTT(unittest.TestCase):
         self.assertEqual(r.model_name, "ms_marco_reranker")
 
     def test_ort_session_thread_env(self):
-        """_ort_session honours UGEN_ORT_THREADS and runs a real host-only inference."""
+        """_ort_session honours UGEN_ORT_THREADS and runs a host-only inference.
+
+        Runs in a FRESH subprocess: onnxruntime must be imported before hailo_platform
+        (Windows DLL init order), which is not guaranteed inside this test process.
+        """
+        import subprocess
+        import sys as _sys
         import unittest.mock as mock
 
         from ugen300 import transcribe as tr
@@ -286,9 +292,53 @@ class TestPostprocessAndSTT(unittest.TestCase):
         stem = Path(__file__).resolve().parents[1] / "custom_models/_downloads/whisper_small_ort/stem.onnx"
         if not stem.exists():
             self.skipTest("whisper_small_ort not present")
-        sess = tr._ort_session(stem)
-        out = sess.run(None, {"mel": np.random.randn(1, 80, 1000).astype(np.float32)})
-        self.assertEqual(np.asarray(out[0]).shape[-1], 768)
+        code = (
+            "import numpy as np;"
+            f"from ugen300.transcribe import _ort_session;"
+            f"s = _ort_session(r'{stem}');"
+            "out = s.run(None, {'mel': np.random.randn(1, 80, 1000).astype(np.float32)});"
+            "assert np.asarray(out[0]).shape[-1] == 768, 'shape';"
+            "print('ORT-OK')"
+        )
+        env = dict(os.environ, MOCKUGEN="1", UGEN_ORT_THREADS="8")
+        p = subprocess.run([_sys.executable, "-I", "-c", code], capture_output=True, text=True,
+                           timeout=120, cwd=str(Path(__file__).resolve().parents[1]), env=env)
+        self.assertEqual(p.returncode, 0, f"subprocess failed: {p.stderr[-300:]}")
+        self.assertIn("ORT-OK", p.stdout)
+
+    def test_vision_shard_mock_end_to_end(self):
+        """Standalone vision shard + dispatcher (mock): health, infer, round-robin, fail-over."""
+        import base64
+        import threading
+        from io import BytesIO
+
+        from PIL import Image
+
+        from ugen300.vision_shard import ShardDispatcher, make_shard_server
+
+        srv = make_shard_server(port=0)
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            buf = BytesIO()
+            Image.new("RGB", (64, 64), (120, 120, 120)).save(buf, format="PNG")
+            b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+            d = ShardDispatcher([f"http://127.0.0.1:{port}"])
+            self.assertEqual(d.wait_healthy(deadline_s=5), [0])
+            res, idx = d.infer({"task": "detect", "image_b64": b64, "score_thresh": 0.25})
+            self.assertEqual(idx, 0)
+            self.assertTrue(res.get("mock"))
+            self.assertIn("detections", res)
+
+            # fail-over: the first URL is unreachable, the dispatcher must fall through
+            d2 = ShardDispatcher(["http://127.0.0.1:1", f"http://127.0.0.1:{port}"])
+            res2, idx2 = d2.infer({"task": "detect", "image_b64": b64})
+            self.assertEqual(idx2, 1)
+            self.assertIn("detections", res2)
+        finally:
+            srv.shutdown()
 
     def test_vision_upscale_and_clip_embed_tasks(self):
         from ugen300.server import _TASK_DEFAULT_HEF, _vision_task_impl
