@@ -55,6 +55,10 @@ class MultimodalSearch:
         from tokenizers import Tokenizer
         from hailo_platform import FormatType
 
+        # Le paquet ugen300 n'est pas installé dans le venv (pyproject non pip-installé) :
+        # depuis apps/ il faut mettre la racine du repo dans sys.path, comme voice_qa.py.
+        if str(ROOT) not in sys.path:
+            sys.path.insert(0, str(ROOT))
         from ugen300.device import get_device
 
         self.device = device or get_device()

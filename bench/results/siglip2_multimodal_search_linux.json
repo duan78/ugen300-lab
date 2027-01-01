@@ -1,0 +1,84 @@
+{
+  "status": "ok",
+  "head_mode": "npu",
+  "n_images": 4,
+  "top1_recall": 1.0,
+  "top5_recall": 1.0,
+  "rows": [
+    {
+      "query": "a photo of a house",
+      "top1": "bench/assets/vlm_real/images/photo_house.jpg",
+      "top1_cos": 0.0827,
+      "top1_hit": true,
+      "top5_hit": true,
+      "ranking": [
+        [
+          "bench/assets/vlm_real/images/photo_house.jpg",
+          0.0827
+        ],
+        [
+          "bench/assets/vlm_real/images/invoice_2024_001.jpg",
+          0.0121
+        ],
+        [
+          "bench/assets/vlm_real/images/screenshot_webapp.jpg",
+          -0.0
+        ],
+        [
+          "bench/assets/zidane.jpg",
+          -0.0766
+        ]
+      ]
+    },
+    {
+      "query": "an invoice document with numbers",
+      "top1": "bench/assets/vlm_real/images/invoice_2024_001.jpg",
+      "top1_cos": 0.1331,
+      "top1_hit": true,
+      "top5_hit": true,
+      "ranking": [
+        [
+          "bench/assets/vlm_real/images/invoice_2024_001.jpg",
+          0.1331
+        ],
+        [
+          "bench/assets/vlm_real/images/screenshot_webapp.jpg",
+          0.0932
+        ],
+        [
+          "bench/assets/vlm_real/images/photo_house.jpg",
+          0.0027
+        ],
+        [
+          "bench/assets/zidane.jpg",
+          -0.0593
+        ]
+      ]
+    },
+    {
+      "query": "people playing soccer on a field",
+      "top1": "bench/assets/zidane.jpg",
+      "top1_cos": 0.0378,
+      "top1_hit": true,
+      "top5_hit": true,
+      "ranking": [
+        [
+          "bench/assets/zidane.jpg",
+          0.0378
+        ],
+        [
+          "bench/assets/vlm_real/images/photo_house.jpg",
+          0.0137
+        ],
+        [
+          "bench/assets/vlm_real/images/invoice_2024_001.jpg",
+          0.011
+        ],
+        [
+          "bench/assets/vlm_real/images/screenshot_webapp.jpg",
+          0.0052
+        ]
+      ]
+    }
+  ]
+}
