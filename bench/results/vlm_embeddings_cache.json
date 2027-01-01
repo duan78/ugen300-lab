@@ -1,0 +1,120 @@
+{
+  "model": "Qwen3-VL-2B-Instruct",
+  "load_s": 10.6,
+  "frame_shape": [
+    288,
+    512,
+    3
+  ],
+  "hot": [
+    {
+      "step": "hot#1",
+      "question": "Describe the image in one sentence.",
+      "answer": "Two men in suits, one with a bald head and the other with gray hair, are standing on a football pitch, with the man in the foreground pointing forward and shouting, while the man in the background looks on.",
+      "ttft_ms": 1475.0,
+      "total_ms": 10397.0,
+      "output_tokens": 45,
+      "reused_image_kv": false
+    },
+    {
+      "step": "hot#2",
+      "question": "How many people are in the image? Answer with a number.",
+      "answer": "2",
+      "ttft_ms": 627.3,
+      "total_ms": 833.4,
+      "output_tokens": 2,
+      "reused_image_kv": true,
+      "hot_turn": 1
+    },
+    {
+      "step": "hot#3",
+      "question": "What is the man on the left wearing on his head?",
+      "answer": "The man on the left is wearing a bald head.",
+      "ttft_ms": 627.8,
+      "total_ms": 2859.4,
+      "output_tokens": 12,
+      "reused_image_kv": true,
+      "hot_turn": 2
+    },
+    {
+      "step": "hot#4",
+      "question": "What text is visible on the man's shirt?",
+      "answer": "There is no text visible on the man's shirt.",
+      "ttft_ms": 627.5,
+      "total_ms": 2859.8,
+      "output_tokens": 12,
+      "reused_image_kv": true,
+      "hot_turn": 3
+    },
+    {
+      "step": "hot#5",
+      "question": "Is this an indoor or outdoor scene? One word.",
+      "answer": "Outdoor.",
+      "ttft_ms": 627.6,
+      "total_ms": 1036.7,
+      "output_tokens": 3,
+      "reused_image_kv": true,
+      "hot_turn": 4
+    }
+  ],
+  "reencode_ref": [
+    {
+      "step": "ref#1",
+      "question": "Describe the image in one sentence.",
+      "answer": "Two men in suits, one with a bald head and the other with gray hair, are standing on a football pitch, with the man in the foreground pointing forward and shouting, while the man in the background looks on.",
+      "ttft_ms": 1468.1,
+      "total_ms": 10394.6,
+      "output_tokens": 45
+    },
+    {
+      "step": "ref#2",
+      "question": "How many people are in the image? Answer with a number.",
+      "answer": "2",
+      "ttft_ms": 1467.8,
+      "total_ms": 1674.1,
+      "output_tokens": 2
+    },
+    {
+      "step": "ref#3",
+      "question": "What is the man on the left wearing on his head?",
+      "answer": "The man on the left is wearing a bald head.",
+      "ttft_ms": 1471.5,
+      "total_ms": 3707.2,
+      "output_tokens": 12
+    },
+    {
+      "step": "ref#4",
+      "question": "What text is visible on the man's shirt?",
+      "answer": "The text visible on the man's shirt is \"C.\"",
+      "ttft_ms": 1467.9,
+      "total_ms": 3904.7,
+      "output_tokens": 13
+    },
+    {
+      "step": "ref#5",
+      "question": "Is this an indoor or outdoor scene? One word.",
+      "answer": "Outdoor",
+      "ttft_ms": 1467.0,
+      "total_ms": 1673.9,
+      "output_tokens": 2
+    }
+  ],
+  "flipped_image": {
+    "step": "flipped",
+    "answer": "Two men in suits, one with a stern expression and the other with a focused, intense look, are standing in front of a blurred crowd.",
+    "ttft_ms": 1470.6,
+    "reused_image_kv": false
+  },
+  "text_only_followup": {
+    "answer": "football",
+    "ttft_ms": 627.1,
+    "total_ms": 833.0
+  },
+  "summary": {
+    "reencode_ttft_ms_mean": 1468.5,
+    "hot_ttft_ms_mean": 627.5,
+    "ttft_gain_pct": 57.3,
+    "first_hot_reused": true,
+    "flipped_reencoded": true
+  }
+}

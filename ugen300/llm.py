@@ -830,6 +830,8 @@ class LLMEngine:
 class VLMEngine:
     """Managed Hailo-10H VLM with RGB safety, greedy-mode fix, hot image KV follow-ups & video support."""
 
+    HOT_IMAGE_MAX_TURNS = 8  # follow-ups answered on one encoded image before a forced re-encode
+
     def __init__(
         self,
         hef_path: str | Path,
@@ -842,6 +844,10 @@ class VLMEngine:
         self.mock = self.device.mock
         self.load_s = 0.0
         self.frame_shape = (288, 512, 3)
+        # N3 hot-image bookkeeping: sha1 of the frame encoded in the live context, and
+        # how many follow-ups were answered on it (the context grows with each turn)
+        self._hot_image: Optional[str] = None
+        self._hot_turns = 0
 
         t0 = time.perf_counter()
         if self.mock:
@@ -881,8 +887,14 @@ class VLMEngine:
         max_tokens: int = 128,
         temperature: float = 0.2,
         clear: bool = True,
+        reuse_hot: bool = True,
     ) -> dict[str, Any]:
-        """Analyze an RGB image. Defaults to do_sample=True (fixes Qwen2-VL empty greedy output)."""
+        """Analyze an RGB image. Defaults to do_sample=True (fixes Qwen2-VL empty greedy output).
+
+        reuse_hot: if the image is byte-identical to the one already encoded in the live
+        context (and that context is still fresh enough), answer on the hot image KV
+        without re-encoding (N3); the answer then carries `reused_image_kv: True`.
+        """
         if self.mock:
             return {
                 "model": self.model_name,
@@ -894,8 +906,20 @@ class VLMEngine:
             }
 
         frame = self._to_frame(image_rgb)
+        import hashlib
+
+        img_hash = hashlib.sha1(frame.tobytes()).hexdigest()
+        if (reuse_hot and clear and img_hash == self._hot_image
+                and self._hot_turns < self.HOT_IMAGE_MAX_TURNS):
+            # N3: same image as the one already in the context -> no re-encode
+            res = self.ask_followup(question, max_tokens=max_tokens, temperature=temperature)
+            self._hot_turns += 1
+            res["reused_image_kv"] = True
+            res["hot_turn"] = self._hot_turns
+            return res
         if clear:
             self._vlm.clear_context()
+        self._hot_image, self._hot_turns = img_hash, 0
         prompt = [
             {"role": "system", "content": "Be concise and accurate."},
             {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": question}]},
@@ -928,9 +952,12 @@ class VLMEngine:
             pass
         t_end = time.perf_counter()
         ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
+        if end_status is None:
+            self._hot_image = None  # unknown state: never reuse a context we could not read
         return {
             "model": self.model_name,
             "answer": ans,
+            "reused_image_kv": False,
             "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
             "total_ms": round((t_end - t0) * 1000.0, 1),
             "output_tokens": len(chunks),
@@ -966,6 +993,7 @@ class VLMEngine:
         return {
             "model": self.model_name,
             "answer": _clean_text("".join(chunks)),
+            "reused_image_kv": True,
             "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
             "total_ms": round((t_end - t0) * 1000.0, 1),
             "output_tokens": len(chunks),

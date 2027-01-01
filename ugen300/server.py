@@ -899,7 +899,23 @@ def _worker_main(
                         img = _decode_image_b64(req.get("image_b64", ""))
                     res = engine.analyze(img, str(req.get("question") or "Describe the image."),
                                          max_tokens=int(req.get("max_tokens", 128)),
-                                         temperature=float(req.get("temperature", 0.2)))
+                                         temperature=float(req.get("temperature", 0.2)),
+                                         reuse_hot=bool(req.get("reuse_hot", True)))
+                    send({"event": "vlm", **res})
+                except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "vlm_followup":
+                # N3: text-only question on the image already encoded in the live context
+                if engine is None or engine_type != "vlm":
+                    send({"event": "error",
+                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"})
+                    continue
+                try:
+                    res = engine.ask_followup(str(req.get("question") or "Describe the image."),
+                                              max_tokens=int(req.get("max_tokens", 128)),
+                                              temperature=float(req.get("temperature", 0.2)))
                     send({"event": "vlm", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
@@ -1431,13 +1447,17 @@ class WorkerSupervisor:
             self._release_payload(desc)
 
     def vlm_analyze(self, image_b64: str, question: str, max_tokens: int = 128,
-                    temperature: float = 0.2) -> dict[str, Any]:
-        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap)."""
+                    temperature: float = 0.2, reuse_hot: bool = True) -> dict[str, Any]:
+        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap).
+
+        reuse_hot: an image byte-identical to the previous one is answered on the live
+        image KV without re-encoding (N3); the result carries `reused_image_kv`.
+        """
         import base64
 
         payload = {
             "cmd": "vlm_analyze", "question": question,
-            "max_tokens": max_tokens, "temperature": temperature,
+            "max_tokens": max_tokens, "temperature": temperature, "reuse_hot": bool(reuse_hot),
         }
         desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
         if desc is not None:
@@ -1448,6 +1468,13 @@ class WorkerSupervisor:
             return self._worker_request(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
         finally:
             self._release_payload(desc)
+
+    def vlm_followup(self, question: str, max_tokens: int = 128,
+                     temperature: float = 0.2) -> dict[str, Any]:
+        """N3: text-only follow-up on the image already encoded in the resident VLM's context."""
+        payload = {"cmd": "vlm_followup", "question": question,
+                   "max_tokens": max_tokens, "temperature": temperature}
+        return self._worker_request(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
 
     def _worker_request(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
         with self._lock:
@@ -1931,16 +1958,35 @@ def create_server(
                     res = sup.vlm_analyze(str(body.get("image_b64") or ""),
                                           str(body.get("question") or "Describe the image."),
                                           max_tokens=int(body.get("max_tokens", 128)),
-                                          temperature=float(body.get("temperature", 0.2)))
+                                          temperature=float(body.get("temperature", 0.2)),
+                                          reuse_hot=bool(body.get("reuse_hot", True)))
+                    self._send_json(200, {"object": "vlm", "model": res.get("model"),
+                                          "answer": res.get("answer"),
+                                          "finish_reason": res.get("finish_reason", "stop"),
+                                          "reused_image_kv": bool(res.get("reused_image_kv")),
+                                          "ugen300_stats": {k: v for k, v in res.items()
+                                                            if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
+                except ModelNotFoundError as e:
+                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                except RuntimeError as e:
+                    # worker-level typed errors (e.g. "no VLM resident") -> 409, not a crash
+                    self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
+            if self.path == "/v1/vlm/followup":
+                # N3: same image, new question -> answered on the live image KV (no re-encode)
+                try:
+                    res = sup.vlm_followup(str(body.get("question") or "Describe the image."),
+                                           max_tokens=int(body.get("max_tokens", 128)),
+                                           temperature=float(body.get("temperature", 0.2)))
                     self._send_json(200, {"object": "vlm", "model": res.get("model"),
                                           "answer": res.get("answer"),
                                           "finish_reason": res.get("finish_reason", "stop"),
                                           "ugen300_stats": {k: v for k, v in res.items()
                                                             if k in ("ttft_ms", "total_ms", "output_tokens")}})
-                except ModelNotFoundError as e:
-                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
                 except RuntimeError as e:
-                    # worker-level typed errors (e.g. "no VLM resident") -> 409, not a crash
                     self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
