@@ -1,0 +1,56 @@
+{
+  "status": "ok",
+  "rows": [
+    {
+      "model": "Llama3.2-1B-Instruct",
+      "status": "ok",
+      "hailo_rt": "5.5.0",
+      "load_s": 5.2,
+      "input_tokens": 30,
+      "max_generated_tokens": 128,
+      "runs": [
+        {
+          "mode": "append",
+          "output_tokens": 129,
+          "ttft_ms": 355.4,
+          "decode_s": 12.63,
+          "decode_tok_s": 10.14,
+          "wall_s": 12.98,
+          "host_cpu_s": 0.141,
+          "host_cpu_share_pct": 1.1,
+          "host_cpu_ms_per_token": 1.09,
+          "interval_ms_p50": 99.33,
+          "interval_ms_p90": 99.8,
+          "interval_ms_p99": 101.16,
+          "interval_ms_max": 101.87,
+          "interval_first_third_mean_ms": 99.5,
+          "interval_last_third_mean_ms": 97.0,
+          "chunk_chars_total": null
+        },
+        {
+          "mode": "accumulate",
+          "output_tokens": 129,
+          "ttft_ms": 341.7,
+          "decode_s": 12.63,
+          "decode_tok_s": 10.13,
+          "wall_s": 12.97,
+          "host_cpu_s": 0.047,
+          "host_cpu_share_pct": 0.4,
+          "host_cpu_ms_per_token": 0.36,
+          "interval_ms_p50": 99.39,
+          "interval_ms_p90": 99.82,
+          "interval_ms_p99": 100.64,
+          "interval_ms_max": 101.91,
+          "interval_first_third_mean_ms": 99.5,
+          "interval_last_third_mean_ms": 97.1,
+          "chunk_chars_total": 712
+        }
+      ]
+    }
+  ],
+  "verdict": "device-bound (no host-side gain available)",
+  "host_cpu_share_pct_range": [
+    0.4,
+    1.1
+  ]
+}

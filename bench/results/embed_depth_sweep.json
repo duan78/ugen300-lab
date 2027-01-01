@@ -1,0 +1,46 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "note": "vision-side sweep already done (bench/results/async_pipeline.json): depth 8-16 plateau, deeper ~0 gain. This file is the embedder side.",
+  "rows": {
+    "minilm_l6_v2_fixed": {
+      "4": {
+        "chunks_s": 246.0,
+        "sync_chunks_s": 141.7,
+        "status": null
+      },
+      "8": {
+        "chunks_s": 247.7,
+        "sync_chunks_s": 146.3,
+        "status": null
+      },
+      "16": {
+        "chunks_s": 247.3,
+        "sync_chunks_s": 146.0,
+        "status": null
+      },
+      "32": {
+        "chunks_s": 247.4,
+        "sync_chunks_s": 142.2,
+        "status": null
+      },
+      "64": {
+        "chunks_s": 246.8,
+        "sync_chunks_s": 144.4,
+        "status": null
+      }
+    },
+    "multilingual_e5_small": {
+      "8": {
+        "chunks_s": 21.2,
+        "sync_chunks_s": 18.9,
+        "status": null
+      },
+      "32": {
+        "chunks_s": 21.2,
+        "sync_chunks_s": 18.9,
+        "status": null
+      }
+    }
+  }
+}

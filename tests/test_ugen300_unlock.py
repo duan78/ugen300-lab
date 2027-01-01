@@ -144,22 +144,96 @@ class TestPostprocessAndSTT(unittest.TestCase):
         self.assertFalse(v.abort())
 
     def test_auto_prefix_kv_lifecycle(self):
+        """LEGACY in-request warm+save+reload path (UGEN_KV_DEFER=0)."""
         from ugen300.llm import KVCacheStore, LLMEngine
+        import unittest.mock as mock
 
         eng = LLMEngine("mock-llm.hef", kv_cache=KVCacheStore())
         sys_msg = {"role": "system", "content": "Tu es un assistant technique. " * 25}  # > 400 chars
         assert len(sys_msg["content"]) >= eng.AUTO_PREFIX_MIN_CHARS
-        # 1st call: miss (no warm-up penalty on one-shot)
+        with mock.patch.dict("os.environ", {"UGEN_KV_DEFER": "0"}):
+            # 1st call: miss (no warm-up penalty on one-shot)
+            list(eng.stream([sys_msg, {"role": "user", "content": "q1"}], max_tokens=8))
+            self.assertEqual(eng.last_stats["auto_prefix_kv"], "miss")
+            self.assertFalse(eng.last_stats["kv_hit"])
+            # 2nd call: warms + saves KV snapshot (in-request, blocking)
+            list(eng.stream([sys_msg, {"role": "user", "content": "q2"}], max_tokens=8))
+            self.assertEqual(eng.last_stats["auto_prefix_kv"], "saved")
+            self.assertFalse(eng.last_stats["kv_build_deferred"])
+            # 3rd call: hits KV cache directly
+            list(eng.stream([sys_msg, {"role": "user", "content": "q3"}], max_tokens=8))
+            self.assertEqual(eng.last_stats["auto_prefix_kv"], "hit")
+            self.assertTrue(eng.last_stats["kv_hit"])
+
+    def test_auto_prefix_kv_deferred_build(self):
+        """Default mode: the 2nd sighting answers via plain prefill and the snapshot
+        (warm-up + save_context) is RECORDED at generator close and built in the
+        background between requests (start_pending_build)."""
+        from ugen300.llm import KVCacheStore, LLMEngine
+
+        eng = LLMEngine("mock-llm.hef", kv_cache=KVCacheStore())
+        sys_msg = {"role": "system", "content": "Tu es un assistant technique. " * 25}
+        # 1st call: miss
         list(eng.stream([sys_msg, {"role": "user", "content": "q1"}], max_tokens=8))
         self.assertEqual(eng.last_stats["auto_prefix_kv"], "miss")
-        self.assertFalse(eng.last_stats["kv_hit"])
-        # 2nd call: warms + saves KV snapshot
+        # 2nd call: deferred — full prefill, no in-request save, no kv_load
         list(eng.stream([sys_msg, {"role": "user", "content": "q2"}], max_tokens=8))
-        self.assertEqual(eng.last_stats["auto_prefix_kv"], "saved")
-        # 3rd call: hits KV cache directly
+        self.assertEqual(eng.last_stats["auto_prefix_kv"], "deferred")
+        self.assertTrue(eng.last_stats["kv_build_deferred"])
+        self.assertEqual(eng.last_stats["kv_load_ms"], 0.0)
+        self.assertFalse(eng.last_stats["kv_hit"])
+        # the generator only RECORDED the build; the server flushes it after closing the response
+        self.assertIsNotNone(eng._pending_build)
+        self.assertIsNone(eng._kv_build_thread)
+        self.assertTrue(eng.start_pending_build())
+        eng._join_kv_build()
+        self.assertIsNone(eng._pending_build)
+        # 3rd call is a clean hit exactly as before
         list(eng.stream([sys_msg, {"role": "user", "content": "q3"}], max_tokens=8))
         self.assertEqual(eng.last_stats["auto_prefix_kv"], "hit")
         self.assertTrue(eng.last_stats["kv_hit"])
+
+    def test_auto_prefix_kv_deferred_inline_fallback(self):
+        """Without a server hook, the NEXT request runs the pending build inline (legacy cost)
+        and still gets the clean hit."""
+        from ugen300.llm import KVCacheStore, LLMEngine
+
+        eng = LLMEngine("mock-llm.hef", kv_cache=KVCacheStore())
+        sys_msg = {"role": "system", "content": "Tu es un assistant technique. " * 25}
+        list(eng.stream([sys_msg, {"role": "user", "content": "q1"}], max_tokens=8))
+        list(eng.stream([sys_msg, {"role": "user", "content": "q2"}], max_tokens=8))
+        self.assertEqual(eng.last_stats["auto_prefix_kv"], "deferred")
+        self.assertIsNotNone(eng._pending_build)  # nobody called start_pending_build
+        list(eng.stream([sys_msg, {"role": "user", "content": "q3"}], max_tokens=8))
+        self.assertEqual(eng.last_stats["auto_prefix_kv"], "hit")
+        self.assertTrue(eng.last_stats["kv_hit"])
+        self.assertIsNone(eng._pending_build)  # flushed inline by the request entry
+
+    def test_stream_raw_joins_pending_build(self):
+        """stream_raw must join a running background build before touching the device."""
+        import threading
+        import time as _time
+
+        from ugen300.llm import LLMEngine
+
+        eng = LLMEngine("mock-llm.hef")
+        started: list[bool] = []
+        finished: list[bool] = []
+
+        def _slow_build():
+            started.append(True)
+            _time.sleep(0.3)
+            finished.append(True)
+
+        eng._kv_build_thread = threading.Thread(target=_slow_build, daemon=True)
+        eng._kv_build_thread.start()
+        t0 = _time.perf_counter()
+        text = eng.generate_raw("hello", max_tokens=4)
+        dt = _time.perf_counter() - t0
+        self.assertTrue(started)
+        self.assertTrue(finished)  # the build completed BEFORE the raw generation
+        self.assertGreaterEqual(dt, 0.25)
+        self.assertTrue(text)
 
     def test_vision_upscale_and_clip_embed_tasks(self):
         from ugen300.server import _TASK_DEFAULT_HEF, _vision_task_impl

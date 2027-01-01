@@ -1165,6 +1165,10 @@ def _worker_main(
                             if clean:
                                 send({"event": "chunk", "kind": kind, "delta": clean})
                         send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
+                    # response delivered over IPC: flush any deferred KV snapshot build NOW.
+                    # The worker owns the GIL, so the supervisor's HTTP close is unaffected and
+                    # the warm-up + save_context() runs in idle time between requests.
+                    engine.start_pending_build()
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn

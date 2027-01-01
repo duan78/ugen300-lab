@@ -1,0 +1,167 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "model": "Llama3.2-1B-Instruct",
+  "max_tokens": 64,
+  "gap_s": 1.5,
+  "legacy": {
+    "rows": [
+      {
+        "kv_hit": false,
+        "kv_resident": false,
+        "kv_load_ms": 0.0,
+        "auto_prefix_kv": "miss",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 1711.3,
+        "output_tokens": 64,
+        "decode_tok_s": 10.19,
+        "total_ms": 7989.3,
+        "finish_reason": "length",
+        "context_tokens": 513,
+        "wall_ms": 7994.7,
+        "build_flushed": false,
+        "n_chunks": 65
+      },
+      {
+        "kv_hit": false,
+        "kv_resident": false,
+        "kv_load_ms": 920.8,
+        "auto_prefix_kv": "saved",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 339.0,
+        "output_tokens": 64,
+        "decode_tok_s": 10.2,
+        "total_ms": 6613.4,
+        "finish_reason": "length",
+        "context_tokens": 519,
+        "wall_ms": 10012.9,
+        "build_flushed": false,
+        "n_chunks": 65
+      },
+      {
+        "kv_hit": true,
+        "kv_resident": false,
+        "kv_load_ms": 924.4,
+        "auto_prefix_kv": "hit",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 341.1,
+        "output_tokens": 64,
+        "decode_tok_s": 10.2,
+        "total_ms": 6618.3,
+        "finish_reason": "length",
+        "context_tokens": 519,
+        "wall_ms": 7548.8,
+        "build_flushed": false,
+        "n_chunks": 65
+      },
+      {
+        "kv_hit": true,
+        "kv_resident": false,
+        "kv_load_ms": 914.5,
+        "auto_prefix_kv": "hit",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 341.3,
+        "output_tokens": 64,
+        "decode_tok_s": 10.2,
+        "total_ms": 6618.3,
+        "finish_reason": "length",
+        "context_tokens": 519,
+        "wall_ms": 7538.3,
+        "build_flushed": false,
+        "n_chunks": 65
+      }
+    ]
+  },
+  "deferred": {
+    "rows": [
+      {
+        "kv_hit": false,
+        "kv_resident": false,
+        "kv_load_ms": 0.0,
+        "auto_prefix_kv": "miss",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 1696.1,
+        "output_tokens": 64,
+        "decode_tok_s": 10.19,
+        "total_ms": 7978.9,
+        "finish_reason": "length",
+        "context_tokens": 513,
+        "wall_ms": 7984.3,
+        "build_flushed": false,
+        "n_chunks": 65
+      },
+      {
+        "kv_hit": false,
+        "kv_resident": false,
+        "kv_load_ms": 0.0,
+        "auto_prefix_kv": "deferred",
+        "kv_build_deferred": true,
+        "incremental_prefill": false,
+        "ttft_ms": 1693.1,
+        "output_tokens": 64,
+        "decode_tok_s": 10.19,
+        "total_ms": 7970.9,
+        "finish_reason": "length",
+        "context_tokens": 513,
+        "wall_ms": 7976.4,
+        "build_flushed": true,
+        "n_chunks": 65
+      },
+      {
+        "kv_hit": true,
+        "kv_resident": false,
+        "kv_load_ms": 900.7,
+        "auto_prefix_kv": "hit",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 342.0,
+        "output_tokens": 64,
+        "decode_tok_s": 10.19,
+        "total_ms": 6621.2,
+        "finish_reason": "length",
+        "context_tokens": 528,
+        "wall_ms": 8358.2,
+        "build_flushed": false,
+        "n_chunks": 65
+      },
+      {
+        "kv_hit": true,
+        "kv_resident": false,
+        "kv_load_ms": 902.9,
+        "auto_prefix_kv": "hit",
+        "kv_build_deferred": false,
+        "incremental_prefill": false,
+        "ttft_ms": 341.9,
+        "output_tokens": 64,
+        "decode_tok_s": 10.19,
+        "total_ms": 6621.6,
+        "finish_reason": "length",
+        "context_tokens": 528,
+        "wall_ms": 7529.8,
+        "build_flushed": false,
+        "n_chunks": 65
+      }
+    ]
+  },
+  "summary": {
+    "legacy_wall_ms": [
+      7994.7,
+      10012.9,
+      7548.8,
+      7538.3
+    ],
+    "deferred_wall_ms": [
+      7984.3,
+      7976.4,
+      8358.2,
+      7529.8
+    ],
+    "req2_saved_ms": 2036.5,
+    "req3_delta_ms": -809.4
+  }
+}

@@ -32,6 +32,7 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -309,6 +310,63 @@ class LLMEngine:
                 return v
         return self.AUTO_PREFIX_MIN_CHARS
 
+    @staticmethod
+    def _kv_defer_enabled() -> bool:
+        """UGEN_KV_DEFER=0 restores the legacy in-request warm+save+reload on the 2nd sighting."""
+        return os.environ.get("UGEN_KV_DEFER", "1") != "0"
+
+    def _join_kv_build(self) -> None:
+        """Join a running background snapshot build before ANY device work.
+
+        The build thread drives the LLM (warm-up generate) between requests; firmware accepts
+        only one generate() at a time, so every entry point that touches the device joins first.
+        """
+        t = self._kv_build_thread
+        if t is not None and t is not threading.current_thread() and t.is_alive():
+            t.join()
+
+    def _build_snapshot_now(self, key: str, prefix_msgs: list[dict[str, Any]]) -> None:
+        """Warm-up prefill + save_context() for `key` (runs on the device; no concurrent generate)."""
+        try:
+            self.clear_context()
+            warm = prefix_msgs + [{"role": "user", "content": "Acknowledge."}]
+            for _ in self._raw_stream(warm, max_tokens=2, temperature=0.0, do_sample=False):
+                pass
+            self.kv_cache.put(key, self.save_context())
+            self._active_kv_key = key
+            self._context_dirty = True
+        except Exception:  # noqa: BLE001
+            self._seen_sys_prefixes[key] = 0  # retry the build on a later sighting
+
+    def start_pending_build(self) -> bool:
+        """Start a pending snapshot build in a background thread (call AFTER the response closes).
+
+        Returns True if a build was started. The server calls this between requests so the
+        warm-up + save_context() (~1.6-4 s USB) happens during idle time.
+        """
+        self._join_kv_build()
+        pending = self._pending_build
+        if pending is None:
+            return False
+        self._pending_build = None
+        key, prefix_msgs = pending
+
+        def _build() -> None:
+            with self._kv_build_lock:
+                self._build_snapshot_now(key, prefix_msgs)
+
+        self._kv_build_thread = threading.Thread(target=_build, daemon=True, name="kv-snapshot-build")
+        self._kv_build_thread.start()
+        return True
+
+    def _flush_pending_inline(self) -> None:
+        """Fallback: nobody flushed the pending build (no server hook) — run it inline (legacy cost)."""
+        self._join_kv_build()
+        pending = self._pending_build
+        if pending is not None:
+            self._pending_build = None
+            self._build_snapshot_now(*pending)
+
     def __init__(
         self,
         hef_path: str | Path,
@@ -337,6 +395,14 @@ class LLMEngine:
         self._last_end_status: Optional[str] = None
         # automatic OpenAI system-prompt KV prefix caching
         self._seen_sys_prefixes: dict[str, int] = {}
+        # deferred KV snapshot build (perf: warm-up + save_context() run BETWEEN requests).
+        # The generator's finally only RECORDS the pending build; the server starts the
+        # thread via start_pending_build() AFTER closing the response — the pybind11 binding
+        # does not release the GIL during generate(), so spawning inside the finally would
+        # stall the response close for the whole warm-up prefill (~1.7 s measured).
+        self._pending_build: Optional[tuple[str, list[dict[str, Any]]]] = None
+        self._kv_build_thread: Optional[threading.Thread] = None
+        self._kv_build_lock = threading.Lock()
         # native stop tokens
         self._default_stop: list[str] = []
         self._active_stop: tuple[str, ...] = ()
@@ -512,6 +578,8 @@ class LLMEngine:
         `seed` fixes the sampling RNG (reproducible outputs); `tools` enables native
         function-calling — HailoRT only accepts tools on a FRESH context (clear=True).
         """
+        self._join_kv_build()
+        self._flush_pending_inline()
         if clear:
             self.clear_context()
         if do_sample is None:
@@ -584,6 +652,10 @@ class LLMEngine:
         them only on a fresh context — pass them with the default clear=True and no prefix.
         """
         msgs = self._normalize_messages(messages)
+        # a background snapshot build may still be driving the LLM: join it before ANY device work;
+        # a pending build nobody flushed (no server hook) runs inline here (legacy cost)
+        self._join_kv_build()
+        self._flush_pending_inline()
         if do_sample is None:
             do_sample = temperature > 0.05
 
@@ -592,6 +664,7 @@ class LLMEngine:
         kv_load_ms = 0.0
         incremental = False
         auto_prefix_kv: Optional[str] = None
+        pending_build: Optional[tuple[str, list[dict[str, Any]]]] = None
         write_msgs = msgs
         if prefix_messages:
             norm_prefix = self._normalize_messages(prefix_messages)
@@ -649,7 +722,16 @@ class LLMEngine:
                 else:
                     seen = self._seen_sys_prefixes.get(key, 0) + 1
                     self._seen_sys_prefixes[key] = seen
-                    if seen >= 2:
+                    if seen >= 2 and self._kv_defer_enabled():
+                        # perf: answer NOW with a plain full prefill; the warm-up + save_context()
+                        # snapshot build runs in the background AFTER this response (started in the
+                        # finally block, so rule 11 - one generate() at a time - is never violated).
+                        # The 3rd sighting gets the same clean "hit" as before, and this request
+                        # skips the ~1.6-4 s warm+save+reload that used to block it.
+                        self.clear_context()
+                        auto_prefix_kv = "deferred"
+                        pending_build = (key, sys_prefix)
+                    elif seen >= 2:
                         self.clear_context()
                         for _ in self._raw_stream(sys_prefix, max_tokens=1, temperature=0.0, do_sample=False):
                             pass
@@ -689,6 +771,7 @@ class LLMEngine:
                 "kv_resident": kv_resident,
                 "kv_load_ms": round(kv_load_ms, 1),
                 "auto_prefix_kv": auto_prefix_kv,
+                "kv_build_deferred": pending_build is not None,
                 "incremental_prefill": incremental,
                 "ttft_ms": round(ttft * 1000.0, 1),
                 "output_tokens": (n_tok - 1) if self._last_end_status == "MAX_TOKENS_REACHED" else n_tok,
@@ -702,6 +785,12 @@ class LLMEngine:
                 self._context_dirty = True
                 self._last_messages = msgs
                 self._last_raw_answer = "".join(chunks)
+            # response fully delivered: RECORD the pending build; the server (or the next
+            # request, via _flush_pending_inline) runs it when the device is free.
+            # Do NOT spawn the thread here: the binding holds the GIL during generate(),
+            # so the response close would stall for the whole warm-up prefill.
+            if pending_build is not None:
+                self._pending_build = pending_build
             else:
                 self._context_dirty = True
                 self._last_messages = None
