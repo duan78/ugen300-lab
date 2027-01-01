@@ -1,0 +1,238 @@
+# Runbook session Linux — UGen300 sur la box Ubuntu 24.04
+
+> **Contexte** : le module UGen300 bascule du PC Windows vers la box Ubuntu 24.04
+> (NucBox M7 Ultra, user `mini`). Le repo est synchronisé par
+> `https://github.com/duan78/ugen300-lab` (branche `main`, même historique des deux côtés).
+>
+> **Objectifs de la session Linux** (dans l'ordre) :
+> 1. **Santé** : vérifier la stack 5.5.0 et le module après le branchement.
+> 2. **Campagne M1–M3** (chantier 4.1 de `REMAINING_WORKSTREAMS.md`) : watts, vitesse réelle
+>    du lien USB, multi-process SHARED — ce que Windows ne peut pas mesurer
+>    (`power_measurement` non supporté sur le firmware USB).
+> 3. **Validation Linux des unlocks 2027-01-01** : routage STT adaptatif, auto-prefix KV
+>    calibré, upscale `out_format`, SigLIP-2 multimodal, voice_qa zéro-torch, endurance —
+>    chaque bench sauvegardé en `*_linux.json` pour ne pas écraser les résultats Windows.
+> 4. **Comparaison Windows vs Linux** : séparer ce qui vient de la pile HailoRT Windows
+>    de ce qui vient du silicium / du lien USB (même HEF, mêmes scripts, deux OS).
+>
+> Références d'installation (déjà faites lors de la campagne du 19/12/2026, à revérifier) :
+> [UBUNTU.md](UBUNTU.md) · [HAILORT-5.5.0-UPGRADE.md](HAILORT-5.5.0-UPGRADE.md).
+> État courant du projet : [`REMAINING_WORKSTREAMS.md`](../REMAINING_WORKSTREAMS.md).
+
+---
+
+## 0. Avant de débrancher du PC Windows (déjà fait le 2027-01-01, à revérifier)
+
+```bat
+cd C:\Users\Arnaud\Desktop\ugen300
+git status --short        REM doit être vide (tout poussé)
+git log --oneline -1      REM dernier commit connu : 8be078a (README) puis vous
+bench\.venv\Scripts\python bench\preflight.py   REM tout OK avant de tirer le câble
+```
+
+Fermer tout bench/serveur (le `.LOCK` doit être libre), puis débrancher. Au rebranchement
+sur Windows plus tard : `hailo_usb_service` recharge le firmware tout seul (service Automatic),
+et `git pull` côté Windows pour récupérer les résultats Linux.
+
+## 1. Sur la box — synchroniser le repo et l'environnement (une fois par session)
+
+```bash
+cd ~/ugen300-lab                       # ou export UGEN300_LAB=... si ailleurs (run_m1_m3.sh lit $UGEN300_LAB)
+git pull --no-rebase
+# tip : les diffs CRLF Windows↔Linux se lisent avec
+#   git diff --ignore-cr-at-eol
+git log --oneline -1                   # doit montrer le même HEAD que Windows
+
+# venv + bindings 5.5.0 (normalement déjà en place depuis la campagne du 19/12)
+[ -x .venv/bin/python ] || echo "créer le venv: voir docs/HAILORT-5.5.0-UPGRADE.md (wheel pyhailort 5.5.0)"
+.venv/bin/python -c "from hailo_platform import VDevice; import onnxruntime, ctranslate2, tokenizers; print('env OK')"
+# paquets manquants éventuels (profils INFERENCE + STT host) :
+.venv/bin/pip install -r requirements.txt        # piné ; numpy/opencv/tokenizers/ctranslate2/faster-whisper/av…
+```
+
+## 2. Brancher le module + santé (5 s)
+
+```bash
+bash scripts/linux/preflight.sh        # USB 0b05:1d6f/17ab, hailortcli scan, firmware, binding, nb HEF
+hailortcli fw-control identify         # Firmware Version 5.5.0 + identité HRT-USB-001 = firmware chargé
+bash scripts/linux/usb_autosuspend_off.sh   # l'équivalent Linux du fix LPM Windows : PAS d'autosuspend USB
+```
+
+Règles udev (une fois) : `sudo cp scripts/linux/99-hailo-ugen300.rules /etc/udev/rules.d/ && sudo udevadm control --reload-rules`
+puis débrancher/rebrancher — l'utilisateur `mini` doit pouvoir ouvrir le VDevice sans sudo.
+
+> ⚠️ Les outils 5.3.0 (paquets ASUS publics) **refusent** le firmware 5.5.0 — tout doit être
+> en 5.5.0 (voir HAILORT-5.5.0-UPGRADE.md). Si `identify` répond `incompatible` :
+> `pkexec hailo_usb_loader fw-update` puis rebrancher.
+
+## 3. Tests unitaires (sans réserver le module)
+
+```bash
+.venv/bin/python -m unittest discover -s tests -q     # attendu : 117 tests OK (skipped=2)
+```
+
+## 4. Modèles & assets — CE QUE GIT NE PORTE PAS
+
+`models/` et `custom_models/_downloads/` sont **git-ignorés** : `git pull` n'apporte AUCUN HEF.
+La box a peut-être encore les siens de la campagne du 19/12 — vérifier d'abord :
+
+```bash
+find models -name '*.hef' 2>/dev/null | wc -l
+ls custom_models/_downloads/ 2>/dev/null | head -20
+ls custom_models/embed_tables/ 2>/dev/null
+```
+
+### Ce dont chaque bench Linux a besoin
+
+| Bench | Assets requis (git-ignorés) | Comment les obtenir |
+|---|---|---|
+| M1–M3 (`run_m1_m3.sh`) | `models/genai/Llama3.2-1B-Instruct.hef` ; `models/zoo_bench/squeezenet_v1.1.hef` | `bash scripts/download_models.sh models` ; squeezenet est **auto-téléchargé** par le script (S3 zoo v5.5.0) |
+| STT adaptatif (small/turbo) | `custom_models/_downloads/fw_small_ct2`, `fw_turbo_ct2`, `whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef`, `whisper_small_ort/`, `whisper_turbo_enc_chunks/{b00_07,b08_15}/build/*.hef`, `whisper_turbo_tail_onnx/` | **copie depuis Windows** (créés fin 2026, pas sur la box) — voir rsync ci-dessous |
+| Auto-prefix KV (headline + calibration) | `models/genai/{Llama3.2-1B-Instruct,Qwen2.5-1.5B-Instruct,Qwen3-4B-Instruct-2507}.hef` | `download_models.sh` ou copie |
+| Upscale HTTP | `models/vision/spanf_x4.hef` | zoo S3 v5.5.0 hailo10h ou copie |
+| SigLIP-2 search | `models/vision/siglip2_b_32_256_image_encoder.hef`, `models/zoo_bench/siglip2_b_32_256_text_encoder.hef` ; tables npz + tokenizer (374 MB) | HEFs : zoo S3 ou copie ; **tables : régénérer sur la box** (réseau, pas de torch requis) : `.venv/bin/python custom_models/export_siglip2_tables.py` |
+| voice_qa | assets STT small (ci-dessus) + un LLM genai | idem |
+| Endurance | LLM + assets STT turbo | idem |
+
+### Copie depuis le PC Windows (le plus sûr pour les assets custom)
+
+Depuis Windows (PowerShell, `user@box` = `mini@<ip-box>`), pousser uniquement les dossiers requis :
+
+```powershell
+cd C:\Users\Arnaud\Desktop\ugen300
+scp -r custom_models\_downloads\fw_small_ct2 custom_models\_downloads\fw_turbo_ct2 `
+       custom_models\_downloads\whisper_small_ort custom_models\_downloads\whisper_turbo_tail_onnx `
+       mini@<ip-box>:~/ugen300-lab/custom_models/_downloads/
+scp -r custom_models\_downloads\whisper_small_enc_chunks custom_models\_downloads\whisper_turbo_enc_chunks `
+       mini@<ip-box>:~/ugen300-lab/custom_models/_downloads/
+scp models\vision\spanf_x4.hef models\vision\siglip2_b_32_256_image_encoder.hef `
+       mini@<ip-box>:~/ugen300-lab/models/vision/
+scp models\zoo_bench\siglip2_b_32_256_text_encoder.hef mini@<ip-box>:~/ugen300-lab/models/zoo_bench/
+scp models\genai\Llama3.2-1B-Instruct.hef models\genai\Qwen2.5-1.5B-Instruct.hef `
+       models\genai\Qwen3-4B-Instruct-2507.hef mini@<ip-box>:~/ugen300-lab/models/genai/
+```
+
+(À défaut de scp : clé USB — copier la même liste de dossiers. Les 3 LLM HEF peuvent aussi
+venir de `scripts/download_models.sh models`.)
+
+## 5. Campagne M1–M3 (chantier 4.1)
+
+```bash
+bash scripts/linux/run_m1_m3.sh --minutes 10      # --skip-m1 si pas le temps
+```
+
+Produit dans `bench/results/` :
+- `usb_link.json` — **M2** : vitesse négociée lue dans `/sys/bus/usb/devices/*/speed`
+  (settled enfin le « 10 Gbps » annoncé vs ≥ 5 Gbps prouvé par l'upload HEF côté Windows) ;
+- `multiprocess_group_id_linux.json` — **M3** : multi-process `group_id="SHARED"` 1/2/4 process
+  (Windows refuse : 2e process → `HAILO_LIBUSB_FAILURE(98)`) ;
+- `soak_power.json` — **M1** : `img/s·W` + `tok/s·W` via `power_measurement` (**Linux only**),
+  10 min à 600 MHz clock pinée + restore.
+
+Interprétation : comparer `soak_power.json` aux figures Windows (Llama-1B ≈ 10.3 tok/s,
+squeezenet ≈ 589 img/s sync) — l'écart dit si le débit est limité par la pile Windows HailoRT
+ou par le silicium/lien.
+
+## 6. Validation des unlocks 2027-01-01 sous Linux (suffixe `_linux`)
+
+Tous les benchs acceptent un nom de sortie distinct — **ne jamais écraser les JSON Windows** :
+
+```bash
+# 1) STT adaptatif (2.2) — serveur réel, 6 clips, WER + xRT
+.venv/bin/python bench/bench_server_stt_npu_ct2.py --stt-backend npu-ct2 \
+    --save bench/results/stt_server_auto_small_linux.json
+.venv/bin/python bench/bench_server_stt_npu_ct2.py --stt-backend npu-turbo-ct2 \
+    --save bench/results/stt_server_auto_turbo_linux.json
+# attendu : Small ~24× RT (WER ~9.7 %), Turbo ~15.5× (WER ~7.1 %) — comparer à Windows
+# piège connu : ne PAS passer --stt-model au backend turbo (le serveur choisit fw_turbo_ct2 seul)
+
+# 2) Auto-prefix KV (2.1) — headline + calibration 3 modèles
+.venv/bin/python bench/bench_auto_prefix_kv.py --save-prefix auto_prefix_kv_linux
+.venv/bin/python bench/bench_auto_prefix_kv.py --calibrate --save-prefix auto_prefix_kv_linux
+# attendu : headline TTFT ×2.04 forcé ; break-even ~1350 (1B) / ~1120 (1.5B) / ~975 (4B) chars
+# la comparaison kv_load Linux vs Windows (≈0.9 s / ≈3.4 s) mesure le plafond KV USB réel (42–75 MB/s)
+
+# 3) Upscale HTTP (3.4)
+.venv/bin/python bench/bench_upscale_http.py --save bench/results/upscale_http_linux.json
+# attendu : JPEG q95 ~153 ms e2e (Windows) — l'écart dit si la sérialisation/le lien diffèrent
+
+# 4) SigLIP-2 recherche multimodale (3.1) — tables à régénérer si absentes (§4)
+.venv/bin/python custom_models/export_siglip2_tables.py     # si npz absent (réseau)
+.venv/bin/python apps/multimodal_search.py --index --tag linux
+.venv/bin/python apps/multimodal_search.py --validate --tag linux
+# attendu : top-1/top-5 100 % sur les 3 requêtes bench
+
+# 5) voice_qa zéro-torch (2.4)
+.venv/bin/python apps/voice_qa.py bench/audio/en_30s.wav "Summarize in 3 bullets."
+mv bench/results/voice_qa.json bench/results/voice_qa_linux.json
+# attendu : torch absent du chemin NPU (assert), WER ~8-9 % sur en_30s
+
+# 6) Endurance 600 MHz (4.2) — 12 min, charge mixte HTTP
+.venv/bin/python bench/bench_thermal_endurance.py --minutes 12 \
+    --save bench/results/thermal_endurance_600mhz_linux.json
+# attendu : 0 erreur/déconnexion, 600 MHz constant (à comparer : la box n'a pas le throttle USB-C Windows)
+
+# 7) (option) embeddings + rerank rapides
+.venv/bin/python bench/bench_embedding_batch.py --save bench/results/embedding_linux.json
+```
+
+> Astuce monitoring : Arnaud demande un point d'état **toutes les 5 min** pendant les runs
+> longs (calibration ≈ 15-30 min, endurance ≈ 16 min) — `tail -f` du log ou aller-retour sur
+> `bench/results/*.json`.
+
+## 7. Synchroniser les résultats vers GitHub
+
+```bash
+git add bench/results/*_linux.json bench/results/usb_link.json bench/results/usb_tree.txt \
+        bench/results/multiprocess_group_id_linux.json bench/results/soak_power.json
+git commit -m "feat(linux): M1-M3 campaign + 2027-01-01 unlocks validation on Ubuntu 24.04"
+git push origin main
+```
+
+Pousser **après chaque étape** (habitude de travail). Ne jamais `git add -f` (modèles = dizaines
+de GB, `.gitignore` denylist). Les `*_linux.json` ne touchent aucun fichier Windows.
+
+## 8. Pièges connus (résumé)
+
+| Piège | Contour |
+|---|---|
+| Outils 5.3.0 + firmware 5.5.0 | tout en 5.5.0 (debs officiels Hailo, pas les paquets ASUS 5.3.0) |
+| `efficientformer_l1.hef` | défectueux partout (crash module + déconnexion USB) — ne pas le lancer |
+| 3 HEF HPP `yolov5n/s/m_seg_hpp` | rejetés à configure sous Linux (`HAILO_INVALID_ARGUMENT`, HRPC) — connus |
+| autosuspend USB | `scripts/linux/usb_autosuspend_off.sh` à chaque session (l'analogue LPM Windows) |
+| un seul process sur le module | sauf M3 qui teste explicitement `group_id="SHARED"` ; sinon `bench/.LOCK` |
+| CRLF | lire les diffs avec `git diff --ignore-cr-at-eol` |
+| éditer un script bash en cours d'exécution | interdit (offsets corrompus) — écrire un nouveau script |
+| mock | la variable est `MOCKUGEN=1` (PAS `UGEN_MOCK`) — sinon un bench ouvre un vrai VDevice |
+| ort avant hailo | importer `onnxruntime` avant `hailo_platform` (les scripts du repo le font déjà) |
+
+## 9. Si le module se fige
+
+```bash
+bash scripts/linux/recover_ugen300.sh      # reset USB logiciel (usbreset), équivalent pnputil /restart-device
+hailortcli scan                            # doit revivre ; sinon débrancher/rebrancher (le firmware se recharge via udev+loader)
+bash scripts/linux/watchdog.sh             # surveillance continue optionnelle
+```
+
+## 10. Fin de session — retour sur Windows
+
+1. Pousser les derniers résultats (§7).
+2. Débrancher de la box, rebrancher sur le PC Windows : `hailo_usb_service` (Automatic) recharge
+   le firmware ; vérifier `hailortcli scan` puis `bench/preflight.py`.
+3. Côté Windows : `git pull --no-rebase` pour récupérer les `*_linux.json`, puis comparer
+   Windows vs Linux dans `REMAINING_WORKSTREAMS.md` §4.1 (conclusion attendue : Windows vs
+   silicium/lien USB).
+
+---
+
+## Checklist express
+
+- [ ] Windows : tree propre, tout poussé, module débranché proprement
+- [ ] Box : `git pull`, venv OK (`hailo_platform` + ort + ct2 importables), requirements à jour
+- [ ] `preflight.sh` OK + `usb_autosuspend_off.sh`
+- [ ] `unittest` → 117 OK
+- [ ] Assets présents (§4) — copie scp / download_models.sh si besoin
+- [ ] `run_m1_m3.sh --minutes 10` → 3 JSON (usb_link, multiprocess, soak_power)
+- [ ] Unlocks `_linux` : STT ×2, auto-prefix ×2, upscale, SigLIP ×2, voice_qa, endurance
+- [ ] `git add` + commit + push
+- [ ] Retour Windows : replug, preflight, `git pull`, synthèse comparative

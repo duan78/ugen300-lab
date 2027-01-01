@@ -167,7 +167,13 @@ class MultimodalSearch:
         return v
 
 
-def build_index(ms: MultimodalSearch) -> None:
+def _out(name: str, tag: str) -> Path:
+    """bench/results/<name>[_<tag>].<ext> (tag from --tag, e.g. linux)."""
+    stem, dot, ext = name.partition(".")
+    return ROOT / "bench" / "results" / (f"{stem}_{tag}{dot}{ext}" if tag else name)
+
+
+def build_index(ms: MultimodalSearch, tag: str = "") -> None:
     files = []
     for g in IMAGE_GLOBS:
         files.extend(ROOT.glob(g))
@@ -177,21 +183,23 @@ def build_index(ms: MultimodalSearch) -> None:
     for f in files:
         vecs.append(ms.embed_image(f))
     dt = time.perf_counter() - t0
-    np.save(INDEX_NPY, np.stack(vecs))
-    INDEX_JSON.write_text(json.dumps({"files": [str(f.relative_to(ROOT)) for f in files],
-                                      "dim": 768, "index_s": round(dt, 2),
-                                      "img_s_per_image": round(dt / max(1, len(files)), 3)},
-                                     indent=2), encoding="utf-8")
-    print(f"[msearch] indexed {len(files)} images in {dt:.2f}s -> {INDEX_NPY}", flush=True)
+    idx_npy, idx_json = _out("siglip2_image_index.npy", tag), _out("siglip2_image_index.json", tag)
+    np.save(idx_npy, np.stack(vecs))
+    idx_json.write_text(json.dumps({"files": [str(f.relative_to(ROOT)) for f in files],
+                                    "dim": 768, "index_s": round(dt, 2),
+                                    "img_s_per_image": round(dt / max(1, len(files)), 3)},
+                                   indent=2), encoding="utf-8")
+    print(f"[msearch] indexed {len(files)} images in {dt:.2f}s -> {idx_npy}", flush=True)
     for f in files:
         print(f"[msearch]   + {f.name}", flush=True)
 
 
-def load_index(ms: MultimodalSearch) -> tuple[list[str], np.ndarray]:
-    if not INDEX_NPY.exists():
-        build_index(ms)
-    files = json.loads(INDEX_JSON.read_text(encoding="utf-8"))["files"]
-    return files, np.load(INDEX_NPY)
+def load_index(ms: MultimodalSearch, tag: str = "") -> tuple[list[str], np.ndarray]:
+    idx_npy, idx_json = _out("siglip2_image_index.npy", tag), _out("siglip2_image_index.json", tag)
+    if not idx_npy.exists():
+        build_index(ms, tag)
+    files = json.loads(idx_json.read_text(encoding="utf-8"))["files"]
+    return files, np.load(idx_npy)
 
 
 def rank(files: list[str], vecs: np.ndarray, q: np.ndarray, top_k: int = 5) -> list[tuple[str, float]]:
@@ -206,16 +214,20 @@ def main() -> None:
     ap.add_argument("--query", help="text query")
     ap.add_argument("--top-k", type=int, default=5)
     ap.add_argument("--validate", action="store_true")
+    ap.add_argument("--tag", default="",
+                    help="suffix for the output files (e.g. --tag linux -> siglip2_image_index"
+                         "_linux.json / siglip2_multimodal_search_linux.json) so a Linux run "
+                         "does not overwrite the Windows campaign files")
     ap.add_argument("--head", default="npu", choices=["npu", "host"],
                     help="apply text final_layer_norm+head host-side instead of raw HEF output")
     a = ap.parse_args()
 
     ms = MultimodalSearch(head=a.head)
     if a.index:
-        build_index(ms)
+        build_index(ms, a.tag)
         return
     if a.validate:
-        files, vecs = load_index(ms)
+        files, vecs = load_index(ms, a.tag)
         rows = []
         for qtext, hints in VALIDATE_QUERIES.items():
             q = ms.embed_text_post(qtext) if a.head == "host" else ms.embed_text(qtext)
@@ -230,9 +242,9 @@ def main() -> None:
                "top1_recall": round(sum(r["top1_hit"] for r in rows) / len(rows), 3),
                "top5_recall": round(sum(r["top5_hit"] for r in rows) / len(rows), 3),
                "rows": rows}
-        (ROOT / "bench" / "results" / "siglip2_multimodal_search.json").write_text(
-            json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"[msearch] saved bench/results/siglip2_multimodal_search.json "
+        out_path = _out("siglip2_multimodal_search.json", a.tag)
+        out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"[msearch] saved {out_path} "
               f"(top1={out['top1_recall']} top5={out['top5_recall']})", flush=True)
         return
     if a.query:

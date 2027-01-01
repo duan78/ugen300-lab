@@ -79,8 +79,9 @@ Ce document recense ce qui reste à faire pour continuer à tirer le maximum de 
 
 ## 4. Chantiers P2 — Plateforme, USB & matériel
 
-### 4.1 Campagne comparative Linux (`scripts/linux/run_m1_m3.sh`) — ⏸ BLOQUÉ (module sur Windows)
-- À lancer quand le module retourne sur la box Ubuntu 24.04 (HailoRT 5.5.0, user `mini`) : JSON à ajouter dans `bench/results/`.
+### 4.1 Campagne comparative Linux (`scripts/linux/run_m1_m3.sh`) — ⏸ PRÊT (module sur Windows)
+- **Runbook complet de la session Ubuntu** : [`docs/LINUX-SESSION-RUNBOOK.md`](docs/LINUX-SESSION-RUNBOOK.md) (préparation, assets git-ignorés à copier/régénérer, M1-M3, validation des unlocks 2027-01-01 en suffixe `_linux`, pièges Linux, retour Windows).
+- À lancer quand le module retourne sur la box Ubuntu 24.04 (HailoRT 5.5.0, user `mini`) : JSON `*_linux.json` ajoutés dans `bench/results/`, puis comparaison Windows vs Linux ici.
 
 ### 4.2 Stabilité thermique et horloge (`TI HD3SS3220`) — ✅ FAIT (2027-01-01)
 - **Endurance 12 min** (`bench/bench_thermal_endurance.py`, serveur réel + 3 threads clients chat/upscale/STT) : 459 requêtes, **0 erreur, 0 déconnexion**, `600 MHz` constant (négociation 3A), `41,6 °C` plate, p95 stables du début à la fin (aucun throttling, aucune dérive) → `bench/results/thermal_endurance_600mhz.json`.

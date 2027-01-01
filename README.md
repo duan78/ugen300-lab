@@ -292,7 +292,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 
 ## Roadmap
 
-Live status with per-item numbers: **[`REMAINING_WORKSTREAMS.md`](REMAINING_WORKSTREAMS.md)** (P0 performance/robustness batch ✅ done 2027-01-01, SigLIP-2 search ✅, upscale formats ✅, endurance ✅; blocked on external decisions: Gemma-4 HF license + Docker DFC, Linux M1–M3 campaign when the module is back on the Ubuntu box, optional USB watchdog service).
+Live status with per-item numbers: **[`REMAINING_WORKSTREAMS.md`](REMAINING_WORKSTREAMS.md)** (P0 performance/robustness batch ✅ done 2027-01-01, SigLIP-2 search ✅, upscale formats ✅, endurance ✅; blocked on external decisions: Gemma-4 HF license + Docker DFC, Linux M1–M3 campaign when the module is back on the Ubuntu box — **runbook: [`docs/LINUX-SESSION-RUNBOOK.md`](docs/LINUX-SESSION-RUNBOOK.md)** —, optional USB watchdog service).
 
 - **Reliability**: adopt the `ugen300-watchdog` pattern (child-process isolation + CPU fallback) — the UGen300 drops USB under sustained load in community reports (29 kills/h); monitor with `ugentop`. See [`docs/ROADMAP.md`](docs/ROADMAP.md).
 - Whisper-Small FR fine-tune on Common Voice FR → target WER < 19 % at > 1× RT, then chunked HEF compile

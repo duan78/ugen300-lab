@@ -111,6 +111,11 @@ def main() -> None:
     ap.add_argument("--lengths", default=",".join(str(x) for x in DEFAULT_LENGTHS))
     ap.add_argument("--max-tokens", type=int, default=40)
     ap.add_argument("--child", help="internal: single-model calibration child")
+    ap.add_argument("--save-prefix", default="auto_prefix_kv",
+                    help="output basename in bench/results/ (default auto_prefix_kv -> "
+                         "auto_prefix_kv.json + auto_prefix_kv_calibration.json); use e.g. "
+                         "auto_prefix_kv_linux on the Ubuntu box so it does not overwrite the "
+                         "Windows campaign files")
     a = ap.parse_args()
 
     if a.child:
@@ -145,7 +150,7 @@ def main() -> None:
                     "slightly above it for margin",
             "rows": rows,
         }
-        pth = RES / "auto_prefix_kv_calibration.json"
+        pth = RES / f"{a.save_prefix}_calibration.json"
         pth.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
         print(json.dumps(out, indent=2, ensure_ascii=False), flush=True)
         return
@@ -194,7 +199,7 @@ def main() -> None:
         "kv_cache": eng.kv_cache.stats(),
         "calls": rows,
     }
-    out_path = RES / "auto_prefix_kv.json"
+    out_path = RES / f"{a.save_prefix}.json"
     out_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"[auto-kv] saved {out_path} (cold={cold_ttft}ms -> warm={warm_ttft}ms, {summary['ttft_speedup_x']}x)", flush=True)
     import os
