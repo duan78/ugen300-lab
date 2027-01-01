@@ -92,7 +92,8 @@ fi
 
 if [ "$SKIP_M1" -eq 0 ]; then
   echo "== M1: power soak with the LLM (img/s-W + tok/s-W) =="
-  "$PY" bench/bench_soak_power.py --llm models/genai/Llama3.2-1B-Instruct.hef \
+  # NB: bench_soak_power.py préfixe déjà models/genai/ à --llm (ne pas passer le chemin complet)
+  "$PY" bench/bench_soak_power.py --llm Llama3.2-1B-Instruct.hef \
       --minutes "$MINUTES" --sample-s 10 --clock 600 --restore-clock \
       || echo "M1 failed (see bench/results/soak_power.json)"
 fi

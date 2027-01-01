@@ -87,7 +87,7 @@ ls custom_models/embed_tables/ 2>/dev/null
 | Bench | Assets requis (git-ignorés) | Comment les obtenir |
 |---|---|---|
 | M1–M3 (`run_m1_m3.sh`) | `models/genai/Llama3.2-1B-Instruct.hef` ; `models/zoo_bench/squeezenet_v1.1.hef` | `bash scripts/download_models.sh models` ; squeezenet est **auto-téléchargé** par le script (S3 zoo v5.5.0) |
-| STT adaptatif (small/turbo) | `custom_models/_downloads/fw_small_ct2`, `fw_turbo_ct2`, `whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef`, `whisper_small_ort/`, `whisper_turbo_enc_chunks/{b00_07,b08_15}/build/*.hef`, `whisper_turbo_tail_onnx/` | **copie depuis Windows** (créés fin 2026, pas sur la box) — voir rsync ci-dessous |
+| STT adaptatif (small/turbo) | `custom_models/_downloads/fw_small_ct2`, `fw_turbo_ct2`, `whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef`, `whisper_small_ort/`, `whisper_turbo_enc_chunks/{b00_07,b08_15}/build/*.hef`, `whisper_turbo_tail_onnx/` | **copie depuis Windows** (créés fin 2026, pas sur la box) — voir rsync ci-dessous. **Ou régénérer sur la box** (fait avec succès le 2027-01-01) : `export_small_onnx.py` + `export_turbo_tail_onnx.py` + `export_turbo_stem_ln_onnx.py`, cf. §8 |
 | Auto-prefix KV (headline + calibration) | `models/genai/{Llama3.2-1B-Instruct,Qwen2.5-1.5B-Instruct,Qwen3-4B-Instruct-2507}.hef` | `download_models.sh` ou copie |
 | Upscale HTTP | `models/vision/spanf_x4.hef` | zoo S3 v5.5.0 hailo10h ou copie |
 | SigLIP-2 search | `models/vision/siglip2_b_32_256_image_encoder.hef`, `models/zoo_bench/siglip2_b_32_256_text_encoder.hef` ; tables npz + tokenizer (374 MB) | HEFs : zoo S3 ou copie ; **tables : régénérer sur la box** (réseau, pas de torch requis) : `.venv/bin/python custom_models/export_siglip2_tables.py` |
@@ -132,6 +132,14 @@ Produit dans `bench/results/` :
 Interprétation : comparer `soak_power.json` aux figures Windows (Llama-1B ≈ 10.3 tok/s,
 squeezenet ≈ 589 img/s sync) — l'écart dit si le débit est limité par la pile Windows HailoRT
 ou par le silicium/lien.
+
+**Résultats session 2027-01-01 (box Ubuntu)** : M2 → lien USB **10 Gbps confirmé**
+(sysfs `7-1/speed=10000`, lsusb Bus 007 Dev 003 à 10000M). M3 → multi-process SHARED
+fonctionne sous Linux : 1 proc 605 fps, 2×544 fps, 4×420 fps (Windows refusait le 2e
+process) — mais le test peut laisser le module figé ensuite (§8, reset par toggle
+`authorized`). M1 → `power_measurement` indisponible sur ce firmware USB (erreur 13, §8) :
+soak telemetry-only. NB : `run_m1_m3.sh` passait le chemin complet à `--llm` alors que
+`bench_soak_power.py` préfixe déjà `models/genai/` — corrigé (passer le seul nom de fichier).
 
 ## 6. Validation des unlocks 2027-01-01 sous Linux (suffixe `_linux`)
 
@@ -207,6 +215,10 @@ de GB, `.gitignore` denylist). Les `*_linux.json` ne touchent aucun fichier Wind
 | ort avant hailo | importer `onnxruntime` avant `hailo_platform` (les scripts du repo le font déjà) |
 | resource_tracker POSIX : un process qui ATTACHE un segment shared_memory l'enregistre dans SON tracker ; à sa mort, le tracker `shm_unlink()` le segment du créateur (vitima : `/dev/shm/psm_*` disparaît au restart d'un worker → attach `FileNotFoundError` → requêtes image en fallback base64 vide → `UnidentifiedImageError` 400). | corrigé dans `ugen300/ipc.py` : l'attacher appelle `resource_tracker.unregister()` immédiatement après l'attach (2027-01-01) |
 | test WS `test_ws_live_phases_mock` : le loopback Linux coalesce la réponse handshake + la frame `ready` dans un même segment TCP ; l'ancien test avalait les deux et jettait le surplus → hang 120 s sur `ready` | corrigé dans `tests/test_ugen300_audit.py` : le surplus est conservé (`_ws_surplus`) et drainé par `_recv` (2027-01-01) |
+| après le test multi-process SHARED de M3, le module peut rester **figé** : toute création de VDevice échoue en `HAILO_OUT_OF_PHYSICAL_DEVICES(74)` alors que `hailortcli scan` liste encore le module et que `fw-control identify` répond | reset logiciel du port : `echo 0 \| sudo tee /sys/bus/usb/devices/7-1/authorized && sleep 3 && echo 1 \| sudo tee /sys/bus/usb/devices/7-1/authorized` — attention `usbreset` (`recover_ugen300.sh`) peut échouer en « No such device found » dans cet état (observé 2027-01-01) |
+| `power_measurement` (watts on-chip) **indisponible sur le module USB UGen300** : `HAILO_OPEN_FILE_FAILURE(13)` via `hailortcli measure-power` comme via `ctrl.power_measurement()` — Windows ET Linux | M1 = soak **telemetry-only** (fps/temp/DDR/NNC util + tok/s LLM), pas d'img/s·W ; le « Linux only » de la section 5 était optimiste pour ce firmware USB (constaté 2027-01-01) |
+| assets ORT STT (`whisper_small_ort`, `whisper_turbo_tail_onnx`) **régénérables sur la box**, pas besoin de scp depuis Windows | `custom_models/whisper_fr_finetune/export_small_onnx.py` (poids `openai/whisper-small` en cache HF) puis `custom_models/whisper_turbo/export_turbo_tail_onnx.py` + `export_turbo_stem_ln_onnx.py` (téléchargent `large-v3-turbo.pt` ~1,5 Go ; forcer CPU avec `CUDA_VISIBLE_DEVICES=""`) — cosinus INT8 ≥ 0,99 confirmés 2027-01-01 |
+| `export_siglip2_tables.py` ne crée pas `custom_models/embed_tables/` (FileNotFoundError à l'écriture du tokenizer) | `mkdir -p custom_models/embed_tables` avant de lancer le script |
 
 ## 9. Si le module se fige
 
