@@ -464,7 +464,7 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 
 | Ticket | But | Commande / entrée | Fin quand |
 |---|---|---|---|
-| **M1** 🔒 [U] · img/s·W et tok/s·W — **PRÊT** : `bash scripts/linux/run_m1_m3.sh` sur la box (module branché dessus requis ; commit `b6581fe`) | `soak_power.json` avec `power_w` |
+| **M1** 🔒 [U] · img/s·W et tok/s·W — **PRÊT** : `bash scripts/linux/run_m1_m3.sh` sur la box (module branché dessus requis ; commit `b6581fe`) — garde-fous modèles ajoutés 2027-01-01 : HEF manquant → M1 signalé/skippé avec la commande `download_models.sh`, squeezenet M3 auto-téléchargé depuis le zoo S3 | `soak_power.json` avec `power_w` |
 | **M2** 🔒 [U] · Vitesse du lien USB — inclus dans `run_m1_m3.sh` (→ `usb_link.json`) | ligne USB notée dans README |
 | **M3** 🔒 [U] · Multi-process sous Linux — inclus dans `run_m1_m3.sh` (`bench_multiprocess_linux.py` : 1/2/4 process SHARED → `multiprocess_group_id_linux.json`) | `multiprocess_group_id_linux.json` |
 | **M4** ✅ 2026-12-31 · Soak > 1 h | **90 min à 600 MHz : dérive fps 0,00 %** (218,4 → 218,4, plage 207,5–226,1), temp max 57,4 °C (plateau ~57 °C dès T+20 min, throttle ~75 °C jamais approché), DDR plate ~510 MB, 536 échantillons, , horloge restaurée | `bench/bench_soak_power.py --minutes 90 --restore-clock` avec `scripts/watchdog.py` en parallèle | température plate ou seuil de throttling (~75 °C) identifié |

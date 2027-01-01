@@ -28,6 +28,29 @@ done
 echo "== health =="
 bash scripts/linux/preflight.sh || echo "preflight reports issues — continuing"
 
+echo "== model preflight (M1/M3 need HEFs that git does NOT carry) =="
+if [ ! -s models/genai/Llama3.2-1B-Instruct.hef ]; then
+  echo "M1 SKIPPED: models/genai/Llama3.2-1B-Instruct.hef missing — run first:"
+  echo "  bash scripts/download_models.sh models   # fetches Llama3.2-1B-Instruct into models/genai/"
+  SKIP_M1=1
+else
+  echo "M1 model OK"
+fi
+if [ ! -s models/zoo_bench/squeezenet_v1.1.hef ]; then
+  # M3 needs the zoo bench squeezenet; the full zoo_bench dir (231 HEF) is not in git.
+  if curl -fL --retry 3 --retry-delay 5 -o models/zoo_bench/squeezenet_v1.1.hef.part       "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.3.0/hailo10h/squeezenet_v1.1.hef" 2>/dev/null; then
+    mkdir -p models/zoo_bench && mv models/zoo_bench/squeezenet_v1.1.hef.part models/zoo_bench/squeezenet_v1.1.hef
+    echo "M3 model fetched (squeezenet_v1.1.hef)"
+  else
+    rm -f models/zoo_bench/squeezenet_v1.1.hef.part
+    echo "M3 SKIPPED: models/zoo_bench/squeezenet_v1.1.hef missing and fetch failed (see docs/EXTERNAL_RESOURCES.md zoo_bench)"
+    SKIP_M3=1
+  fi
+else
+  echo "M3 model OK"
+fi
+SKIP_M3="${SKIP_M3:-0}"
+
 echo "== M2: USB link speed (lsusb -t) =="
 lsusb -t | tee bench/results/usb_tree.txt
 # the UGen300 sits on bus 0b05:1d6f (loader) or 0b05:17ab (runtime); the matching
@@ -53,7 +76,11 @@ print("M2:", out["ugen300_link_mbps"], "Mbit/s")
 PYEOF
 
 echo "== M3: multi-process SHARED =="
-"$PY" bench/bench_multiprocess_linux.py || echo "M3 failed (recorded if the bench wrote its JSON)"
+if [ "$SKIP_M3" -eq 0 ]; then
+  "$PY" bench/bench_multiprocess_linux.py || echo "M3 failed (recorded if the bench wrote its JSON)"
+else
+  echo "M3 skipped (model missing)"
+fi
 
 if [ "$SKIP_M1" -eq 0 ]; then
   echo "== M1: power soak with the LLM (img/s-W + tok/s-W) =="
