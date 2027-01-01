@@ -1,0 +1,286 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "platform": "Ubuntu box (ugen300-lab, USB 10 Gbps, HailoRT 5.5.0)",
+  "recommended_thresholds": {
+    "Llama3.2-1B-Instruct": 274,
+    "Qwen2.5-1.5B-Instruct": 596,
+    "Qwen3-4B-Instruct-2507": 274
+  },
+  "note": "break_even_chars = smallest measured prompt length where the warm-hit TOTAL beats the cold TOTAL (kv_load_ms included); thresholds are set slightly above it for margin",
+  "linux_vs_windows": {
+    "kv_load_ms_at_1593": {
+      "Llama3.2-1B-Instruct": 1208.6,
+      "Qwen2.5-1.5B-Instruct": 1076.7,
+      "Qwen3-4B-Instruct-2507": 4542.8
+    },
+    "windows_reference": {
+      "Llama3.2-1B-Instruct": 274,
+      "Qwen2.5-1.5B-Instruct": 274,
+      "Qwen3-4B-Instruct-2507": 274
+    },
+    "observation": "kv_load USB ~1.2 s (1B) / ~1.08 s (1.5B) / ~4.5 s (4B) sur la box contre ~0.93 s (1B) sur le PC Windows : le snapshot KV de 48 MB traverse le lien a ~40 MB/s ici. A 1593 chars le cache fait GAGNER le 1.5B (+21 ms) et le 4B (+3365 ms, prefill 4B très lent) mais PERDRE le 1B (-194 ms) — d'où un seuil 1B à relever au-dessus de 1593 alors que Windows le calait a 274."
+  },
+  "rows": [
+    {
+      "model": "Llama3.2-1B-Instruct",
+      "rows": [
+        {
+          "chars": 274,
+          "model": "Llama3.2-1B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 691.1,
+          "cold_total_ms": 4511.0,
+          "saved_mode": null,
+          "saved_ttft_ms": 675.7,
+          "saved_total_ms": 4501.5,
+          "warm_mode": null,
+          "warm_ttft_ms": 674.1,
+          "warm_total_ms": 4498.4,
+          "kv_load_ms": 0.0,
+          "warm_answer": "INT8 is a 8-bit signed integer type, which means it represents values between -1",
+          "net_gain_ms": 12.6,
+          "breaks_even": true
+        },
+        {
+          "chars": 293,
+          "model": "Llama3.2-1B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 676.8,
+          "cold_total_ms": 4505.1,
+          "saved_mode": null,
+          "saved_ttft_ms": 676.5,
+          "saved_total_ms": 4501.6,
+          "warm_mode": null,
+          "warm_ttft_ms": 675.6,
+          "warm_total_ms": 4500.8,
+          "kv_load_ms": 0.0,
+          "warm_answer": "## Role of INT8 quantization\n\n- INT8 is a 8-bit signed integer type, which means",
+          "net_gain_ms": 4.3,
+          "breaks_even": true
+        },
+        {
+          "chars": 596,
+          "model": "Llama3.2-1B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 678.9,
+          "cold_total_ms": 4503.5,
+          "saved_mode": null,
+          "saved_ttft_ms": 678.0,
+          "saved_total_ms": 4501.6,
+          "warm_mode": null,
+          "warm_ttft_ms": 677.5,
+          "warm_total_ms": 4504.7,
+          "kv_load_ms": 0.0,
+          "warm_answer": "INT8 quantization is a type of integer-to-integer conversion used in computer gr",
+          "net_gain_ms": -1.2,
+          "breaks_even": false
+        },
+        {
+          "chars": 999,
+          "model": "Llama3.2-1B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 1016.2,
+          "cold_total_ms": 4842.9,
+          "saved_mode": null,
+          "saved_ttft_ms": 1016.0,
+          "saved_total_ms": 4846.0,
+          "warm_mode": null,
+          "warm_ttft_ms": 1014.7,
+          "warm_total_ms": 4843.2,
+          "kv_load_ms": 0.0,
+          "warm_answer": "INT8 quantization is a type of integer-to-integer conversion used in computer gr",
+          "net_gain_ms": -0.3,
+          "breaks_even": false
+        },
+        {
+          "chars": 1593,
+          "model": "Llama3.2-1B-Instruct",
+          "cold_mode": "miss",
+          "cold_ttft_ms": 1357.3,
+          "cold_total_ms": 5181.1,
+          "saved_mode": "saved",
+          "saved_ttft_ms": 337.7,
+          "saved_total_ms": 7642.0,
+          "warm_mode": "hit",
+          "warm_ttft_ms": 338.5,
+          "warm_total_ms": 5374.8,
+          "kv_load_ms": 1208.6,
+          "warm_answer": "Int8 quantization is a type of integer-to-integer conversion used in computer vi",
+          "net_gain_ms": -193.7,
+          "breaks_even": false
+        }
+      ],
+      "break_even_chars": 274,
+      "kv_cache": {
+        "items": 1,
+        "ram_mb": 48.38,
+        "hits": 1,
+        "misses": 2,
+        "disk_dir": null
+      }
+    },
+    {
+      "model": "Qwen2.5-1.5B-Instruct",
+      "rows": [
+        {
+          "chars": 274,
+          "model": "Qwen2.5-1.5B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 377.5,
+          "cold_total_ms": 5961.3,
+          "saved_mode": null,
+          "saved_ttft_ms": 371.6,
+          "saved_total_ms": 5957.2,
+          "warm_mode": null,
+          "warm_ttft_ms": 372.2,
+          "warm_total_ms": 5962.5,
+          "kv_load_ms": 0.0,
+          "warm_answer": "INT8 quantization is used to represent and store integers in a form that uses on",
+          "net_gain_ms": -1.2,
+          "breaks_even": false
+        },
+        {
+          "chars": 596,
+          "model": "Qwen2.5-1.5B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 736.7,
+          "cold_total_ms": 5611.6,
+          "saved_mode": null,
+          "saved_ttft_ms": 737.2,
+          "saved_total_ms": 5613.6,
+          "warm_mode": null,
+          "warm_ttft_ms": 735.5,
+          "warm_total_ms": 5608.1,
+          "kv_load_ms": 0.0,
+          "warm_answer": "INT8 quantization is used to convert floating-point numbers into integers, reduc",
+          "net_gain_ms": 3.5,
+          "breaks_even": true
+        },
+        {
+          "chars": 999,
+          "model": "Qwen2.5-1.5B-Instruct",
+          "cold_mode": null,
+          "cold_ttft_ms": 1101.2,
+          "cold_total_ms": 6695.3,
+          "saved_mode": null,
+          "saved_ttft_ms": 1100.7,
+          "saved_total_ms": 6689.1,
+          "warm_mode": null,
+          "warm_ttft_ms": 1100.9,
+          "warm_total_ms": 6694.8,
+          "kv_load_ms": 0.0,
+          "warm_answer": "INT8 quantization is used to reduce the precision of input and output data, maki",
+          "net_gain_ms": 0.5,
+          "breaks_even": true
+        },
+        {
+          "chars": 1593,
+          "model": "Qwen2.5-1.5B-Instruct",
+          "cold_mode": "miss",
+          "cold_ttft_ms": 1467.3,
+          "cold_total_ms": 7051.7,
+          "saved_mode": "saved",
+          "saved_ttft_ms": 366.7,
+          "saved_total_ms": 9304.9,
+          "warm_mode": "hit",
+          "warm_ttft_ms": 368.8,
+          "warm_total_ms": 7030.8,
+          "kv_load_ms": 1076.7,
+          "warm_answer": "INT8 quantization is used in Hailo accelerators to reduce the precision of float",
+          "net_gain_ms": 20.9,
+          "breaks_even": true
+        }
+      ],
+      "break_even_chars": 596,
+      "kv_cache": {
+        "items": 1,
+        "ram_mb": 42.28,
+        "hits": 1,
+        "misses": 2,
+        "disk_dir": null
+      }
+    },
+    {
+      "model": "Qwen3-4B-Instruct-2507",
+      "rows": [
+        {
+          "chars": 274,
+          "model": "Qwen3-4B-Instruct-2507",
+          "cold_mode": null,
+          "cold_ttft_ms": 1551.7,
+          "cold_total_ms": 15766.3,
+          "saved_mode": null,
+          "saved_ttft_ms": 1540.5,
+          "saved_total_ms": 15755.3,
+          "warm_mode": null,
+          "warm_ttft_ms": 1540.7,
+          "warm_total_ms": 15757.9,
+          "kv_load_ms": 0.0,
+          "warm_answer": "- Reduces model size & speed via 8-bit integers.\n- Enhances accuracy while lower",
+          "net_gain_ms": 8.4,
+          "breaks_even": true
+        },
+        {
+          "chars": 596,
+          "model": "Qwen3-4B-Instruct-2507",
+          "cold_mode": null,
+          "cold_ttft_ms": 3072.7,
+          "cold_total_ms": 20599.0,
+          "saved_mode": null,
+          "saved_ttft_ms": 3074.4,
+          "saved_total_ms": 20610.7,
+          "warm_mode": null,
+          "warm_ttft_ms": 3072.4,
+          "warm_total_ms": 20606.7,
+          "kv_load_ms": 0.0,
+          "warm_answer": "- Reduces model size & compute cost.\n- Maintains high accuracy for speech recogn",
+          "net_gain_ms": -7.7,
+          "breaks_even": false
+        },
+        {
+          "chars": 999,
+          "model": "Qwen3-4B-Instruct-2507",
+          "cold_mode": null,
+          "cold_ttft_ms": 4606.2,
+          "cold_total_ms": 18349.5,
+          "saved_mode": null,
+          "saved_ttft_ms": 4604.8,
+          "saved_total_ms": 18343.5,
+          "warm_mode": null,
+          "warm_ttft_ms": 4606.8,
+          "warm_total_ms": 18348.4,
+          "kv_load_ms": 0.0,
+          "warm_answer": "- Reduces model size & inference cost.\n- Maintains accuracy for INT8 precision.\n",
+          "net_gain_ms": 1.1,
+          "breaks_even": true
+        },
+        {
+          "chars": 1593,
+          "model": "Qwen3-4B-Instruct-2507",
+          "cold_mode": "miss",
+          "cold_ttft_ms": 6140.4,
+          "cold_total_ms": 24137.5,
+          "saved_mode": "saved",
+          "saved_ttft_ms": 1533.3,
+          "saved_total_ms": 30251.9,
+          "warm_mode": "hit",
+          "warm_ttft_ms": 1537.4,
+          "warm_total_ms": 20772.9,
+          "kv_load_ms": 4542.8,
+          "warm_answer": "- Reduces model size & inference cost.\n- Maintains accuracy for most tasks.\n- Fa",
+          "net_gain_ms": 3364.6,
+          "breaks_even": true
+        }
+      ],
+      "break_even_chars": 274,
+      "kv_cache": {
+        "items": 1,
+        "ram_mb": 180.47,
+        "hits": 1,
+        "misses": 2,
+        "disk_dir": null
+      }
+    }
+  ]
+}
