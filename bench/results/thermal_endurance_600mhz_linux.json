@@ -1,0 +1,4082 @@
+{
+  "status": "ok",
+  "minutes": 12.0,
+  "effective_s": 722.4,
+  "llm": "Llama3.2-1B-Instruct",
+  "stt_backend": "npu-turbo-ct2",
+  "clock_expected_mhz": 600,
+  "health_fails": 0,
+  "errors": {
+    "chat": 0,
+    "upscale": 0,
+    "stt": 0
+  },
+  "summary": {
+    "chat": {
+      "n": 116,
+      "p50_ms": 6671.5,
+      "p95_ms": 7263.4,
+      "max_ms": 7314.4
+    },
+    "upscale": {
+      "n": 116,
+      "p50_ms": 6677.0,
+      "p95_ms": 7216.6,
+      "max_ms": 7317.0
+    },
+    "stt": {
+      "n": 116,
+      "p50_ms": 6686.6,
+      "p95_ms": 7259.1,
+      "max_ms": 7505.4
+    }
+  },
+  "first_min_vs_last_min_p95": {
+    "chat": {
+      "first": 7157.5,
+      "last": 7263.4
+    },
+    "upscale": {
+      "first": 7035.5,
+      "last": 7216.6
+    },
+    "stt": {
+      "first": 7123.4,
+      "last": 7259.1
+    }
+  },
+  "samples": [
+    {
+      "t_s": 5.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 10,
+          "p50_ms": 6781.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 10,
+          "p50_ms": 6774.0,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 9,
+          "p50_ms": 6935.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 10.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 10,
+          "p50_ms": 6781.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 10,
+          "p50_ms": 6774.0,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 10,
+          "p50_ms": 6828.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 15.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 11,
+          "p50_ms": 6781.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 11,
+          "p50_ms": 6774.0,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 10,
+          "p50_ms": 6828.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 20.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 12,
+          "p50_ms": 6781.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 12,
+          "p50_ms": 6774.0,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 11,
+          "p50_ms": 6872.6,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 25.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 12,
+          "p50_ms": 6781.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 12,
+          "p50_ms": 6774.0,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 12,
+          "p50_ms": 6872.6,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 30.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 13,
+          "p50_ms": 6858.0,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 13,
+          "p50_ms": 6858.6,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 13,
+          "p50_ms": 6893.9,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 35.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 14,
+          "p50_ms": 6858.0,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 14,
+          "p50_ms": 6858.6,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 13,
+          "p50_ms": 6893.9,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 40.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 15,
+          "p50_ms": 6858.0,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 15,
+          "p50_ms": 6858.6,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 14,
+          "p50_ms": 6872.6,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 45.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 15,
+          "p50_ms": 6858.0,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 15,
+          "p50_ms": 6858.6,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 15,
+          "p50_ms": 6872.6,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 50.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 16,
+          "p50_ms": 6781.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 16,
+          "p50_ms": 6774.0,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 16,
+          "p50_ms": 6872.6,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 55.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 17,
+          "p50_ms": 6858.0,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 17,
+          "p50_ms": 6858.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 16,
+          "p50_ms": 6872.6,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 60.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 18,
+          "p50_ms": 6781.4,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 18,
+          "p50_ms": 6774.0,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 17,
+          "p50_ms": 6872.6,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 65.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 18,
+          "p50_ms": 6781.4,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 18,
+          "p50_ms": 6774.0,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 18,
+          "p50_ms": 6828.7,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 70.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 19,
+          "p50_ms": 6781.4,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 19,
+          "p50_ms": 6774.0,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 19,
+          "p50_ms": 6828.7,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 75.0,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 20,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 20,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 19,
+          "p50_ms": 6828.7,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 80.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 21,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 21,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 20,
+          "p50_ms": 6688.2,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 85.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 22,
+          "p50_ms": 6645.7,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 21,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 21,
+          "p50_ms": 6688.2,
+          "p95_ms": 7280.3,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 90.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 22,
+          "p50_ms": 6645.7,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 22,
+          "p50_ms": 6647.3,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 22,
+          "p50_ms": 6688.2,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 95.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 23,
+          "p50_ms": 6693.9,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 23,
+          "p50_ms": 6692.4,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 22,
+          "p50_ms": 6688.2,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 100.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 24,
+          "p50_ms": 6645.7,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 24,
+          "p50_ms": 6647.3,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 23,
+          "p50_ms": 6688.2,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 105.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 24,
+          "p50_ms": 6645.7,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 24,
+          "p50_ms": 6647.3,
+          "p95_ms": 7035.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 24,
+          "p50_ms": 6688.2,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 110.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 25,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 25,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 25,
+          "p50_ms": 6715.9,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 115.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 26,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 26,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 25,
+          "p50_ms": 6715.9,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 120.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 27,
+          "p50_ms": 6727.2,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 27,
+          "p50_ms": 6727.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 26,
+          "p50_ms": 6715.9,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 125.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 27,
+          "p50_ms": 6727.2,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 27,
+          "p50_ms": 6727.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 27,
+          "p50_ms": 6715.9,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 130.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 28,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 28,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 28,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 135.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 29,
+          "p50_ms": 6705.3,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 29,
+          "p50_ms": 6706.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 28,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 140.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 30,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 30,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 29,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 145.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 30,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 30,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 30,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 150.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 31,
+          "p50_ms": 6705.3,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 31,
+          "p50_ms": 6706.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 31,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 155.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 32,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 32,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 31,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 160.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 33,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 33,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 32,
+          "p50_ms": 6688.2,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 165.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 33,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 33,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 33,
+          "p50_ms": 6696.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 170.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 34,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 34,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 34,
+          "p50_ms": 6694.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 175.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 35,
+          "p50_ms": 6693.9,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 35,
+          "p50_ms": 6692.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 34,
+          "p50_ms": 6694.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 180.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 36,
+          "p50_ms": 6689.3,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 36,
+          "p50_ms": 6688.2,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 35,
+          "p50_ms": 6694.3,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 185.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 36,
+          "p50_ms": 6689.3,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 36,
+          "p50_ms": 6688.2,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 36,
+          "p50_ms": 6688.2,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 190.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 37,
+          "p50_ms": 6689.3,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 37,
+          "p50_ms": 6688.2,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 37,
+          "p50_ms": 6688.2,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 195.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 38,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 38,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 37,
+          "p50_ms": 6688.2,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 200.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 39,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 39,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 38,
+          "p50_ms": 6686.6,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 205.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 39,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 39,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 39,
+          "p50_ms": 6686.6,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 210.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 40,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 40,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 40,
+          "p50_ms": 6683.7,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 215.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 41,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 41,
+          "p50_ms": 6677.0,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 40,
+          "p50_ms": 6683.7,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 220.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 42,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 42,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 41,
+          "p50_ms": 6683.7,
+          "p95_ms": 7279.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 225.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 42,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 42,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 42,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 230.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 43,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 43,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 43,
+          "p50_ms": 6683.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 235.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 44,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 44,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 43,
+          "p50_ms": 6683.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 240.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 45,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 45,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 44,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 245.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 45,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 45,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 45,
+          "p50_ms": 6683.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 250.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 46,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 46,
+          "p50_ms": 6668.6,
+          "p95_ms": 7086.5,
+          "err": 0
+        },
+        "stt": {
+          "n": 45,
+          "p50_ms": 6683.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 255.1,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 47,
+          "p50_ms": 6671.5,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 47,
+          "p50_ms": 6677.0,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 46,
+          "p50_ms": 6683.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 260.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 48,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 48,
+          "p50_ms": 6668.6,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 47,
+          "p50_ms": 6683.7,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 265.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 48,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 48,
+          "p50_ms": 6668.6,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 48,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 270.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 49,
+          "p50_ms": 6670.4,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 49,
+          "p50_ms": 6668.6,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 49,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 275.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 50,
+          "p50_ms": 6647.9,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 50,
+          "p50_ms": 6647.3,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 49,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 280.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 51,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 51,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 50,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 285.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 51,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 51,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 51,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 290.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 52,
+          "p50_ms": 6647.9,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 52,
+          "p50_ms": 6647.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 51,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 295.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 53,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 53,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 52,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 300.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 54,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 54,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 53,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 305.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 54,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 54,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 54,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 310.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 55,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 55,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 54,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 315.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 56,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 56,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 55,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 320.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 57,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 57,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 56,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 325.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 57,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 57,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 57,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 330.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 58,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 58,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 58,
+          "p50_ms": 6666.5,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 335.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 59,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 59,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 58,
+          "p50_ms": 6666.5,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 340.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 60,
+          "p50_ms": 6647.9,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 60,
+          "p50_ms": 6647.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 59,
+          "p50_ms": 6666.5,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 345.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 60,
+          "p50_ms": 6647.9,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 60,
+          "p50_ms": 6647.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 60,
+          "p50_ms": 6666.5,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 350.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 61,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 61,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 60,
+          "p50_ms": 6666.5,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 355.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 62,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 62,
+          "p50_ms": 6654.3,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 61,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 360.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 63,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 63,
+          "p50_ms": 6654.5,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 62,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 365.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 63,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 63,
+          "p50_ms": 6654.5,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 63,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 370.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 64,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 64,
+          "p50_ms": 6654.3,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 63,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 375.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 65,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 65,
+          "p50_ms": 6654.3,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 64,
+          "p50_ms": 6666.5,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 380.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 66,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 66,
+          "p50_ms": 6654.3,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 65,
+          "p50_ms": 6670.3,
+          "p95_ms": 7123.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 385.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 66,
+          "p50_ms": 6658.6,
+          "p95_ms": 7157.5,
+          "err": 0
+        },
+        "upscale": {
+          "n": 66,
+          "p50_ms": 6654.3,
+          "p95_ms": 7115.9,
+          "err": 0
+        },
+        "stt": {
+          "n": 66,
+          "p50_ms": 6670.3,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 390.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 67,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 67,
+          "p50_ms": 6654.5,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 66,
+          "p50_ms": 6670.3,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 395.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 68,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 68,
+          "p50_ms": 6654.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 67,
+          "p50_ms": 6670.3,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 400.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 69,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 69,
+          "p50_ms": 6654.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 68,
+          "p50_ms": 6666.5,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 405.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 69,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 69,
+          "p50_ms": 6654.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 69,
+          "p50_ms": 6670.3,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 410.2,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 70,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 70,
+          "p50_ms": 6654.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 69,
+          "p50_ms": 6670.3,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 415.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 71,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 71,
+          "p50_ms": 6654.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 70,
+          "p50_ms": 6666.5,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 420.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 72,
+          "p50_ms": 6647.9,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 72,
+          "p50_ms": 6647.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 71,
+          "p50_ms": 6666.5,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 425.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 72,
+          "p50_ms": 6647.9,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 72,
+          "p50_ms": 6647.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 72,
+          "p50_ms": 6666.5,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 430.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 73,
+          "p50_ms": 6658.6,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 73,
+          "p50_ms": 6654.3,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 72,
+          "p50_ms": 6666.5,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 435.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 74,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 74,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 73,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 440.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 74,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 74,
+          "p50_ms": 6654.3,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 74,
+          "p50_ms": 6670.3,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 445.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 75,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 75,
+          "p50_ms": 6654.5,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 75,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 450.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 76,
+          "p50_ms": 6658.6,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 76,
+          "p50_ms": 6654.5,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 75,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 455.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 77,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 77,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 76,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 460.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 77,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 77,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 77,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 465.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 78,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 78,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 77,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 470.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 79,
+          "p50_ms": 6671.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 79,
+          "p50_ms": 6672.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 78,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 475.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 80,
+          "p50_ms": 6671.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 80,
+          "p50_ms": 6672.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 79,
+          "p50_ms": 6684.0,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 480.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 80,
+          "p50_ms": 6671.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 80,
+          "p50_ms": 6672.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 80,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 485.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 81,
+          "p50_ms": 6671.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 81,
+          "p50_ms": 6672.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 81,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 490.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 82,
+          "p50_ms": 6670.4,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 82,
+          "p50_ms": 6668.6,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 81,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 495.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 83,
+          "p50_ms": 6670.4,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 83,
+          "p50_ms": 6668.6,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 82,
+          "p50_ms": 6672.2,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 500.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 83,
+          "p50_ms": 6670.4,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 83,
+          "p50_ms": 6668.6,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 83,
+          "p50_ms": 6683.7,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 505.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 84,
+          "p50_ms": 6670.4,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 84,
+          "p50_ms": 6668.6,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 83,
+          "p50_ms": 6683.7,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 510.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 85,
+          "p50_ms": 6671.4,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 85,
+          "p50_ms": 6672.4,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 84,
+          "p50_ms": 6683.7,
+          "p95_ms": 7148.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 515.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 85,
+          "p50_ms": 6671.4,
+          "p95_ms": 7158.6,
+          "err": 0
+        },
+        "upscale": {
+          "n": 85,
+          "p50_ms": 6672.4,
+          "p95_ms": 7157.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 85,
+          "p50_ms": 6684.0,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 520.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 86,
+          "p50_ms": 6671.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 86,
+          "p50_ms": 6672.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 86,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 525.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 87,
+          "p50_ms": 6671.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 87,
+          "p50_ms": 6672.4,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 86,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 530.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 88,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 88,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 87,
+          "p50_ms": 6683.7,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 535.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 89,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 89,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 88,
+          "p50_ms": 6672.2,
+          "p95_ms": 7174.4,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 540.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 89,
+          "p50_ms": 6670.4,
+          "p95_ms": 7173.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 89,
+          "p50_ms": 6668.6,
+          "p95_ms": 7159.3,
+          "err": 0
+        },
+        "stt": {
+          "n": 89,
+          "p50_ms": 6683.7,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 545.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 90,
+          "p50_ms": 6670.4,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 90,
+          "p50_ms": 6668.6,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 89,
+          "p50_ms": 6683.7,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 550.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 91,
+          "p50_ms": 6670.4,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 91,
+          "p50_ms": 6668.6,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 90,
+          "p50_ms": 6672.2,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 555.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 92,
+          "p50_ms": 6658.6,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 91,
+          "p50_ms": 6668.6,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 91,
+          "p50_ms": 6672.2,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 560.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 92,
+          "p50_ms": 6658.6,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 92,
+          "p50_ms": 6654.5,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 92,
+          "p50_ms": 6670.3,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 565.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 93,
+          "p50_ms": 6658.6,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 93,
+          "p50_ms": 6654.5,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 92,
+          "p50_ms": 6670.3,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 570.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 94,
+          "p50_ms": 6658.6,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 94,
+          "p50_ms": 6654.5,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 93,
+          "p50_ms": 6672.2,
+          "p95_ms": 7186.7,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 575.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 94,
+          "p50_ms": 6658.6,
+          "p95_ms": 7184.3,
+          "err": 0
+        },
+        "upscale": {
+          "n": 94,
+          "p50_ms": 6654.5,
+          "p95_ms": 7168.7,
+          "err": 0
+        },
+        "stt": {
+          "n": 94,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 580.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 95,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 95,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 95,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 585.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 96,
+          "p50_ms": 6658.6,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 96,
+          "p50_ms": 6654.5,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 95,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 590.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 97,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 97,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 96,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 595.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 97,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 97,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 97,
+          "p50_ms": 6683.7,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 600.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 98,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 98,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 98,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 605.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 99,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 99,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 98,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 610.3,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 100,
+          "p50_ms": 6658.6,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 100,
+          "p50_ms": 6654.5,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 99,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 615.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 100,
+          "p50_ms": 6658.6,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 100,
+          "p50_ms": 6654.5,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 100,
+          "p50_ms": 6672.2,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 620.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 101,
+          "p50_ms": 6670.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 101,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 101,
+          "p50_ms": 6683.7,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 625.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 102,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 102,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 101,
+          "p50_ms": 6683.7,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 630.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 103,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 103,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 102,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 635.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 103,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 103,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 103,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 640.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 104,
+          "p50_ms": 6658.6,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 104,
+          "p50_ms": 6654.5,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 104,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 645.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 105,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 105,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 104,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 650.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 106,
+          "p50_ms": 6664.2,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 106,
+          "p50_ms": 6664.8,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 105,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 655.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 106,
+          "p50_ms": 6664.2,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 106,
+          "p50_ms": 6664.8,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 106,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 660.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 107,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 107,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 107,
+          "p50_ms": 6683.7,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 665.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 108,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 108,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 107,
+          "p50_ms": 6683.7,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 670.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 109,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 109,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 108,
+          "p50_ms": 6672.2,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 675.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 109,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 109,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 109,
+          "p50_ms": 6683.7,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 680.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 110,
+          "p50_ms": 6670.4,
+          "p95_ms": 7215.7,
+          "err": 0
+        },
+        "upscale": {
+          "n": 110,
+          "p50_ms": 6668.6,
+          "p95_ms": 7184.4,
+          "err": 0
+        },
+        "stt": {
+          "n": 109,
+          "p50_ms": 6683.7,
+          "p95_ms": 7217.6,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 685.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 111,
+          "p50_ms": 6671.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 111,
+          "p50_ms": 6672.4,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 110,
+          "p50_ms": 6683.7,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 690.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 112,
+          "p50_ms": 6671.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 111,
+          "p50_ms": 6672.4,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 111,
+          "p50_ms": 6684.0,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 695.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 112,
+          "p50_ms": 6671.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 112,
+          "p50_ms": 6672.4,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 112,
+          "p50_ms": 6684.0,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 700.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 113,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 113,
+          "p50_ms": 6677.0,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 112,
+          "p50_ms": 6684.0,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 705.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 114,
+          "p50_ms": 6671.4,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 114,
+          "p50_ms": 6672.4,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 113,
+          "p50_ms": 6684.0,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 710.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 115,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 114,
+          "p50_ms": 6672.4,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 114,
+          "p50_ms": 6684.0,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 715.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 115,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 115,
+          "p50_ms": 6677.0,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 115,
+          "p50_ms": 6686.6,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    },
+    {
+      "t_s": 720.4,
+      "health": "ok",
+      "clock_mhz": 600,
+      "temp_max_c": 29.8,
+      "nnc_util_pct": 0.0,
+      "active": "Llama3.2-1B-Instruct",
+      "lat": {
+        "chat": {
+          "n": 116,
+          "p50_ms": 6671.5,
+          "p95_ms": 7263.4,
+          "err": 0
+        },
+        "upscale": {
+          "n": 116,
+          "p50_ms": 6677.0,
+          "p95_ms": 7216.6,
+          "err": 0
+        },
+        "stt": {
+          "n": 115,
+          "p50_ms": 6686.6,
+          "p95_ms": 7259.1,
+          "err": 0
+        }
+      }
+    }
+  ]
+}
