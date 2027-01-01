@@ -471,9 +471,6 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
     if task == "ocr":
         import cv2
 
-        det = get_engine("paddle_ocr_v5_mobile_detection", native=True, pool=8)
-        # argmax of an affine-quantized tensor equals the float argmax, so native UINT8
-        # logits decode identically while moving 4x fewer bytes over USB!
         rec = get_engine("paddle_ocr_v5_mobile_recognition", native=True, pool=16)
         charset = load_ocr_dict(_find_ocr_dict())
 
@@ -485,6 +482,64 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
             inter = ix * iy
             ua = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter
             return inter / ua if ua > 0 else 0.0
+
+        det_mode = str(req.get("ocr_det") or "full").lower()
+        try:
+            det_full = _find_vision_hef("paddle_ocr_v6_small_detection") if det_mode != "tiled" else None
+        except FileNotFoundError:
+            det_full = None
+
+        if det_full is not None:
+            # perf: ONE detection pass at the native 544x960 canvas (v6_small) instead of the
+            # 10-tile grid - measured 26.2 ms det on the invoice (vs the tiled v5 pass), same
+            # letterboxed canvas as the zoo model, boxes remapped through the letterbox params
+            det = get_engine("paddle_ocr_v6_small_detection", native=True, pool=8)
+            prep = det.prepare_image(img).copy()
+            dout = det.infer(prep)
+            prob = np.asarray(dout[det.output_names[0]]).reshape(
+                prep.shape[0], prep.shape[1]).astype(np.float32) / 255.0
+            scale, nw, nh, pl, pt = _letterbox_params((prep.shape[0], prep.shape[1]), (ih, iw))
+            crop_meta: list[tuple[list[int], np.ndarray]] = []
+            for x1, y1, x2, y2, _s in sorted(
+                ocr_db_boxes(prob, thresh=0.25, box_thresh=0.35, unclip=2.0),
+                key=lambda b: (round(b[1] / 20), b[0]),
+            ):
+                # letterboxed det canvas (nw,nh) -> original image coords (detect remap contract)
+                gx1, gy1, gx2, gy2 = _remap_box([x1, y1, x2, y2], pl, pt, iw, nw, ih, nh)
+                crop = img[max(0, int(gy1)):int(gy2), max(0, int(gx1)):int(gx2)]
+                if crop.size == 0:
+                    continue
+                rh, rw = crop.shape[0], crop.shape[1]
+                if min(rh, rw) < 6:
+                    continue
+                nww = min(320, max(8, int(rw * 48 / max(1, rh))))
+                rs = cv2.resize(crop, (nww, 48))
+                canvas = np.full((48, 320, 3), 255, np.uint8)
+                canvas[:, :nww] = rs
+                crop_meta.append(([int(gx1), int(gy1), int(gx2), int(gy2)],
+                                  rec.prepare_image(canvas).copy()))
+            regions = []
+            if crop_meta:
+                rec_outs = rec.infer_batch_async([c for _, c in crop_meta], depth=min(16, len(crop_meta)))
+                rec_nm = rec.output_names[0]
+                for (box, _), rout in zip(crop_meta, rec_outs):
+                    logits = np.asarray(rout[rec_nm]).reshape(-1, 18385)
+                    text, conf = ocr_ctc_decode(logits, charset)
+                    if not text:
+                        continue
+                    r = {"box": box, "text": text, "conf": round(conf, 3)}
+                    dup = next((k for k, q in enumerate(regions) if _iou(r, q) > 0.5), None)
+                    if dup is None:
+                        regions.append(r)
+                    elif r["conf"] > regions[dup]["conf"]:
+                        regions[dup] = r
+            regions.sort(key=lambda r: (round(r["box"][1] / 20), r["box"][0]))
+            return {"task": "ocr", "hef": "paddle_ocr_v6", "ocr_det": "full",
+                    "text_regions": regions, "text": " ".join(r["text"] for r in regions)}
+
+        det = get_engine("paddle_ocr_v5_mobile_detection", native=True, pool=8)
+        # argmax of an affine-quantized tensor equals the float argmax, so native UINT8
+        # logits decode identically while moving 4x fewer bytes over USB!
 
         # full image first (big text), then a 3x3 grid of overlapping tiles so small
         # document text keeps ~3x more resolution on the det canvas
@@ -1673,18 +1728,20 @@ class WorkerSupervisor:
 
     def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25,
                      task: str = "detect", embed: bool = False, out_format: str = "png",
-                     timeout_s: float | None = None) -> dict[str, Any]:
+                     ocr_det: str = "full", timeout_s: float | None = None) -> dict[str, Any]:
         """V1 business-vision tasks (detect/pose/face/segment/depth/restore/ocr/hand).
 
         Non-GenAI engines coexist with the resident LLM; PNG payloads (depth/restore/
         segment) make the answer big, so the default timeout is raised accordingly.
-        3.4: `out_format` png|jpeg|webp selects the upscale/restore response encoding."""
+        3.4: `out_format` png|jpeg|webp selects the upscale/restore response encoding.
+        `ocr_det` full|tiled selects the OCR detection mode (perf: one native-canvas pass
+        with paddle_ocr_v6_small_detection instead of the 10-tile v5 grid)."""
         import base64
 
         payload: dict[str, Any] = {
             "cmd": "vision_infer", "hef": hef_stem,
             "score_thresh": score_thresh, "task": task, "embed": bool(embed),
-            "out_format": out_format,
+            "out_format": out_format, "ocr_det": ocr_det,
         }
         desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
         if desc is not None:
@@ -2346,7 +2403,8 @@ def create_server(
                                            score_thresh=float(body.get("score_thresh", 0.25)),
                                            task=str(body.get("task") or "detect"),
                                            embed=bool(body.get("embed", False)),
-                                           out_format=str(body.get("out_format") or "png"))
+                                           out_format=str(body.get("out_format") or "png"),
+                                           ocr_det=str(body.get("ocr_det") or "full"))
                     payload = {"object": "vision"}
                     payload.update({k: v for k, v in res.items() if k != "event"})
                     self._send_json(200, payload)

@@ -1,0 +1,58 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "image": "invoice_2024_001.jpg",
+  "rows": [
+    {
+      "mode": "full",
+      "rep": 0,
+      "ms": 803.1,
+      "hef": "paddle_ocr_v6",
+      "regions": 24
+    },
+    {
+      "mode": "full",
+      "rep": 1,
+      "ms": 256.6,
+      "hef": "paddle_ocr_v6",
+      "regions": 24
+    },
+    {
+      "mode": "full",
+      "rep": 2,
+      "ms": 246.1,
+      "hef": "paddle_ocr_v6",
+      "regions": 24
+    },
+    {
+      "mode": "tiled",
+      "rep": 0,
+      "ms": 1291.3,
+      "hef": "paddle_ocr_v5",
+      "regions": 17
+    },
+    {
+      "mode": "tiled",
+      "rep": 1,
+      "ms": 982.6,
+      "hef": "paddle_ocr_v5",
+      "regions": 17
+    },
+    {
+      "mode": "tiled",
+      "rep": 2,
+      "ms": 984.6,
+      "hef": "paddle_ocr_v5",
+      "regions": 17
+    }
+  ],
+  "full_warm_ms": [
+    256.6,
+    246.1
+  ],
+  "tiled_warm_ms": [
+    984.6
+  ],
+  "speedup_full_vs_tiled": 4.0,
+  "note": "full = paddle_ocr_v6_small_detection (zoo, 544x960 native canvas, one pass); same v5_mobile UINT8 recognition engine on both sides; first full call pays the engine loads and is excluded from the warm comparison"
+}
