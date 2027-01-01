@@ -25,7 +25,12 @@ import numpy as np
 from .device import ROOT, UGenDevice, get_device
 
 DEFAULT_HEF = ROOT / "custom_models/_downloads/whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef"
+DEFAULT_ORT_DIR = ROOT / "custom_models/_downloads/whisper_small_ort"
 DEFAULT_CT2 = ROOT / "custom_models/_downloads/fw_small_ct2"
+DEFAULT_TURBO_HEF_A = ROOT / "custom_models/_downloads/whisper_turbo_enc_chunks/b00_07/build/wturbo_enc_b00_07.hef"
+DEFAULT_TURBO_HEF_B = ROOT / "custom_models/_downloads/whisper_turbo_enc_chunks/b08_15/build/wturbo_enc_b08_15.hef"
+DEFAULT_TURBO_ORT_DIR = ROOT / "custom_models/_downloads/whisper_turbo_tail_onnx"
+DEFAULT_TURBO_CT2 = ROOT / "custom_models/_downloads/fw_turbo_ct2"
 
 
 def load_audio(data: bytes, filename: str = "audio.wav", target_sr: int = 16000) -> np.ndarray:
@@ -147,13 +152,10 @@ class HybridWhisperTranscriber:
         hf_model: str = "openai/whisper-small",
         device: Optional[UGenDevice] = None,
         decoder: str = "ct2",
+        ort_dir: str | Path = DEFAULT_ORT_DIR,
+        prefer_ort: bool = True,
         **kw,  # noqa: ARG002
     ) -> None:
-        import torch
-        from hailo_platform import FormatType
-        from transformers import WhisperForConditionalGeneration, WhisperProcessor
-
-        torch.set_grad_enabled(False)
         hef_path = Path(hef_path)
         if not hef_path.exists():
             raise FileNotFoundError(
@@ -161,6 +163,38 @@ class HybridWhisperTranscriber:
                 "(build it with custom_models/whisper_fr_finetune/compile_sm_chunk.py, "
                 "or use --stt-backend host)"
             )
+        ort_dir = Path(ort_dir)
+        stem_onnx = ort_dir / "stem.onnx"
+        tail_int8 = ort_dir / "tail_b06_11.int8.onnx"
+        tail_fp32 = ort_dir / "tail_b06_11.onnx"
+        tail_onnx = tail_int8 if tail_int8.exists() else tail_fp32
+        self._use_ort = bool(prefer_ort and stem_onnx.exists() and tail_onnx.exists() and decoder != "hf")
+
+        if self._use_ort:
+            # Import onnxruntime BEFORE hailo_platform (avoids native init ordering crashes)
+            import onnxruntime as ort
+            from faster_whisper.feature_extractor import FeatureExtractor
+
+            self._fe = FeatureExtractor(feature_size=80, sampling_rate=16000, hop_length=160,
+                                        chunk_length=30, n_fft=400)
+            self._sess_stem = ort.InferenceSession(str(stem_onnx), providers=["CPUExecutionProvider"])
+            self._sess_tail = ort.InferenceSession(str(tail_onnx), providers=["CPUExecutionProvider"])
+            self._torch = None
+            self._F = None
+            self.hf = None
+            self.proc = None
+        else:
+            import torch
+            from transformers import WhisperForConditionalGeneration, WhisperProcessor
+
+            torch.set_grad_enabled(False)
+            self._torch = torch
+            import torch.nn.functional as F
+
+            self._F = F
+
+        from hailo_platform import FormatType
+
         self.device = device or get_device()
         self.decoder_mode = decoder
         im = self.device.vdevice.create_infer_model(str(hef_path))
@@ -179,36 +213,40 @@ class HybridWhisperTranscriber:
         )
         self.device.keep(self._b, self._in_buf, self._out_buf)
 
-        import torch.nn.functional as F
+        if not self._use_ort:
+            import sys
+            from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
-        self._torch = torch
-        self._F = F
-        # the chunk-export module lives in custom_models: make it importable BEFORE use
-        import sys
+            p = str(ROOT / "custom_models" / "whisper_fr_finetune")
+            if p not in sys.path:
+                sys.path.insert(0, p)
+            self.hf = WhisperForConditionalGeneration.from_pretrained(hf_model).float().eval()
+            self.proc = WhisperProcessor.from_pretrained(hf_model)
+            enc = self.hf.model.encoder
+            self._enc = enc
+            from export_whisper_small_chunks import Body
 
-        p = str(ROOT / "custom_models" / "whisper_fr_finetune")
-        if p not in sys.path:
-            sys.path.insert(0, p)
-        p2 = str(ROOT / "custom_models" / "whisper_turbo")
-        if p2 not in sys.path:
-            sys.path.insert(0, p2)
-        self.hf = WhisperForConditionalGeneration.from_pretrained(hf_model).float().eval()
-        self.proc = WhisperProcessor.from_pretrained(hf_model)
-        enc = self.hf.model.encoder
-        self._enc = enc
-        from export_whisper_small_chunks import Body
+            self._blocks = Body(self.hf, 0, 12).eval()
 
-        self._blocks = Body(self.hf, 0, 12).eval()
         if decoder == "ct2":
             from .stt import CTranslate2WhisperDecoder
 
             self.ct2 = CTranslate2WhisperDecoder(ct2_dir, compute_type="int8")
         else:
             self.ct2 = None
-        self.backend = f"npu-hybrid-whisper-small:{decoder}"
+        enc_tag = "ort-int8" if self._use_ort else "torch-fp32"
+        self.backend = f"npu-hybrid-whisper-small:{enc_tag}:{decoder}"
 
     def _encode_window(self, window: np.ndarray) -> np.ndarray:
-        """float32 16k window -> encoder hidden state via stem(host)+b0-5(NPU)+b6-11(host)+LN."""
+        """float32 16k window -> encoder hidden state via stem+b0-5(NPU)+b6-11+LN."""
+        if self._use_ort:
+            mel = self._fe(window)[:80, :1000].astype(np.float32)
+            x0 = self._sess_stem.run(["x0"], {"mel": mel[None]})[0]
+            q = np.clip(np.round(x0 / self._in_scale + self._in_zp), 0, 255).astype(np.uint8)
+            np.copyto(self._in_buf, q.reshape(self._in_buf.shape))
+            self._cm.run([self._b], 10000)
+            x6 = self._out_buf.reshape(1, 500, 768).copy()
+            return self._sess_tail.run(["y"], {"x": x6})[0].astype(np.float32)
         torch, F = self._torch, self._F
         mel = self.proc.feature_extractor(window, sampling_rate=16000, return_tensors="pt").input_features[0]
         h = F.gelu(self._enc.conv1(mel.unsqueeze(0)))
@@ -223,30 +261,26 @@ class HybridWhisperTranscriber:
             ht = self._blocks.blocks[i](ht)
         return self._enc.layer_norm(ht).numpy().astype(np.float32)
 
-    def encode_windows(self, audio: np.ndarray) -> tuple[list[np.ndarray], list[float]]:
-        """S2 (NEXT_WORKSTREAMS): the S1-winning encode path for the server split.
-
-        Silence-aware windows (split_audio_smart, <=10 s, never mid-word) encoded through
-        stem(host) + b0-5(NPU) + b6-11(host FP32) + LN — the exact `sm-npu-ct2` pipeline of
-        bench/bench_whisper_small_npu_ct2.py. Returns (encoder hidden states [1,500,768]
-        float32, per-window speech seconds) — the STT process decodes them with CTranslate2
-        (rule 12: never in this process, it owns a VDevice)."""
-        import sys as _sys
-
-        p = str(ROOT / "custom_models" / "whisper_turbo")
-        if p not in _sys.path:
-            _sys.path.insert(0, p)
-        from whisper_turbo_hybrid import split_audio_smart
+    def iter_encode_windows(self, audio: np.ndarray):
+        """Yield (enc_out, speech_s) per silence-aware window for pipelined STT decode."""
+        from .stt import split_audio_smart
 
         segs = split_audio_smart(audio, max_sec=10.0)
-        encs, speech_s = [], []
+        if not segs:
+            yield self._encode_window(np.zeros(160000, dtype=np.float32)), 0.0
+            return
         for seg in segs:
-            speech_s.append(len(seg) / 16000.0)
             padded = np.pad(seg, (0, max(0, 160000 - len(seg))))[:160000]
-            encs.append(self._encode_window(padded))
-        if not encs:  # pure silence: one minimal window so the decoder emits nothing harmful
-            encs.append(self._encode_window(np.zeros(160000, dtype=np.float32)))
-            speech_s.append(0.0)
+            yield self._encode_window(padded), len(seg) / 16000.0
+
+    def encode_windows(self, audio: np.ndarray) -> tuple[list[np.ndarray], list[float]]:
+        """S2 (NEXT_WORKSTREAMS): silence-aware windows encoded through b0-5(NPU)+tail+LN.
+
+        Uses pure-NumPy split_audio_smart() from ugen300.stt (zero torch import)."""
+        encs, speech_s = [], []
+        for enc, spk in self.iter_encode_windows(audio):
+            encs.append(enc)
+            speech_s.append(spk)
         return encs, speech_s
 
     def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
@@ -284,19 +318,99 @@ class HybridWhisperTranscriber:
                 "stages": {k: round(v, 3) for k, v in stage_s.items()}}
 
 
+class HybridTurboEncoder:
+    """Zero-PyTorch Whisper-large-v3-turbo v4 encoder for the split `npu-turbo-ct2` backend.
+
+    mel(NumPy) -> stem.onnx -> b00_07.hef(NPU) -> b08_15.hef(NPU) -> tail_b16_19.int8.onnx
+    -> tail_b20_31.int8.onnx -> ln_post.onnx. Zero torch/transformers/whisper imports!
+    """
+
+    def __init__(
+        self,
+        hef_a: str | Path = DEFAULT_TURBO_HEF_A,
+        hef_b: str | Path = DEFAULT_TURBO_HEF_B,
+        ort_dir: str | Path = DEFAULT_TURBO_ORT_DIR,
+        device: Optional[UGenDevice] = None,
+        **kw,  # noqa: ARG002
+    ) -> None:
+        import onnxruntime as ort
+        from faster_whisper.feature_extractor import FeatureExtractor
+        from hailo_platform import FormatType
+
+        ort_dir = Path(ort_dir)
+        self._fe = FeatureExtractor(feature_size=128, sampling_rate=16000, hop_length=160,
+                                    chunk_length=30, n_fft=400)
+        self._sess_stem = ort.InferenceSession(str(ort_dir / "stem.onnx"), providers=["CPUExecutionProvider"])
+        t1 = ort_dir / ("tail_b16_19.int8.onnx" if (ort_dir / "tail_b16_19.int8.onnx").exists() else "tail_b16_19.onnx")
+        t2 = ort_dir / ("tail_b20_31.int8.onnx" if (ort_dir / "tail_b20_31.int8.onnx").exists() else "tail_b20_31.onnx")
+        self._sess_tails = [ort.InferenceSession(str(t1), providers=["CPUExecutionProvider"]),
+                            ort.InferenceSession(str(t2), providers=["CPUExecutionProvider"])]
+        self._sess_ln = ort.InferenceSession(str(ort_dir / "ln_post.onnx"), providers=["CPUExecutionProvider"])
+        self.device = device or get_device()
+        self._stages = []
+        for hp in (Path(hef_a), Path(hef_b)):
+            if not hp.exists():
+                raise FileNotFoundError(f"Turbo encoder chunk HEF not found: {hp}")
+            im = self.device.vdevice.create_infer_model(str(hp))
+            im.input().set_format_type(FormatType.UINT8)
+            im.output().set_format_type(FormatType.FLOAT32)
+            cm = im.configure()
+            self.device.keep(im, cm)
+            in_buf = np.zeros(im.input().shape, dtype=np.uint8)
+            out_buf = np.empty(im.output().shape, dtype=np.float32)
+            qi = im.input().quant_infos[0]
+            b = cm.create_bindings(input_buffers={im.input().name: in_buf}, output_buffers={im.output().name: out_buf})
+            self.device.keep(b, in_buf, out_buf)
+            self._stages.append((cm, b, in_buf, out_buf, float(qi.qp_scale), float(qi.qp_zp)))
+        self.backend = "npu-turbo-v4:ort-int8"
+
+    def _encode_window(self, window: np.ndarray) -> np.ndarray:
+        mel = self._fe(window)[:128, :1000].astype(np.float32)
+        h = self._sess_stem.run(["x0"], {"mel": mel[None]})[0]
+        for cm, b, in_buf, out_buf, sc, zp in self._stages:
+            q = np.clip(np.round(h / sc + zp), 0, 255).astype(np.uint8)
+            np.copyto(in_buf, q.reshape(in_buf.shape))
+            cm.run([b], 10000)
+            h = out_buf.reshape(1, 500, 1280).copy()
+        for s in self._sess_tails:
+            h = s.run(["y"], {"x": h})[0]
+        return self._sess_ln.run(["y"], {"x": h})[0].astype(np.float32)
+
+    def iter_encode_windows(self, audio: np.ndarray):
+        """Yield (enc_out, speech_s) per silence-aware window for pipelined STT decode."""
+        from .stt import split_audio_smart
+
+        segs = split_audio_smart(audio, max_sec=10.0)
+        if not segs:
+            yield self._encode_window(np.zeros(160000, dtype=np.float32)), 0.0
+            return
+        for seg in segs:
+            padded = np.pad(seg, (0, max(0, 160000 - len(seg))))[:160000]
+            yield self._encode_window(padded), len(seg) / 16000.0
+
+    def encode_windows(self, audio: np.ndarray) -> tuple[list[np.ndarray], list[float]]:
+        encs, speech_s = [], []
+        for enc, spk in self.iter_encode_windows(audio):
+            encs.append(enc)
+            speech_s.append(spk)
+        return encs, speech_s
+
+
 class Ct2DecodeTranscriber:
     """S2: CTranslate2 decoder for PRE-ENCODED Whisper hidden states (the STT-process half
-    of the `npu-ct2` server backend). Lives only in the dedicated STT process, which never
-    opens the VDevice — rule 12. The embeddings come from the NPU worker's encode_windows()."""
+    of the `npu-ct2` and `npu-turbo-ct2` server backends). Lives only in the dedicated STT
+    process, which never opens the VDevice — rule 12."""
 
     def __init__(self, ct2_dir: str | Path = DEFAULT_CT2, **kw) -> None:  # noqa: ARG002
-        from .stt import CTranslate2WhisperDecoder
         from .device import is_mock
 
         self.mock = is_mock()
         self.ct2_dir = Path(ct2_dir)
         self._dec = None
-        self.backend = "npu-ct2-whisper-small:ct2"
+        self.is_turbo = "turbo" in self.ct2_dir.name.lower()
+        self.hidden_dim = 1280 if self.is_turbo else 768
+        self.rep_penalty = 1.15 if self.is_turbo else 1.0
+        self.backend = "npu-turbo-ct2:ct2" if self.is_turbo else "npu-ct2-whisper-small:ct2"
 
     def _decoder(self):
         if self._dec is None:
@@ -310,9 +424,10 @@ class Ct2DecodeTranscriber:
             self._decoder()
 
     def decode_windows(self, encs: list, speech_s: list[float], language: str = "fr") -> dict[str, Any]:
-        """encs: base64-encoded float32 [1,500,768] hidden states from the NPU worker,
+        """encs: base64-encoded float32 [1,500,D] hidden states from the NPU worker,
         or ready float32 ndarrays (the V5 zero-copy path resolves descriptors upstream)."""
         import base64
+        from .stt import join_windows_dedup
 
         t0 = time.perf_counter()
         if self.mock:
@@ -321,32 +436,30 @@ class Ct2DecodeTranscriber:
                     "s": round(time.perf_counter() - t0, 2), "x_rt": None}
         texts = []
         for blob, spk in zip(encs, speech_s):
-            # .copy(): np.frombuffer on bytes is read-only and ctranslate2's StorageView
-            # rejects read-only arrays
             if isinstance(blob, np.ndarray):
-                arr = blob.astype(np.float32, copy=True).reshape(1, 500, 768)
+                arr = blob.astype(np.float32, copy=True)
             else:
-                arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).copy().reshape(1, 500, 768)
+                arr = np.frombuffer(base64.b64decode(blob), dtype=np.float32).copy()
+            d = self.hidden_dim if arr.size == 500 * self.hidden_dim else int(arr.size // 500)
+            arr = arr.reshape(1, 500, d)
             budget = max(32, min(224, int(spk * 13.0) + 8))
             texts.append(self._decoder().decode(arr, language=language, max_length=budget,
-                                               repetition_penalty=1.0))
+                                               repetition_penalty=self.rep_penalty))
         dt = time.perf_counter() - t0
-        return {"text": " ".join(texts).strip(), "backend": self.backend, "windows": len(encs),
+        return {"text": join_windows_dedup(texts), "backend": self.backend, "windows": len(encs),
                 "s": round(dt, 2), "x_rt": None}  # x_rt computed server-side with audio_s
 
 
 def create_transcriber(backend: Optional[str] = None, **kw) -> Any:
-    """Factory. backend: 'mock' | 'host' | 'npu-hybrid' | None (auto).
-
-    Auto: 'npu-hybrid' when its HEF exists on disk (and not MOCKUGEN), else 'host' when
-    faster-whisper is importable, else 'mock'.
-    """
+    """Factory. backend: 'mock' | 'host' | 'npu-hybrid' | 'npu-turbo' | 'ct2-decode' | None (auto)."""
     if backend == "mock":
         return MockTranscriber()
     if backend in ("host", "faster-whisper", "fw"):
         return FasterWhisperTranscriber(**kw)
     if backend == "npu-hybrid":
         return HybridWhisperTranscriber(**kw)
+    if backend == "npu-turbo":
+        return HybridTurboEncoder(**kw)
     if backend == "ct2-decode":
         return Ct2DecodeTranscriber(**kw)
     if backend is None:

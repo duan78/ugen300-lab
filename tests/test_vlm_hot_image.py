@@ -8,12 +8,17 @@ import unittest
 import urllib.request
 
 import numpy as np
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:  # pragma: no cover — minimal CI without pillow
+    Image = None  # type: ignore[assignment]
 
 from ugen300.llm import VLMEngine
 
 
 def _png() -> str:
+    if Image is None:
+        raise unittest.SkipTest("Pillow not installed")
     buf = io.BytesIO()
     Image.fromarray(np.zeros((16, 16, 3), np.uint8)).save(buf, format="PNG")
     return base64.b64encode(buf.getvalue()).decode("ascii")
@@ -83,7 +88,9 @@ class TestVlmHotImageKv(unittest.TestCase):
                 d3 = json.loads(r.read())
             self.assertTrue(d3["reused_image_kv"])
         finally:
+            sup.shutdown()
             server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

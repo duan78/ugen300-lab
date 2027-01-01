@@ -102,12 +102,12 @@ def main():
 
     # Load LLM onto the EXACT SAME VDevice!
     t_llm0 = time.perf_counter()
-    llm = LLM(vd, str(Path(a.llm_hef).resolve()))
+    llm = LLM(vd, str(Path(a.llm_hef).resolve()), optimize_memory_on_device=True)
     bc.keep(llm)
     llm_load_s = time.perf_counter() - t_llm0
     print(f"[rag] LLM ({Path(a.llm_hef).name}) loaded on SAME VDevice in {llm_load_s:.2f}s", flush=True)
 
-    # 1. Index real workspace docs on NPU
+    # 1. Index real workspace docs on NPU (async depth=8)
     doc_paths = [
         ROOT / "README.md",
         ROOT / "custom_models/whisper_turbo/README.md",
@@ -116,7 +116,7 @@ def main():
     ]
     chunks = chunk_markdown(doc_paths)
     t_idx0 = time.perf_counter()
-    vecs = np.stack([embedder.embed_one(c["text"]) for c in chunks], axis=0)
+    vecs = np.asarray(embedder.embed_many([c["text"] for c in chunks], depth=8), dtype=np.float32)
     idx_s = time.perf_counter() - t_idx0
     docs_per_s = len(chunks) / idx_s
 

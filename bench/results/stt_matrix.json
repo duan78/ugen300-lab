@@ -9,8 +9,28 @@
   ],
   "table": {
     "en_30s": {
+      "sm-ort-ct2": {
+        "x_rt": 29.7,
+        "wer_pct": 3.5
+      },
+      "http-sm-pipe": {
+        "x_rt": 27.9,
+        "wer_pct": 3.5
+      },
       "sm-npu-ct2": {
         "x_rt": 35.13,
+        "wer_pct": 3.5
+      },
+      "http-turbo-pipe": {
+        "x_rt": 19.51,
+        "wer_pct": 3.5
+      },
+      "http-sm-ort-ct2": {
+        "x_rt": 30.75,
+        "wer_pct": 3.5
+      },
+      "http-turbo-v4": {
+        "x_rt": 14.48,
         "wer_pct": 3.5
       },
       "module-small": {
@@ -47,8 +67,28 @@
       }
     },
     "en_5s": {
+      "sm-ort-ct2": {
+        "x_rt": 24.41,
+        "wer_pct": 0.0
+      },
+      "http-sm-pipe": {
+        "x_rt": 16.89,
+        "wer_pct": 0.0
+      },
       "sm-npu-ct2": {
         "x_rt": 28.89,
+        "wer_pct": 0.0
+      },
+      "http-turbo-pipe": {
+        "x_rt": 8.9,
+        "wer_pct": 0.0
+      },
+      "http-sm-ort-ct2": {
+        "x_rt": 20.08,
+        "wer_pct": 0.0
+      },
+      "http-turbo-v4": {
+        "x_rt": 9.61,
         "wer_pct": 0.0
       },
       "module-small": {
@@ -81,9 +121,29 @@
       }
     },
     "en_60s": {
+      "sm-ort-ct2": {
+        "x_rt": 29.09,
+        "wer_pct": 2.9
+      },
+      "http-sm-pipe": {
+        "x_rt": 27.29,
+        "wer_pct": 2.9
+      },
       "sm-npu-ct2": {
         "x_rt": 33.84,
         "wer_pct": 1.7
+      },
+      "http-turbo-pipe": {
+        "x_rt": 19.07,
+        "wer_pct": 4.7
+      },
+      "http-sm-ort-ct2": {
+        "x_rt": 29.76,
+        "wer_pct": 2.9
+      },
+      "http-turbo-v4": {
+        "x_rt": 13.4,
+        "wer_pct": 4.7
       },
       "module-small": {
         "x_rt": 2.87,
@@ -115,9 +175,29 @@
       }
     },
     "fr_30s": {
+      "sm-ort-ct2": {
+        "x_rt": 25.04,
+        "wer_pct": 20.9
+      },
+      "http-sm-pipe": {
+        "x_rt": 22.68,
+        "wer_pct": 20.9
+      },
       "sm-npu-ct2": {
         "x_rt": 28.44,
         "wer_pct": 20.9
+      },
+      "http-turbo-pipe": {
+        "x_rt": 16.64,
+        "wer_pct": 19.4
+      },
+      "http-sm-ort-ct2": {
+        "x_rt": 24.95,
+        "wer_pct": 20.9
+      },
+      "http-turbo-v4": {
+        "x_rt": 11.89,
+        "wer_pct": 19.4
       },
       "module-small": {
         "x_rt": 3.42,
@@ -153,9 +233,29 @@
       }
     },
     "fr_5s": {
+      "sm-ort-ct2": {
+        "x_rt": 21.57,
+        "wer_pct": 11.1
+      },
+      "http-sm-pipe": {
+        "x_rt": 17.27,
+        "wer_pct": 11.1
+      },
       "sm-npu-ct2": {
         "x_rt": 25.01,
         "wer_pct": 11.1
+      },
+      "http-turbo-pipe": {
+        "x_rt": 9.93,
+        "wer_pct": 0.0
+      },
+      "http-sm-ort-ct2": {
+        "x_rt": 19.79,
+        "wer_pct": 11.1
+      },
+      "http-turbo-v4": {
+        "x_rt": 10.68,
+        "wer_pct": 0.0
       },
       "module-small": {
         "x_rt": 1.92,
@@ -187,9 +287,29 @@
       }
     },
     "fr_60s": {
+      "sm-ort-ct2": {
+        "x_rt": 24.67,
+        "wer_pct": 19.7
+      },
+      "http-sm-pipe": {
+        "x_rt": 21.94,
+        "wer_pct": 19.7
+      },
       "sm-npu-ct2": {
         "x_rt": 28.02,
         "wer_pct": 19.7
+      },
+      "http-turbo-pipe": {
+        "x_rt": 16.89,
+        "wer_pct": 14.8
+      },
+      "http-sm-ort-ct2": {
+        "x_rt": 24.79,
+        "wer_pct": 19.7
+      },
+      "http-turbo-v4": {
+        "x_rt": 12.38,
+        "wer_pct": 14.8
       },
       "module-small": {
         "x_rt": 2.87,
@@ -221,9 +341,15 @@
       }
     }
   },
-  "markdown": "| clip | fw-turbo-cpu | hybrid-v2 | module-medium | module-small | parakeet | parakeet-fp32 | sm-npu-ct2 | turbo-v2 | turbo-v3 |\n|---|---|---|---|---|---|---|---|---|---|\n| `en_5s` | - | 16.15x / 0.0% | 1.54x / 0.0% | 3.6x / 0.0% | 9.75x / 0.0% | 8.69x / 0.0% | 28.89x / 0.0% | 3.56x / 0.0% | 8.11x / 0.0% |\n| `en_30s` | 2.1x / 2.6% | 21.62x / 19.1% | 1.23x / 4.3% | 3.42x / 3.5% | 13.1x / 2.6% | 11.03x / 2.6% | 35.13x / 3.5% | 4.21x / 3.5% | 14.43x / 3.5% |\n| `en_60s` | - | 19.76x / 32.6% | 1.34x / 4.1% | 2.87x / 4.7% | 12.68x / 1.2% | 10.57x / 1.2% | 33.84x / 1.7% | 4.04x / 2.3% | 13.58x / 4.7% |\n| `fr_5s` | - | 15.79x / 16.7% | 0.93x / 0.0% | 1.92x / 38.9% | 10.6x / 0.0% | 9.37x / 0.0% | 25.01x / 11.1% | 2.83x / 0.0% | 10.85x / 0.0% |\n| `fr_30s` | 2.34x / 15.2% | 22.28x / 36.4% | 1.01x / 19.4% | 3.42x / 42.6% | 11.74x / 19.4% | 9.96x / 30.2% | 28.44x / 20.9% | 3.01x / 31.8% | 11.66x / 22.5% |\n| `fr_60s` | - | 20.01x / 40.9% | 0.95x / 19.2% | 2.87x / 33.0% | 12.08x / 15.3% | 10.14x / 27.6% | 28.02x / 19.7% | 3.08x / 14.3% | 12.24x / 15.8% |",
+  "markdown": "| clip | fw-turbo-cpu | http-sm-ort-ct2 | http-sm-pipe | http-turbo-pipe | http-turbo-v4 | hybrid-v2 | module-medium | module-small | parakeet | parakeet-fp32 | sm-npu-ct2 | sm-ort-ct2 | turbo-v2 | turbo-v3 |\n|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n| `en_5s` | - | 20.08x / 0.0% | 16.89x / 0.0% | 8.9x / 0.0% | 9.61x / 0.0% | 16.15x / 0.0% | 1.54x / 0.0% | 3.6x / 0.0% | 9.75x / 0.0% | 8.69x / 0.0% | 28.89x / 0.0% | 24.41x / 0.0% | 3.56x / 0.0% | 8.11x / 0.0% |\n| `en_30s` | 2.1x / 2.6% | 30.75x / 3.5% | 27.9x / 3.5% | 19.51x / 3.5% | 14.48x / 3.5% | 21.62x / 19.1% | 1.23x / 4.3% | 3.42x / 3.5% | 13.1x / 2.6% | 11.03x / 2.6% | 35.13x / 3.5% | 29.7x / 3.5% | 4.21x / 3.5% | 14.43x / 3.5% |\n| `en_60s` | - | 29.76x / 2.9% | 27.29x / 2.9% | 19.07x / 4.7% | 13.4x / 4.7% | 19.76x / 32.6% | 1.34x / 4.1% | 2.87x / 4.7% | 12.68x / 1.2% | 10.57x / 1.2% | 33.84x / 1.7% | 29.09x / 2.9% | 4.04x / 2.3% | 13.58x / 4.7% |\n| `fr_5s` | - | 19.79x / 11.1% | 17.27x / 11.1% | 9.93x / 0.0% | 10.68x / 0.0% | 15.79x / 16.7% | 0.93x / 0.0% | 1.92x / 38.9% | 10.6x / 0.0% | 9.37x / 0.0% | 25.01x / 11.1% | 21.57x / 11.1% | 2.83x / 0.0% | 10.85x / 0.0% |\n| `fr_30s` | 2.34x / 15.2% | 24.95x / 20.9% | 22.68x / 20.9% | 16.64x / 19.4% | 11.89x / 19.4% | 22.28x / 36.4% | 1.01x / 19.4% | 3.42x / 42.6% | 11.74x / 19.4% | 9.96x / 30.2% | 28.44x / 20.9% | 25.04x / 20.9% | 3.01x / 31.8% | 11.66x / 22.5% |\n| `fr_60s` | - | 24.79x / 19.7% | 21.94x / 19.7% | 16.89x / 14.8% | 12.38x / 14.8% | 20.01x / 40.9% | 0.95x / 19.2% | 2.87x / 33.0% | 12.08x / 15.3% | 10.14x / 27.6% | 28.02x / 19.7% | 24.67x / 19.7% | 3.08x / 14.3% | 12.24x / 15.8% |",
   "sources": [
+    "stt_whisper_small_ort_ct2.json",
+    "stt_server_pipelined_small.json",
     "stt_whisper_small_npu_ct2.json",
+    "stt_whisper_turbo_ort_ct2.json",
+    "stt_server_pipelined_turbo.json",
+    "stt_server_npu_ort_ct2.json",
+    "stt_server_npu_turbo_ct2.json",
     "stt_Whisper-Small.json",
     "stt_Whisper-Medium.json",
     "unlock_whisper_small_hybrid_v2.json",

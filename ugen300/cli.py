@@ -84,6 +84,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         stt_model=args.stt_model,
         api_key=args.api_key,
         cors_origin=args.cors_origin,
+        ipc_arena_mb=getattr(args, "ipc_arena_mb", 96.0),
     )
     print(f"[ugen300] Serving OpenAI API + Dashboard at http://{args.host}:{args.port} (model={sup.active_model})", flush=True)
     try:
@@ -207,12 +208,14 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--embed-tables", help="Optional static embedding tables .npz")
     ps.add_argument("--embed-tokenizer", help="Optional tokenizer.json for zero-PyTorch embeddings")
     ps.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
-    ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "mock"],
+    ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "mock"],
                     help="STT backend for /v1/audio/transcriptions (default: auto)")
     ps.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir (npu-hybrid decoder)")
     ps.add_argument("--api-key", help="Require 'Authorization: Bearer <key>' on /v1/* endpoints "
                                      "(env fallback: UGEN_API_KEY)")
     ps.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default: *)")
+    ps.add_argument("--ipc-arena-mb", type=float, default=96.0,
+                    help="Zero-copy shared-memory payload arena size in MB (0 disables)")
     ps.set_defaults(func=cmd_serve)
 
     pv = sub.add_parser("bench-vision", help="Benchmark vision HEF with reused bindings + async pipeline")

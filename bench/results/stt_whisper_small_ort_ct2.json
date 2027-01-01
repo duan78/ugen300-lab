@@ -1,0 +1,87 @@
+{
+  "model": "whisper-small zero-PyTorch (b00_05 NPU + ORT INT8 stem/tail + CT2)",
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "torch_loaded": true,
+  "init_s": 2.68,
+  "tail": "tail_b06_11.int8.onnx",
+  "stages_ms_per_win": {
+    "stem": 10.5,
+    "npu": 58.9,
+    "tail": 19.4,
+    "enc_total": 88.8
+  },
+  "mean_wer": 9.68,
+  "mean_x_rt": 25.75,
+  "clips": [
+    {
+      "clip": "en_30s",
+      "audio_s": 41.9,
+      "windows": 5,
+      "wer_pct": 3.5,
+      "x_rt": 29.7,
+      "enc_s": 0.44,
+      "dec_s": 0.97,
+      "hyp": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost 4 minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday. and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned."
+    },
+    {
+      "clip": "en_5s",
+      "audio_s": 5.8,
+      "windows": 1,
+      "wer_pct": 0.0,
+      "x_rt": 24.41,
+      "enc_s": 0.09,
+      "dec_s": 0.15,
+      "hyp": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "clip": "en_60s",
+      "audio_s": 62.1,
+      "windows": 8,
+      "wer_pct": 2.9,
+      "x_rt": 29.09,
+      "enc_s": 0.71,
+      "dec_s": 1.43,
+      "hyp": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in south Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge. They argued about safety breaks, and they worried that speeds of 30 miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first Dayton network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high-speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago."
+    },
+    {
+      "clip": "fr_30s",
+      "audio_s": 47.9,
+      "windows": 7,
+      "wer_pct": 20.9,
+      "x_rt": 25.04,
+      "enc_s": 0.62,
+      "dec_s": 1.29,
+      "hyp": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, L'équipe des Ingeniries atteste la nouvelle carte de capteur, et les résultats sont encourageants. La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'économie supplémentaire sur le terrain. Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore près de 4 minutes par une hight sur la chaîne de production. La fabrication nous a demandé de descendre sous la minute avant la fin du trimestre. Elle assurance qualité lancera la prochaine campagne des essais lundi, et le rapport est attendu sous dix jours ouvrables. Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu."
+    },
+    {
+      "clip": "fr_5s",
+      "audio_s": 6.6,
+      "windows": 1,
+      "wer_pct": 11.1,
+      "x_rt": 21.57,
+      "enc_s": 0.09,
+      "dec_s": 0.22,
+      "hyp": "Le renares brun rapide saute par-dessus le chien par-essu pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "clip": "fr_60s",
+      "audio_s": 68.5,
+      "windows": 9,
+      "wer_pct": 19.7,
+      "x_rt": 24.67,
+      "enc_s": 0.8,
+      "dec_s": 1.98,
+      "hyp": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur « Elle Histoire du chemin de fer ». En 1804, la première locomotive à vapeur attaque une charge de fonte le long des une voie au point. pays de Galle, et au milieu du siècle suivant les trains reliés déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontré des problèmes qui nous sont familiers. Il fallait se mettre d'accord sur l'écartement des rails. ont debatté des freins de sécurité, et certains craignaient que une vitesse de 30 000 à l'heure ne soit nocive pour le corps humain. Les garces ont devenu les portes fierces de leur ville et les hôtels, les horaires et les paniers repassent son développement autour d'elles. Les lignes de télégraphes posent le long des voies formées le premier réseau de dance qui permettait à un aiguilleur de savoir où se trouvait chaque train. Quand l'automobile est arrivée, beaucoup de lignes secondaires ont ferme, mais la grande vitesse a ramené les voyageurs. Aujourd'hui un train quitte Paris et arrive à Lyon deux heures plus tard, alors que le même voyage durait presque une journée il y a un siècle."
+    }
+  ]
+}

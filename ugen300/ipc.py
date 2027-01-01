@@ -46,6 +46,7 @@ class PayloadArena:
         if cls is None:
             raise RuntimeError("multiprocessing.shared_memory unavailable")
         self.wait_s = float(wait_s)
+        self._is_creator = bool(create)
         self._lock = threading.Lock()
         self._cond = threading.Condition(self._lock)
         self._free: list[tuple[int, int]] = []
@@ -65,6 +66,12 @@ class PayloadArena:
     # -- allocation ----------------------------------------------------------
     def put(self, data) -> dict:
         """Copy bytes (or a buffer-supporting object) into the arena; return a descriptor."""
+        if not getattr(self, "_is_creator", False):
+            # Attached (non-creator) arenas have no cross-process allocator lock — fail fast
+            # instead of waiting wait_s (5 s) on an empty _free list!
+            with self._lock:
+                self.stats["fallbacks"] += 1
+            raise ArenaFull("cannot allocate in an attached (read-only) arena")
         mv = memoryview(bytes(data)) if not isinstance(data, (bytes, bytearray, memoryview)) else memoryview(data)
         n = mv.nbytes
         need = max(ALIGN, ((n + ALIGN - 1) // ALIGN) * ALIGN)
@@ -139,14 +146,25 @@ class PayloadArena:
         self._free = merged
 
     def close(self) -> None:
-        try:
-            self._buf.release()
-        except Exception:  # noqa: BLE001
-            pass
-        try:
-            self._shm.close()
-        except Exception:  # noqa: BLE001
-            pass
+        buf = getattr(self, "_buf", None)
+        if buf is not None:
+            try:
+                buf.release()
+            except Exception:  # noqa: BLE001
+                pass
+            self._buf = None
+        shm = getattr(self, "_shm", None)
+        if shm is not None:
+            try:
+                shm.close()
+            except Exception:  # noqa: BLE001
+                pass
+            if getattr(self, "_is_creator", False):
+                try:
+                    shm.unlink()
+                except Exception:  # noqa: BLE001
+                    pass
+            self._shm = None
 
 
 def make_arena(size_mb: float = 96.0) -> Optional[PayloadArena]:

@@ -238,6 +238,13 @@ class TestToolsSeedPlumbing(unittest.TestCase):
 
 
 class TestBenchCommon(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import hailo_platform  # noqa: F401
+        except ImportError:
+            raise unittest.SkipTest("hailo_platform not installed (minimal CI environment)")
+
     def test_normalize_folds_accents(self):
         from bench import bench_common as bc  # type: ignore[import-not-found]
         self.assertEqual(bc.normalize_text("L'été à Château-Thierry"), "l'ete a chateau-thierry")
@@ -694,6 +701,7 @@ class TestHailoFatalWorkerRespawn(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
 
 
@@ -756,6 +764,7 @@ class TestNpuCt2Backend(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
 
 class TestVisionTasks(unittest.TestCase):
@@ -843,6 +852,7 @@ class TestAbort(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
     def test_abort_endpoint_mock(self):
         import json as _json
@@ -864,6 +874,7 @@ class TestAbort(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
     def test_mock_engine_abort_returns_false(self):
         from ugen300 import llm as ullm
@@ -921,6 +932,7 @@ class TestImageUrlChat(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
     def test_llm_resident_409(self):
         import json as _json
@@ -938,6 +950,7 @@ class TestImageUrlChat(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
     def test_model_swap_hot_swap(self):
         import json as _json
@@ -957,6 +970,7 @@ class TestImageUrlChat(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
     def test_text_only_messages_unaffected(self):
         import json as _json
@@ -979,6 +993,7 @@ class TestImageUrlChat(unittest.TestCase):
         finally:
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
 
 class TestWsLive(unittest.TestCase):
@@ -1054,6 +1069,7 @@ class TestWsLive(unittest.TestCase):
         server, sup = create_server(host="127.0.0.1", port=0, model="mock-llm.hef")
         port = server.server_address[1]
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        s = None
         try:
             s = self._ws_connect(port)
             ready = self._recv_json(s, "ready")
@@ -1098,8 +1114,14 @@ class TestWsLive(unittest.TestCase):
             except HTTPError as e:
                 self.assertEqual(e.code, 400)
         finally:
+            if s is not None:
+                try:
+                    s.close()
+                except OSError:
+                    pass
             sup.shutdown()
             server.shutdown()
+            server.server_close()
 
 
 class TestOomGuardRecalibrated(unittest.TestCase):

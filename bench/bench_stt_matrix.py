@@ -37,7 +37,13 @@ CLIPS = ["en_5s", "en_30s", "en_60s", "fr_5s", "fr_30s", "fr_60s"]
 
 # rows in the existing result JSONs: (file, backend label, x_rt key, wer key, row key)
 SOURCES = [
+    ("stt_whisper_small_ort_ct2.json", "sm-ort-ct2", "x_rt", "wer_pct", "clips"),
+    ("stt_server_pipelined_small.json", "http-sm-pipe", "x_rt", "wer_pct", "rows"),
     ("stt_whisper_small_npu_ct2.json", "sm-npu-ct2", "x_rt", "wer_pct", "clips"),
+    ("stt_whisper_turbo_ort_ct2.json", "turbo-v4", "x_rt", "wer_pct", "clips"),
+    ("stt_server_pipelined_turbo.json", "http-turbo-pipe", "x_rt", "wer_pct", "rows"),
+    ("stt_server_npu_ort_ct2.json", "http-sm-ort-ct2", "x_rt", "wer_pct", "rows"),
+    ("stt_server_npu_turbo_ct2.json", "http-turbo-v4", "x_rt", "wer_pct", "rows"),
     ("stt_Whisper-Small.json", "module-small", "speed_x_realtime", "wer", "results"),
     ("stt_Whisper-Medium.json", "module-medium", "speed_x_realtime", "wer", "results"),
     ("unlock_whisper_small_hybrid_v2.json", "hybrid-v2", "x_rt", "wer_pct", "results"),

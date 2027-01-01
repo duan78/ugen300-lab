@@ -74,6 +74,7 @@ def main() -> None:
     if a.enable_thinking_probe:
         # does enable_thinking=False suppress the <think> block on R1-style models?
         try:
+            eng.clear_context()
             eng._llm.set_chat_template_kwargs({'enable_thinking': False})
         except Exception as e:  # noqa: BLE001
             think = {"set_error": f"{type(e).__name__}: {str(e)[:80]}"}

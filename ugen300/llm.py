@@ -281,6 +281,8 @@ class LLMEngine:
     """Managed Hailo-10H LLM with optimize_memory, correct KV prefix cache, native stop tokens,
     incremental prefill, raw-prefix JSON/FIM/R1 & map-reduce."""
 
+    AUTO_PREFIX_MIN_CHARS = 400
+
     def __init__(
         self,
         hef_path: str | Path,
@@ -307,6 +309,8 @@ class LLMEngine:
         self._last_messages: Optional[list[dict[str, Any]]] = None
         self._last_raw_answer: Optional[str] = None
         self._last_end_status: Optional[str] = None
+        # automatic OpenAI system-prompt KV prefix caching
+        self._seen_sys_prefixes: dict[str, int] = {}
         # native stop tokens
         self._default_stop: list[str] = []
         self._active_stop: tuple[str, ...] = ()
@@ -561,6 +565,7 @@ class LLMEngine:
         kv_resident = False
         kv_load_ms = 0.0
         incremental = False
+        auto_prefix_kv: Optional[str] = None
         write_msgs = msgs
         if prefix_messages:
             norm_prefix = self._normalize_messages(prefix_messages)
@@ -593,6 +598,46 @@ class LLMEngine:
             if tail is not None:
                 incremental = True
                 write_msgs = tail
+            elif (
+                not tools
+                and len(msgs) >= 2
+                and msgs[0].get("role") == "system"
+                and isinstance(msgs[0].get("content"), str)
+                and len(msgs[0]["content"]) >= self.AUTO_PREFIX_MIN_CHARS
+            ):
+                # Automatic KV prefix caching for repeated OpenAI system prompts.
+                # 1st sighting: normal prefill (no warm-up penalty on one-shot requests).
+                # 2nd sighting: warm up, save KV snapshot, reload clean prefix, then answer.
+                # 3rd+ sighting: reload KV snapshot directly (skips full system prefill).
+                sys_prefix = [msgs[0]]
+                key = _hash_prefix(self.model_name, sys_prefix)
+                blob = self.kv_cache.get(key)
+                if blob is not None:
+                    self.clear_context()
+                    tl = time.perf_counter()
+                    self.load_context(blob, key=key)
+                    kv_load_ms = (time.perf_counter() - tl) * 1000.0
+                    kv_hit = True
+                    auto_prefix_kv = "hit"
+                    write_msgs = msgs[1:]
+                else:
+                    seen = self._seen_sys_prefixes.get(key, 0) + 1
+                    self._seen_sys_prefixes[key] = seen
+                    if seen >= 2:
+                        self.clear_context()
+                        for _ in self._raw_stream(sys_prefix, max_tokens=1, temperature=0.0, do_sample=False):
+                            pass
+                        saved = self.save_context()
+                        self.kv_cache.put(key, saved)
+                        self.clear_context()
+                        tl = time.perf_counter()
+                        self.load_context(saved, key=key)
+                        kv_load_ms = (time.perf_counter() - tl) * 1000.0
+                        auto_prefix_kv = "saved"
+                        write_msgs = msgs[1:]
+                    else:
+                        self.clear_context()
+                        auto_prefix_kv = "miss"
             else:
                 self.clear_context()
         # else: explicit clear=False keeps user-managed context (historical behaviour)
@@ -617,6 +662,7 @@ class LLMEngine:
                 "kv_hit": kv_hit,
                 "kv_resident": kv_resident,
                 "kv_load_ms": round(kv_load_ms, 1),
+                "auto_prefix_kv": auto_prefix_kv,
                 "incremental_prefill": incremental,
                 "ttft_ms": round(ttft * 1000.0, 1),
                 "output_tokens": (n_tok - 1) if self._last_end_status == "MAX_TOKENS_REACHED" else n_tok,
@@ -626,11 +672,12 @@ class LLMEngine:
                 "context_tokens": self._ctx_usage(),
             }
             # track the live context for the next incremental prefill (message path only)
-            if prefix_messages is None:
+            if prefix_messages is None and auto_prefix_kv is None:
                 self._context_dirty = True
                 self._last_messages = msgs
                 self._last_raw_answer = "".join(chunks)
             else:
+                self._context_dirty = True
                 self._last_messages = None
                 self._last_raw_answer = None
 
@@ -848,6 +895,7 @@ class VLMEngine:
         # how many follow-ups were answered on it (the context grows with each turn)
         self._hot_image: Optional[str] = None
         self._hot_turns = 0
+        self._active_completion: Any = None
 
         t0 = time.perf_counter()
         if self.mock:
@@ -952,6 +1000,7 @@ class VLMEngine:
                 top_k=40 if do_sample else None,
                 do_sample=do_sample,
             ) as gen:
+                self._active_completion = gen
                 for c in gen:
                     if t_first is None:
                         t_first = time.perf_counter()
@@ -961,7 +1010,7 @@ class VLMEngine:
                 except Exception:  # noqa: BLE001
                     end_status = None
         finally:
-            pass
+            self._active_completion = None
         t_end = time.perf_counter()
         ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
         if end_status is None:
@@ -986,21 +1035,25 @@ class VLMEngine:
         chunks: list[str] = []
         end_status: Optional[str] = None
         do_sample = temperature > 0.05
-        with self._vlm.generate(
-            prompt=prompt,
-            frames=[],
-            max_generated_tokens=max_tokens,
-            temperature=float(temperature) if do_sample else None,
-            do_sample=do_sample,
-        ) as gen:
-            for c in gen:
-                if t_first is None:
-                    t_first = time.perf_counter()
-                chunks.append(c)
-            try:
-                end_status = _status_name(gen.generation_status)
-            except Exception:  # noqa: BLE001
-                end_status = None
+        try:
+            with self._vlm.generate(
+                prompt=prompt,
+                frames=[],
+                max_generated_tokens=max_tokens,
+                temperature=float(temperature) if do_sample else None,
+                do_sample=do_sample,
+            ) as gen:
+                self._active_completion = gen
+                for c in gen:
+                    if t_first is None:
+                        t_first = time.perf_counter()
+                    chunks.append(c)
+                try:
+                    end_status = _status_name(gen.generation_status)
+                except Exception:  # noqa: BLE001
+                    end_status = None
+        finally:
+            self._active_completion = None
         t_end = time.perf_counter()
         return {
             "model": self.model_name,
@@ -1011,3 +1064,14 @@ class VLMEngine:
             "output_tokens": len(chunks),
             "finish_reason": _FINISH_REASON.get(end_status, "stop"),
         }
+
+    def abort(self) -> bool:
+        """Abort the in-flight VLM generation (N2, rebuilt binding)."""
+        gen = getattr(self, "_active_completion", None)
+        if gen is None:
+            return False
+        try:
+            gen.abort()
+            return True
+        except Exception:  # noqa: BLE001
+            return False

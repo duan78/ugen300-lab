@@ -107,6 +107,7 @@ DASHBOARD_HTML = r"""<!doctype html>
     <div class="row">
       <input id="prompt" placeholder="Ask the Hailo-10H NPU..." />
       <button id="sendBtn">Send</button>
+      <button id="stopBtn" disabled style="background:#7f1d1d">Stop</button>
     </div>
   </section>
 </main>
@@ -115,6 +116,7 @@ const statusEl = document.getElementById('status');
 const chatEl = document.getElementById('chat');
 const promptEl = document.getElementById('prompt');
 const sendBtn = document.getElementById('sendBtn');
+const stopBtn = document.getElementById('stopBtn');
 const modelSel = document.getElementById('modelSel');
 const history = [];
 
@@ -175,6 +177,7 @@ async function send() {
   if (!text) return;
   promptEl.value = '';
   sendBtn.disabled = true;
+  stopBtn.disabled = false;
   addMsg('user', text);
   history.push({role:'user', content:text});
   const bot = addMsg('assistant', '...');
@@ -214,10 +217,12 @@ async function send() {
     bot.textContent = 'Error: ' + e;
   } finally {
     sendBtn.disabled = false;
+    stopBtn.disabled = true;
     refresh();
   }
 }
 
+stopBtn.onclick = () => fetch('/v1/abort', {method:'POST'}).catch(() => {});
 sendBtn.onclick = send;
 promptEl.onkeydown = e => { if (e.key === 'Enter') send(); };
 loadModels().then(refresh);
@@ -274,6 +279,8 @@ _TASK_DEFAULT_HEF = {
     "segment": "yolo26s_sem",
     "depth": "depth_anything_v2_vits",
     "restore": "zero_dce",
+    "upscale": "spanf_x4",
+    "clip_embed": "siglip2_b_32_256_image_encoder",
     "hand": "hand_landmark_lite",
 }
 
@@ -381,6 +388,14 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         elif task == "restore":
             base["image_b64"] = "bW9jaw=="
             base["model"] = hef_stem
+        elif task == "upscale":
+            base["image_b64"] = "bW9jaw=="
+            base["model"] = hef_stem
+            base["output_hw"] = [2048, 2048]
+        elif task == "clip_embed":
+            base["model"] = hef_stem
+            base["dim"] = 768
+            base["embedding"] = [0.0] * 768
         elif task == "segment":
             base["classes"] = [0, 1]
             base["histogram"] = {"0": 10, "1": 20}
@@ -399,42 +414,13 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
     ih, iw = img.shape[0], img.shape[1]
 
     if task == "ocr":
-        det = get_engine("paddle_ocr_v5_mobile_detection", native=True, pool=2)
-        rec = get_engine("paddle_ocr_v5_mobile_recognition", native=False, pool=1)
+        import cv2
+
+        det = get_engine("paddle_ocr_v5_mobile_detection", native=True, pool=8)
+        # argmax of an affine-quantized tensor equals the float argmax, so native UINT8
+        # logits decode identically while moving 4x fewer bytes over USB!
+        rec = get_engine("paddle_ocr_v5_mobile_recognition", native=True, pool=16)
         charset = load_ocr_dict(_find_ocr_dict())
-
-        def read_tile(tile, ox, oy):
-            """det+rec on one tile; boxes offset back into the full image."""
-            tprep = det.prepare_image(tile)
-            prob = np.asarray(det.infer(tprep)[det.output_names[0]]).reshape(
-                tprep.shape[0], tprep.shape[1]).astype(np.float32) / 255.0
-            out = []
-            th_, tw_ = tile.shape[0], tile.shape[1]
-            sx, sy = tw_ / prob.shape[1], th_ / prob.shape[0]
-            for x1, y1, x2, y2, s in sorted(ocr_db_boxes(prob, thresh=0.25, box_thresh=0.35, unclip=2.0),
-                                            key=lambda b: (round(b[1] / 20), b[0])):
-                gx1, gy1 = int(x1 * sx) + ox, int(y1 * sy) + oy
-                gx2, gy2 = int(x2 * sx) + ox, int(y2 * sy) + oy
-                crop = tile[max(0, int(y1 * sy)):int(y2 * sy), max(0, int(x1 * sx)):int(x2 * sx)]
-                if crop.size == 0:
-                    continue
-                rh, rw = crop.shape[0], crop.shape[1]
-                if min(rh, rw) < 6:
-                    continue
-                nw = min(320, max(8, int(rw * 48 / max(1, rh))))
-                import cv2
-
-                rs = cv2.resize(crop, (nw, 48))
-                canvas = np.full((48, 320, 3), 255, np.uint8)
-                canvas[:, :nw] = rs
-                rprep = rec.prepare_image(canvas)
-                # (1, T, C) or (T, C) -> (T, C); argmax of an affine-quantized tensor equals
-                # the float argmax, so native uint8 logits decode correctly
-                logits = np.asarray(rec.infer(rprep)[rec.output_names[0]]).reshape(-1, 18385)
-                text, conf = ocr_ctc_decode(logits, charset)
-                if text:
-                    out.append({"box": [gx1, gy1, gx2, gy2], "text": text, "conf": round(conf, 3)})
-            return out
 
         def _iou(a, b):
             ax1, ay1, ax2, ay2 = a["box"]
@@ -446,8 +432,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
             return inter / ua if ua > 0 else 0.0
 
         # full image first (big text), then a 3x3 grid of overlapping tiles so small
-        # document text keeps ~3x more resolution on the det canvas; duplicate hits
-        # across tiles are merged by IoU
+        # document text keeps ~3x more resolution on the det canvas
         tiles = [(img, 0, 0)]
         th_, tw_ = ih // 3, iw // 3
         ov_y, ov_x = int(th_ * 0.2), int(tw_ * 0.2)
@@ -457,12 +442,50 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
                 x0 = max(0, min(iw - 1, tx * tw_ - (ov_x if tx else 0)))
                 y1 = min(ih, y0 + th_ + ov_y)
                 x1 = min(iw, x0 + tw_ + ov_x)
-                tiles.append((img[y0:y1, x0:x1], x0, y0))
+                t_arr = img[y0:y1, x0:x1]
+                if t_arr.size > 0:
+                    tiles.append((t_arr, x0, y0))
+
+        # Pass 1: batched async detection across all tiles (.copy() because prepare_image reuses _canvas)
+        det_preps = [det.prepare_image(t_arr).copy() for t_arr, _, _ in tiles]
+        det_outs = det.infer_batch_async(det_preps, depth=min(8, len(det_preps)))
+
+        # Collect all crops across all tiles for Pass 2
+        crop_meta: list[tuple[list[int], np.ndarray]] = []
+        for (tile, ox, oy), tprep, dout in zip(tiles, det_preps, det_outs):
+            prob = np.asarray(dout[det.output_names[0]]).reshape(
+                tprep.shape[0], tprep.shape[1]).astype(np.float32) / 255.0
+            t_h, t_w = tile.shape[0], tile.shape[1]
+            sx, sy = t_w / prob.shape[1], t_h / prob.shape[0]
+            for x1, y1, x2, y2, _s in sorted(
+                ocr_db_boxes(prob, thresh=0.25, box_thresh=0.35, unclip=2.0),
+                key=lambda b: (round(b[1] / 20), b[0]),
+            ):
+                gx1, gy1 = int(x1 * sx) + ox, int(y1 * sy) + oy
+                gx2, gy2 = int(x2 * sx) + ox, int(y2 * sy) + oy
+                crop = tile[max(0, int(y1 * sy)):int(y2 * sy), max(0, int(x1 * sx)):int(x2 * sx)]
+                if crop.size == 0:
+                    continue
+                rh, rw = crop.shape[0], crop.shape[1]
+                if min(rh, rw) < 6:
+                    continue
+                nw = min(320, max(8, int(rw * 48 / max(1, rh))))
+                rs = cv2.resize(crop, (nw, 48))
+                canvas = np.full((48, 320, 3), 255, np.uint8)
+                canvas[:, :nw] = rs
+                crop_meta.append(([gx1, gy1, gx2, gy2], rec.prepare_image(canvas).copy()))
+
+        # Pass 2: batched async recognition in native UINT8
         regions = []
-        for tile, ox, oy in tiles:
-            if tile.size == 0:
-                continue
-            for r in read_tile(tile, ox, oy):
+        if crop_meta:
+            rec_outs = rec.infer_batch_async([c for _, c in crop_meta], depth=min(16, len(crop_meta)))
+            rec_nm = rec.output_names[0]
+            for (box, _), rout in zip(crop_meta, rec_outs):
+                logits = np.asarray(rout[rec_nm]).reshape(-1, 18385)
+                text, conf = ocr_ctc_decode(logits, charset)
+                if not text:
+                    continue
+                r = {"box": box, "text": text, "conf": round(conf, 3)}
                 dup = next((k for k, q in enumerate(regions) if _iou(r, q) > 0.5), None)
                 if dup is None:
                     regions.append(r)
@@ -536,6 +559,29 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         return {"task": "restore", "hef": hef_stem, "model": hef_stem,
                 "image_b64": _encode_png_b64(out_arr),
                 "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])]}
+
+    if task == "upscale":
+        out_arr = np.asarray(outs[eng.output_names[0]])
+        if out_arr.dtype != np.uint8:
+            qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
+            if qp is not None:
+                from .postprocess import dequantize
+
+                out_arr = dequantize(out_arr, qp[0], qp[1])
+        out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
+        return {"task": "upscale", "hef": hef_stem, "model": hef_stem,
+                "image_b64": _encode_png_b64(out_arr),
+                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])]}
+
+    if task == "clip_embed":
+        dq = _dequant_outputs(eng, outs)
+        vec = np.asarray(dq[eng.output_names[0]], dtype=np.float32).reshape(-1)
+        norm = float(np.linalg.norm(vec))
+        if norm > 1e-12:
+            vec = vec / norm
+        return {"task": "clip_embed", "hef": hef_stem, "model": hef_stem,
+                "dim": int(vec.size),
+                "embedding": [round(float(x), 6) for x in vec]}
 
     if task == "hand":
         dq = _dequant_outputs(eng, outs)
@@ -615,8 +661,19 @@ def _worker_main(
     except (ValueError, OSError):  # noqa: BLE001
         pass
 
+    # CRITICAL Windows DLL ordering rule: onnxruntime MUST be imported BEFORE hailo_platform
+    # (otherwise loading onnxruntime after hailo_platform segfaults with 0xC0000005).
+    if stt_backend in ("npu-ct2", "npu-turbo-ct2") and not is_mock():
+        try:
+            import onnxruntime  # noqa: F401
+        except ImportError:
+            pass
+
     dev = get_device()
-    arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads (None -> base64)
+    arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads (read-only from supervisor)
+    # Single-writer output arena (worker -> STT process): avoids cross-process allocator races
+    # and the 5 s ArenaFull wait on the read-only attached supervisor arena.
+    stt_out_arena = make_arena(32.0) if (ipc_shm and stt_backend in ("npu-ct2", "npu-turbo-ct2")) else None
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     reranker = None  # E6: lazy NpuReranker (first /v1/rerank pays the load)
     engine: Any = None
@@ -672,12 +729,16 @@ def _worker_main(
             kw: dict[str, Any] = {"device": dev}
             real = stt_backend
             if stt_backend == "npu-ct2":
-                # S2: the worker only ENCODES (b00_05 NPU + torch FP32 tail); the CTranslate2
-                # decode runs in the dedicated STT process (rule 12)
+                # S2: the worker only ENCODES (zero-PyTorch ORT INT8 when available + b00_05 NPU);
+                # the CTranslate2 decode runs in the dedicated STT process (rule 12)
                 real = "npu-hybrid"
-            if stt_backend in ("npu-hybrid", "npu-ct2"):
+                kw["decoder"] = "ort-ct2"
+            elif stt_backend == "npu-turbo-ct2":
+                # Turbo v4: zero-PyTorch ORT stem + b00_15 NPU + ORT INT8 b16-31 + ln_post
+                real = "npu-turbo"
+            elif stt_backend == "npu-hybrid":
                 kw["decoder"] = "hf"  # torch decoder: the only one proven to coexist with GenAI
-            if stt_model:
+            if stt_model and stt_backend != "npu-turbo-ct2":
                 kw["ct2_dir" if stt_backend == "npu-hybrid" else "model"] = stt_model
             transcriber = create_transcriber(real if not dev.mock else "mock", **kw)
         return transcriber
@@ -701,9 +762,8 @@ def _worker_main(
         if model_path:
             load_engine(model_path)
         stt_note = None
-        if stt_backend in ("npu-hybrid", "npu-ct2"):
-            # eager warm-up: creation touches torch+transformers+the chunk HEF; doing it now
-            # also removes the cold-start from the first /v1/audio/transcriptions request
+        if stt_backend in ("npu-hybrid", "npu-ct2", "npu-turbo-ct2"):
+            # eager warm-up removes cold-start from the first /v1/audio/transcriptions request
             try:
                 tr = get_transcriber()
                 stt_note = getattr(tr, "backend", "npu-hybrid")
@@ -734,6 +794,8 @@ def _worker_main(
 
             cmd = req.get("cmd")
             if cmd == "shutdown":
+                if stt_out_arena is not None:
+                    stt_out_arena.close()
                 send({"event": "bye"})
                 os._exit(0)
             elif cmd == "abort":
@@ -817,16 +879,18 @@ def _worker_main(
                         tr = get_transcriber()
                         encs, speech_s = tr.encode_windows(pcm)
                         backend = getattr(tr, "backend", "npu-hybrid")
-                    enc_descs = None
-                    if arena is not None and encs:
+                    enc_descs: Optional[list[dict[str, Any]]] = None
+                    if stt_out_arena is not None and encs:
+                        stt_out_arena.free_all()  # previous STT request completed synchronously before next stt_encode
+                        _placed: list[dict[str, Any]] = []
                         try:
-                            enc_descs = [arena.put(e.astype(np.float32).tobytes()) for e in encs]
+                            for e in encs:
+                                _placed.append(stt_out_arena.put(e.astype(np.float32).tobytes()))
+                            enc_descs = _placed
                         except ArenaFull:
-                            # blocks from this failed attempt were never handed to the
-                            # supervisor (ownership transfers on send): reclaim them here
-                            for d in enc_descs or []:
+                            for d in _placed:
                                 try:
-                                    arena.release(d)
+                                    stt_out_arena.release(d)
                                 except Exception:  # noqa: BLE001
                                     pass
                             enc_descs = None
@@ -846,6 +910,67 @@ def _worker_main(
                     if _is_hailo_fatal(e):
                         raise
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+            elif cmd == "stt_encode_stream":
+                # Pipelined STT: emit each encoded window immediately so the STT process
+                # overlaps CT2 decode of window k with NPU encode of window k+1.
+                try:
+                    import base64
+
+                    import numpy as np
+
+                    if req.get("audio_shm") and arena is not None:
+                        audio = bytes(arena.get(req["audio_shm"]))
+                    else:
+                        audio = base64.b64decode(req.get("audio_b64", ""))
+                    filename = str(req.get("filename") or "audio.wav")
+                    from .transcribe import load_audio
+
+                    pcm = load_audio(audio, filename)
+                    t0 = time.perf_counter()
+                    if stt_out_arena is not None:
+                        stt_out_arena.free_all()  # once before the stream starts
+                    if dev.mock:
+                        win_iter = iter([(np.zeros((1, 500, 768), dtype=np.float32), 5.0) for _ in range(2)])
+                        backend = "mock-encode"
+                    else:
+                        tr = get_transcriber()
+                        if hasattr(tr, "iter_encode_windows"):
+                            win_iter = tr.iter_encode_windows(pcm)
+                        else:
+                            _es, _sp = tr.encode_windows(pcm)
+                            win_iter = zip(_es, _sp)
+                        backend = getattr(tr, "backend", "npu-hybrid")
+                    n_win = 0
+                    for e, spk in win_iter:
+                        raw_e = e.astype(np.float32).tobytes()
+                        desc = None
+                        if stt_out_arena is not None:
+                            try:
+                                desc = stt_out_arena.put(raw_e)
+                            except ArenaFull:
+                                desc = None
+                        msg_w: dict[str, Any] = {
+                            "event": "stt_window",
+                            "index": n_win,
+                            "speech_s": round(float(spk), 3),
+                        }
+                        if desc is not None:
+                            msg_w["enc_shm"] = desc
+                        else:
+                            msg_w["enc"] = base64.b64encode(raw_e).decode("ascii")
+                        send(msg_w)
+                        n_win += 1
+                    send({
+                        "event": "stt_stream_done",
+                        "n_windows": n_win,
+                        "audio_s": round(len(pcm) / 16000.0, 2),
+                        "encode_s": round(time.perf_counter() - t0, 3),
+                        "backend": backend,
+                    })
+                except Exception as e:  # noqa: BLE001
+                    if _is_hailo_fatal(e):
+                        raise
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "rerank":
                 # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef); the query
                 # and the candidates stay small (text), so plain JSON is fine here
@@ -857,7 +982,7 @@ def _worker_main(
                         from .rerank import DEFAULT_HEF, NpuReranker
 
                         reranker = NpuReranker(ROOT / DEFAULT_HEF, device=dev)
-                    res = {"results": reranker.rank(q, docs, top_n or None),
+                    res = {"results": reranker.rank_async(q, docs, top_n or None, depth=8),
                            "model": "ms_marco_reranker"}
                     if reranker.mock:
                         res["mock"] = True
@@ -1078,11 +1203,28 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                 # S2 (`ct2-decode` mode): hidden states from the NPU worker -> CTranslate2
                 try:
                     enc_shm = req.get("enc_shm")
-                    if enc_shm and arena is not None:
+                    if enc_shm:
                         import numpy as np
 
-                        encs = [np.frombuffer(arena.get(d), dtype=np.float32).copy().reshape(1, 500, 768)
-                                for d in enc_shm]
+                        extra_arenas: dict[str, Any] = {}
+                        encs = []
+                        try:
+                            for d in enc_shm:
+                                sname = d.get("shm")
+                                if arena is not None and sname == arena.name:
+                                    src = arena
+                                else:
+                                    src = extra_arenas.get(sname)
+                                    if src is None and sname:
+                                        src = attach_arena(sname)
+                                        if src is not None:
+                                            extra_arenas[sname] = src
+                                if src is None:
+                                    raise RuntimeError(f"cannot attach shm arena {sname!r}")
+                                encs.append(np.frombuffer(src.get(d), dtype=np.float32).copy())
+                        finally:
+                            for a_ in extra_arenas.values():
+                                a_.close()
                     else:
                         encs = req.get("enc") or []
                     res = tr.decode_windows(
@@ -1145,13 +1287,19 @@ class WorkerSupervisor:
         self.active_path: Optional[str] = None
         self.embedder_ready = False
         self.models = self._discover_models()
-        if initial_model:
-            self.swap_model(initial_model)
-        elif self.models:
-            preferred = next((m for m in self.models if "llama3.2-1b" in m["id"].lower()), self.models[0])
-            self.swap_model(preferred["path"])
-        elif is_mock():
-            self.swap_model("mock-llm.hef")
+        try:
+            if initial_model:
+                self.swap_model(initial_model)
+            elif self.models:
+                preferred = next((m for m in self.models if "llama3.2-1b" in m["id"].lower()), self.models[0])
+                self.swap_model(preferred["path"])
+            elif is_mock():
+                self.swap_model("mock-llm.hef")
+        except Exception:
+            if self._arena is not None:
+                self._arena.close()
+                self._arena = None
+            raise
 
     # ---------- model resolution ----------
 
@@ -1265,7 +1413,7 @@ class WorkerSupervisor:
             cmd += ["--lora", self.lora_name]
         # host backends never reach the NPU worker (dedicated STT process); npu-hybrid/mock
         # run fully in the worker, and npu-ct2 uses it as the ENCODER half (S2 split)
-        if self.stt_backend in ("npu-hybrid", "mock", "npu-ct2"):
+        if self.stt_backend in ("npu-hybrid", "mock", "npu-ct2", "npu-turbo-ct2"):
             cmd += ["--stt-backend", self.stt_backend]
             if self.stt_model:
                 cmd += ["--stt-model", self.stt_model]
@@ -1276,14 +1424,21 @@ class WorkerSupervisor:
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         # N2 barge-in: a dedicated control pipe (read by a daemon thread in the worker)
         # because the worker's main loop cannot read stdin while it streams a chat.
-        import msvcrt
-
         abort_r, abort_w = os.pipe()
-        abort_handle = msvcrt.get_osfhandle(abort_r)
-        os.set_handle_inheritable(abort_handle, True)  # pipe handles are non-inheritable by default
-        # the child inherits the raw Windows HANDLE; it converts it back to an fd with
-        # msvcrt.open_osfhandle (an fd number from the parent is meaningless there)
-        cmd += ["--abort-fd", str(abort_handle)]
+        popen_extra: dict[str, Any]
+        if os.name == "nt":
+            import msvcrt
+
+            abort_handle = msvcrt.get_osfhandle(abort_r)
+            os.set_handle_inheritable(abort_handle, True)  # pipe handles are non-inheritable by default
+            # the child inherits the raw Windows HANDLE; it converts it back to an fd with
+            # msvcrt.open_osfhandle (an fd number from the parent is meaningless there)
+            cmd += ["--abort-fd", str(abort_handle)]
+            popen_extra = {"close_fds": False}
+        else:
+            os.set_inheritable(abort_r, True)
+            cmd += ["--abort-fd", str(abort_r)]
+            popen_extra = {"pass_fds": (abort_r,)}
         proc = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,
@@ -1292,7 +1447,7 @@ class WorkerSupervisor:
             text=True,
             bufsize=1,
             env=env,
-            close_fds=False,  # the abort pipe read-end must survive into the worker
+            **popen_extra,
         )
         os.close(abort_r)  # keep only the write end here
         if getattr(self, "_abort_w", None) is not None:
@@ -1374,7 +1529,7 @@ class WorkerSupervisor:
                 self.stt_backend = "host"
             except ImportError:
                 self.stt_backend = "mock"
-        if self.stt_backend in ("host", "faster-whisper", "fw", "npu-ct2"):
+        if self.stt_backend in ("host", "faster-whisper", "fw", "npu-ct2", "npu-turbo-ct2"):
             # npu-ct2 spawns the STT process too (in ct2-decode mode): it holds the only
             # CTranslate2 copy, the NPU worker holds the device — rule 12 respected on both sides
             try:
@@ -1385,10 +1540,14 @@ class WorkerSupervisor:
                       file=sys.stderr, flush=True)
 
     def _spawn_stt_worker_unlocked(self) -> None:
-        proc_backend = "ct2-decode" if self.stt_backend == "npu-ct2" else self.stt_backend
+        proc_backend = "ct2-decode" if self.stt_backend in ("npu-ct2", "npu-turbo-ct2") else self.stt_backend
         cmd = [sys.executable, "-m", "ugen300.server", "--stt-worker", proc_backend]
-        if self.stt_model:
-            cmd += ["--stt-model", self.stt_model]
+        stt_model = self.stt_model
+        if not stt_model and self.stt_backend == "npu-turbo-ct2":
+            from .transcribe import DEFAULT_TURBO_CT2
+            stt_model = str(DEFAULT_TURBO_CT2)
+        if stt_model:
+            cmd += ["--stt-model", stt_model]
         if self._arena is not None:
             self._arena.free_all()
             cmd += ["--ipc-shm", self._arena.name]
@@ -1502,55 +1661,109 @@ class WorkerSupervisor:
         audio_b64 = base64.b64encode(audio).decode("ascii")
         timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
 
-        if self.stt_backend == "npu-ct2":
-            # S2 split pipeline (the S1 winner): NPU worker encodes (b00_05 + torch tail),
-            # STT process decodes the hidden states with CTranslate2 (rule 12).
-            # V5: audio and hidden states cross processes as arena descriptors (base64
-            # fallback when the arena is off/full); the supervisor releases what it owns.
+        if self.stt_backend in ("npu-ct2", "npu-turbo-ct2"):
+            # S2/A3 pipelined split pipeline: NPU worker streams each encoded window
+            # (stt_encode_stream) while the STT process overlaps CTranslate2 decode on a
+            # companion thread (rule 12: CT2 stays strictly out of the NPU process).
+            from .stt import join_windows_dedup
+
+            t_wall0 = time.perf_counter()
             audio_desc = self._put_payload(audio)
-            enc_payload: dict[str, Any] = {"cmd": "stt_encode", "filename": filename}
+            enc_payload: dict[str, Any] = {"cmd": "stt_encode_stream", "filename": filename}
             if audio_desc is not None:
                 enc_payload["audio_shm"] = audio_desc
             else:
                 enc_payload["audio_b64"] = audio_b64
+
+            win_q: queue.Queue[Optional[dict[str, Any]]] = queue.Queue()
+            dec_results: list[tuple[int, str]] = []
+            dec_err: list[BaseException] = []
+            dec_meta: dict[str, Any] = {"decode_s": 0.0, "backend": None}
+
+            def _decode_loop() -> None:
+                t_dec = 0.0
+                try:
+                    with self._stt_lock:
+                        if self._stt_proc is None or self._stt_proc.poll() is not None:
+                            self._spawn_stt_worker_unlocked()
+                        while True:
+                            item = win_q.get()
+                            if item is None:
+                                break
+                            idx = int(item["index"])
+                            payload: dict[str, Any] = {
+                                "cmd": "decode",
+                                "speech_s": [float(item.get("speech_s") or 0.0)],
+                                "language": language,
+                            }
+                            if item.get("enc_shm") is not None:
+                                payload["enc_shm"] = [item["enc_shm"]]
+                            else:
+                                payload["enc"] = [item.get("enc", "")]
+                            td0 = time.perf_counter()
+                            self._stt_proc.stdin.write(json.dumps(payload) + "\n")
+                            self._stt_proc.stdin.flush()
+                            try:
+                                line = self._stt_q.get(timeout=timeout_s)
+                            except queue.Empty:
+                                raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
+                            t_dec += time.perf_counter() - td0
+                            msg_d = json.loads(line) if line else {}
+                            if msg_d.get("event") != "transcription":
+                                raise RuntimeError(msg_d.get("error", "decode failed"))
+                            dec_meta["backend"] = msg_d.get("backend")
+                            dec_results.append((idx, str(msg_d.get("text") or "")))
+                except BaseException as exc:  # noqa: BLE001
+                    dec_err.append(exc)
+                finally:
+                    dec_meta["decode_s"] = round(t_dec, 3)
+
+            dec_thread = threading.Thread(target=_decode_loop, daemon=True)
+            dec_thread.start()
+            done_msg: dict[str, Any] = {}
             try:
-                enc_msg = self._worker_request(enc_payload, event="stt_embeddings",
-                                               timeout_s=timeout_s)
+                with self._lock:
+                    self._ensure_worker_unlocked()
+                    assert self._proc and self._proc.stdin
+                    self._proc.stdin.write(json.dumps(enc_payload) + "\n")
+                    self._proc.stdin.flush()
+                    while True:
+                        raw = self._read_line(timeout_s=timeout_s)
+                        ev = json.loads(raw)
+                        etype = ev.get("event")
+                        if etype == "stt_window":
+                            win_q.put(ev)
+                        elif etype == "stt_stream_done":
+                            done_msg = ev
+                            break
+                        elif etype == "error":
+                            raise RuntimeError(ev.get("error", "stt_encode_stream failed"))
             finally:
+                win_q.put(None)
+                dec_thread.join(timeout=timeout_s + 5.0)
                 self._release_payload(audio_desc)
-            descs = enc_msg.get("enc_shm") or []
-            try:
-                with self._stt_lock:
-                    if self._stt_proc is None or self._stt_proc.poll() is not None:
-                        self._spawn_stt_worker_unlocked()
-                    payload = {
-                        "cmd": "decode",
-                        "speech_s": enc_msg.get("speech_s") or [],
-                        "language": language,
-                    }
-                    if descs:
-                        payload["enc_shm"] = descs  # zero-copy through: supervisor -> STT
-                    else:
-                        payload["enc"] = enc_msg.get("enc") or []
-                    self._stt_proc.stdin.write(json.dumps(payload) + "\n")
-                    self._stt_proc.stdin.flush()
-                    try:
-                        line = self._stt_q.get(timeout=timeout_s)
-                    except queue.Empty:
-                        raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
-                    msg = json.loads(line) if line else {}
-                    if msg.get("event") != "transcription":
-                        raise RuntimeError(msg.get("error", "decode failed"))
-            finally:
-                for d in descs:
-                    self._release_payload(d)
-            audio_s = float(enc_msg.get("audio_s") or 0.0)
-            if msg.get("x_rt") is None and audio_s and msg.get("s"):
-                msg["x_rt"] = round(audio_s / max(1e-6, float(msg["s"])), 2)
-            msg["stages"] = {"encode_s": enc_msg.get("encode_s"), "decode_s": msg.get("s"),
-                             "encode_backend": enc_msg.get("backend")}
-            msg["language"] = language
-            return msg
+
+            if dec_err:
+                raise dec_err[0]
+            dec_results.sort(key=lambda pair: pair[0])
+            text = join_windows_dedup([t for _, t in dec_results])
+            wall_s = time.perf_counter() - t_wall0
+            audio_s = float(done_msg.get("audio_s") or 0.0)
+            return {
+                "text": text,
+                "backend": dec_meta.get("backend") or self.stt_backend,
+                "audio_s": audio_s,
+                "windows": int(done_msg.get("n_windows") or len(dec_results)),
+                "s": round(wall_s, 3),
+                "x_rt": round(audio_s / max(1e-6, wall_s), 2) if audio_s else None,
+                "stages": {
+                    "encode_s": done_msg.get("encode_s"),
+                    "decode_s": dec_meta.get("decode_s"),
+                    "encode_backend": done_msg.get("backend"),
+                    "pipelined": True,
+                },
+                "language": language,
+            }
 
         if self._stt_proc is not None:
             with self._stt_lock:
@@ -1711,6 +1924,12 @@ class WorkerSupervisor:
                     except Exception:  # noqa: BLE001
                         pass
                 self._stt_proc = None
+        if getattr(self, "_abort_w", None) is not None:
+            try:
+                os.close(self._abort_w)
+            except OSError:
+                pass
+            self._abort_w = None
         if self._arena is not None:  # V5: children are gone, release the mapping
             try:
                 self._arena.close()
@@ -1931,8 +2150,12 @@ def create_server(
                     return
                 documents = [str(d) for d in documents[:200]]
                 top_n = int(body.get("top_n") or 0)
-                res = sup.rerank(query, documents, top_n)
-                self._send_json(200, res)
+                try:
+                    res = sup.rerank(query, documents, top_n)
+                    self._send_json(200, res)
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
 
             if self.path == "/v1/vision/infer":
                 try:
@@ -2205,9 +2428,9 @@ def main() -> None:
     ap.add_argument("--api-key", help="require 'Authorization: Bearer <key>' on /v1/* (env UGEN_API_KEY)")
     ap.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default *)")
     ap.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
-    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "mock"],
-                    help="STT backend for /v1/audio/transcriptions (default: auto). npu-ct2 = "
-                         "S2 split: NPU worker encodes, STT process decodes with CTranslate2")
+    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "mock"],
+                    help="STT backend for /v1/audio/transcriptions (default: auto). npu-ct2 / npu-turbo-ct2 = "
+                         "split zero-PyTorch ORT INT8 NPU encode + dedicated CTranslate2 decode process")
     ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
     ap.add_argument("--abort-fd", type=int, help="internal: inherited control pipe for mid-stream abort")
     ap.add_argument("--ipc-shm", help="internal: attach this shared-memory arena (children)")

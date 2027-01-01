@@ -1,0 +1,128 @@
+{
+  "model": "whisper-large-v3-turbo v4 zero-PyTorch (b00_15 NPU + ORT INT8 + fuzzy dedup + CT2)",
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "torch_loaded": true,
+  "init_s": 5.31,
+  "rep": 1.15,
+  "tails": [
+    "tail_b16_19.int8.onnx",
+    "tail_b20_31.int8.onnx"
+  ],
+  "mean_wer": 7.07,
+  "mean_x_rt": 12.72,
+  "totals_s": {
+    "stem": 0.39,
+    "npu": 7.83,
+    "tail": 3.19,
+    "ln": 0.02,
+    "dec": 5.73
+  },
+  "rows": [
+    {
+      "clip": "en_5s",
+      "audio_s": 5.76,
+      "windows": 1,
+      "wer_pct": 0.0,
+      "x_rt": 9.69,
+      "total_s": 0.59,
+      "stages_s": {
+        "stem": 0.02,
+        "npu": 0.25,
+        "tail": 0.13,
+        "ln": 0.0,
+        "dec": 0.2
+      },
+      "hyp": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "clip": "en_30s",
+      "audio_s": 41.9,
+      "windows": 5,
+      "wer_pct": 3.5,
+      "x_rt": 15.44,
+      "total_s": 2.71,
+      "stages_s": {
+        "stem": 0.06,
+        "npu": 1.27,
+        "tail": 0.52,
+        "ln": 0.0,
+        "dec": 0.87
+      },
+      "hyp": "Good morning everyone and thank you for joining the project review. Over the past three weeks, the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost 4 minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality Assurance will start the next test campaign on Monday. and the report is expected within 10 working days. If the results hold, we can move to the pilot build as planned."
+    },
+    {
+      "clip": "en_60s",
+      "audio_s": 62.12,
+      "windows": 8,
+      "wer_pct": 4.7,
+      "x_rt": 14.42,
+      "total_s": 4.31,
+      "stages_s": {
+        "stem": 0.11,
+        "npu": 2.02,
+        "tail": 0.82,
+        "ln": 0.01,
+        "dec": 1.36
+      },
+      "hyp": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle-of-the-century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, They argued about safety brakes, and they worried that speeds of 30 miles an hour might be harmful to the human body. Stations became the proud gateways of their towns, and hotel chains, timetables, and lunch baskets grew up around them. The telegraph lines that ran beside the tracks were the first Dayton network, letting a dispatcher know where every train was. When the automobile arrived many branch lines closed, but high-speed rail has brought the passengers back. Today a train leaves Paris and arrives in Lyon two hours later, and the same journey took most of a day a century ago."
+    },
+    {
+      "clip": "fr_5s",
+      "audio_s": 6.58,
+      "windows": 1,
+      "wer_pct": 0.0,
+      "x_rt": 10.8,
+      "total_s": 0.61,
+      "stages_s": {
+        "stem": 0.01,
+        "npu": 0.25,
+        "tail": 0.11,
+        "ln": 0.0,
+        "dec": 0.23
+      },
+      "hyp": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "clip": "fr_30s",
+      "audio_s": 47.92,
+      "windows": 7,
+      "wer_pct": 19.4,
+      "x_rt": 12.63,
+      "total_s": 3.79,
+      "stages_s": {
+        "stem": 0.08,
+        "npu": 1.77,
+        "tail": 0.71,
+        "ln": 0.0,
+        "dec": 1.24
+      },
+      "hyp": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, Elle équipe des ingénieries atteste la nouvelle carte de capteur et les résultats sont encourageants. La consommation énergétique a baisse de 15%, ce qui nous donne deux jours des autonomies supplémentaires sur le terrain. Le point qui reste à résoudre est-elle l'étalonnage, qui prend encore près de 4 minutes par une hype sur la chaîne de production. La fabrication nous a demande de descendre sous la minute avant la fin du trimestre. L'Assurance Qualité lancera la prochaine campagne DSC lundi et le rapport est attendu sous 10 jours ouvrables. Si les résultats se confirment, nous pourrons passer à la phase pilote comme prévu."
+    },
+    {
+      "clip": "fr_60s",
+      "audio_s": 68.54,
+      "windows": 9,
+      "wer_pct": 14.8,
+      "x_rt": 13.35,
+      "total_s": 5.14,
+      "stages_s": {
+        "stem": 0.1,
+        "npu": 2.28,
+        "tail": 0.91,
+        "ln": 0.01,
+        "dec": 1.84
+      },
+      "hyp": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur l'histoire du chemin de fer. En 1804, la première locomotive à vapeur attraque une charge de fonte le long d'une voie au... pays de Galles et au milieu du siècle suivant les trains reliaient déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontre des problems qui nous sont familiers. Il fallait se mettre d'accord sur l'écartement des rails, on debattait des freins de sécurité et certains craignaient chou une vitesse de 30 000 à l heure ne soit nocif pour le corps humain. Les gares sont devenues les portes firs de leur ville et les hôtels, les horaires et les paniers repas se sont développés autour des ailes. Les lignes de télégraphes poseuses le long des voies formait le premier réseau de dance qui permettait à un aiguilleur de savoir où se trouvait chaque train. Quand l'automobile est arrivée, beaucoup de lignes secondaires ont ferme mais la grande vitesse a ramené les voyageurs. Aujourd'hui un train quitte Paris et arrive à Lyon deux heures plus tard alors que le même voyage durait presque une journée il y a un siècle."
+    }
+  ]
+}

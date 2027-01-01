@@ -1,0 +1,117 @@
+{
+  "status": "ok",
+  "model": "stt via npu-turbo-ct2 server backend",
+  "stt_backend": "npu-turbo-ct2",
+  "llm_resident": "Llama3.2-1B-Instruct",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "mean_wer": 7.07,
+  "mean_x_rt": 12.07,
+  "rows": [
+    {
+      "clip": "en_5s",
+      "language": "en",
+      "wer_pct": 0.0,
+      "e2e_s": 0.6,
+      "x_rt": 9.61,
+      "server_x_rt": 26.18,
+      "backend": "npu-turbo-ct2:ct2",
+      "stages": {
+        "encode_s": 0.363,
+        "decode_s": 0.22,
+        "encode_backend": "npu-turbo-v4:ort-int8"
+      },
+      "windows": 1,
+      "text": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "clip": "en_30s",
+      "language": "en",
+      "wer_pct": 3.5,
+      "e2e_s": 2.89,
+      "x_rt": 14.48,
+      "server_x_rt": 43.2,
+      "backend": "npu-turbo-ct2:ct2",
+      "stages": {
+        "encode_s": 1.886,
+        "decode_s": 0.97,
+        "encode_backend": "npu-turbo-v4:ort-int8"
+      },
+      "windows": 5,
+      "text": "Good morning everyone and thank you for joining the project review. Over the past three weeks, the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost 4 minutes per unit on the production line. Manuf"
+    },
+    {
+      "clip": "en_60s",
+      "language": "en",
+      "wer_pct": 4.7,
+      "e2e_s": 4.64,
+      "x_rt": 13.4,
+      "server_x_rt": 40.34,
+      "backend": "npu-turbo-ct2:ct2",
+      "stages": {
+        "encode_s": 3.034,
+        "decode_s": 1.54,
+        "encode_backend": "npu-turbo-v4:ort-int8"
+      },
+      "windows": 8,
+      "text": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in South Wales, and by the middle-of-the-century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge, They argue"
+    },
+    {
+      "clip": "fr_5s",
+      "language": "fr",
+      "wer_pct": 0.0,
+      "e2e_s": 0.62,
+      "x_rt": 10.68,
+      "server_x_rt": 25.31,
+      "backend": "npu-turbo-ct2:ct2",
+      "stages": {
+        "encode_s": 0.349,
+        "decode_s": 0.26,
+        "encode_backend": "npu-turbo-v4:ort-int8"
+      },
+      "windows": 1,
+      "text": "Le renard brun rapide saute par-dessus le chien paresseux pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "clip": "fr_30s",
+      "language": "fr",
+      "wer_pct": 19.4,
+      "e2e_s": 4.03,
+      "x_rt": 11.89,
+      "server_x_rt": 34.98,
+      "backend": "npu-turbo-ct2:ct2",
+      "stages": {
+        "encode_s": 2.612,
+        "decode_s": 1.37,
+        "encode_backend": "npu-turbo-v4:ort-int8"
+      },
+      "windows": 7,
+      "text": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, Elle équipe des ingénieries atteste la nouvelle carte de capteur et les résultats sont encourageants. La consommation énergétique a baisse de 15%, ce qui nous donne deux jours des autonomies supplémentaires sur le terrain. Le point qui reste à résoudre est-elle l'étalonnage, qui prend "
+    },
+    {
+      "clip": "fr_60s",
+      "language": "fr",
+      "wer_pct": 14.8,
+      "e2e_s": 5.53,
+      "x_rt": 12.38,
+      "server_x_rt": 32.33,
+      "backend": "npu-turbo-ct2:ct2",
+      "stages": {
+        "encode_s": 3.386,
+        "decode_s": 2.12,
+        "encode_backend": "npu-turbo-v4:ort-int8"
+      },
+      "windows": 9,
+      "text": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur l'histoire du chemin de fer. En 1804, la première locomotive à vapeur attraque une charge de fonte le long d'une voie au... pays de Galles et au milieu du siècle suivant les trains reliaient déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontre des problems qui nous sont familiers. Il fallait se mettre "
+    }
+  ],
+  "note": "end-to-end through HTTP: multipart upload + NPU-worker encode + STT-process CTranslate2 decode; x_rt here includes HTTP+IPC overhead"
+}

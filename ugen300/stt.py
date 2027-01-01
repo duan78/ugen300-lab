@@ -9,8 +9,96 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
+import re
+import unicodedata
 
 import numpy as np
+
+
+def split_audio_smart(
+    audio: np.ndarray,
+    sr: int = 16000,
+    max_sec: float = 10.0,
+    min_sec: float = 6.0,
+) -> list[np.ndarray]:
+    """Pure-NumPy silence-aware chunker: splits into <=max_sec chunks on lowest RMS pause."""
+    max_n = int(max_sec * sr)
+    min_n = int(min_sec * sr)
+    win = int(0.05 * sr)
+    chunks: list[np.ndarray] = []
+    pos = 0
+    total = len(audio)
+    while pos < total:
+        if total - pos <= max_n:
+            seg = audio[pos:total]
+            if len(seg) >= int(0.15 * sr):
+                chunks.append(seg)
+            break
+        best_cut = pos + max_n
+        best_e = float("inf")
+        for c in range(pos + min_n, pos + max_n - win, win):
+            e = float(np.mean(audio[c : c + win] ** 2))
+            if e < best_e:
+                best_e = e
+                best_cut = c + win // 2
+        chunks.append(audio[pos:best_cut])
+        pos = best_cut
+    return chunks
+
+
+def _norm_word(w: str) -> str:
+    """Fold case, accents, punctuation and simple trailing French plural 's' for dedup."""
+    s = unicodedata.normalize("NFKD", w.lower())
+    s = "".join(ch for ch in s if not unicodedata.combining(ch))
+    s = re.sub(r"[^a-z0-9]", "", s)
+    if len(s) > 3 and s.endswith("s") and not s.endswith("ss"):
+        s = s[:-1]
+    return s
+
+
+def _dedup_consecutive_ngrams(words: list[str], min_n: int = 3, max_n: int = 12) -> list[str]:
+    """Remove immediate fuzzy-duplicate consecutive clauses (e.g. 'les trois dernières semaines, les trois dernière semaines')."""
+    if len(words) < 2 * min_n:
+        return words
+    norm = [_norm_word(w) for w in words]
+    out: list[str] = []
+    out_n: list[str] = []
+    i = 0
+    L = len(words)
+    while i < L:
+        skipped = False
+        for n in range(min(max_n, len(out_n), L - i), min_n - 1, -1):
+            if out_n[-n:] == norm[i : i + n]:
+                i += n
+                skipped = True
+                break
+        if not skipped:
+            out.append(words[i])
+            out_n.append(norm[i])
+            i += 1
+    return out
+
+
+def join_windows_dedup(texts: list[str], max_words: int = 14, min_overlap: int = 2) -> str:
+    """Join per-window transcripts dropping fuzzy cross-window and consecutive repeats."""
+    words: list[str] = []
+    words_n: list[str] = []
+    for t in texts:
+        w = t.split()
+        if not w:
+            continue
+        wn = [_norm_word(x) for x in w]
+        if words:
+            best = 0
+            for n in range(min(max_words, len(words), len(w)), min_overlap - 1, -1):
+                if words_n[-n:] == wn[:n]:
+                    best = n
+                    break
+            w = w[best:]
+            wn = wn[best:]
+        words.extend(w)
+        words_n.extend(wn)
+    return " ".join(_dedup_consecutive_ngrams(words, min_n=3, max_n=max_words))
 
 
 def vad_energy_causal(

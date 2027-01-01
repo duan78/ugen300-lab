@@ -1,0 +1,8 @@
+{
+  "task": "ocr_async_uint8",
+  "before_ms": 2132.3,
+  "after_ms": 967.3,
+  "speedup": 2.2,
+  "regions": 17,
+  "text": "t aa 2026 Q1 1 cYab 1 ca 150 canm 4 100 320 5 100 TL 57"
+}

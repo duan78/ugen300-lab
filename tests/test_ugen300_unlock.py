@@ -15,7 +15,7 @@ from ugen300.embeddings import build_attention_mask, compute_position_ids  # noq
 from ugen300.hef import inspect_hef  # noqa: E402
 from ugen300.llm import LLMEngine, ThinkSplitter, parse_json_strict  # noqa: E402
 from ugen300.postprocess import ctc_greedy_decode, decode_yolo_nms, l2_normalize, tile_blend  # noqa: E402
-from ugen300.stt import vad_energy_causal  # noqa: E402
+from ugen300.stt import join_windows_dedup, split_audio_smart, vad_energy_causal  # noqa: E402
 
 
 class TestEmbeddingsXLMR(unittest.TestCase):
@@ -110,6 +110,93 @@ class TestPostprocessAndSTT(unittest.TestCase):
         tone = (np.sin(np.linspace(0, 400 * np.pi, 16000)) * 0.2).astype(np.float32)
         segs = vad_energy_causal(tone)
         self.assertGreaterEqual(len(segs), 1)
+
+    def test_fuzzy_join_windows_dedup_and_split(self):
+        # Cross-window + accented/plural consecutive clause dedup (real fr_30s Turbo v3 bug)
+        t = ["Pendant les trois dernières semaines,", "pendant les trois dernière semaines, L'équipe"]
+        self.assertEqual(join_windows_dedup(t), "Pendant les trois dernières semaines, L'équipe")
+        audio = np.ones(16000 * 14, dtype=np.float32) * 0.1
+        audio[16000 * 8 : 16000 * 9] = 0.0  # pause at 8-9s
+        chunks = split_audio_smart(audio, max_sec=10.0, min_sec=6.0)
+        self.assertEqual(len(chunks), 2)
+        self.assertLessEqual(len(chunks[0]), 16000 * 10)
+
+    def test_attached_arena_fails_fast(self):
+        from ugen300.ipc import ArenaFull, attach_arena, make_arena
+        import time
+
+        a = make_arena(1.0)
+        try:
+            assert a is not None
+            b = attach_arena(a.name)
+            assert b is not None
+            t0 = time.perf_counter()
+            with self.assertRaises(ArenaFull):
+                b.put(b"nope")
+            self.assertLess(time.perf_counter() - t0, 0.5)  # must NOT stall 5 s
+            b.close()
+        finally:
+            a.close()
+
+    def test_vlm_abort_mock(self):
+        from ugen300.llm import VLMEngine
+        v = VLMEngine("mock-vlm-vl.hef")
+        self.assertFalse(v.abort())
+
+    def test_auto_prefix_kv_lifecycle(self):
+        from ugen300.llm import KVCacheStore, LLMEngine
+
+        eng = LLMEngine("mock-llm.hef", kv_cache=KVCacheStore())
+        sys_msg = {"role": "system", "content": "Tu es un assistant technique. " * 25}  # > 400 chars
+        assert len(sys_msg["content"]) >= eng.AUTO_PREFIX_MIN_CHARS
+        # 1st call: miss (no warm-up penalty on one-shot)
+        list(eng.stream([sys_msg, {"role": "user", "content": "q1"}], max_tokens=8))
+        self.assertEqual(eng.last_stats["auto_prefix_kv"], "miss")
+        self.assertFalse(eng.last_stats["kv_hit"])
+        # 2nd call: warms + saves KV snapshot
+        list(eng.stream([sys_msg, {"role": "user", "content": "q2"}], max_tokens=8))
+        self.assertEqual(eng.last_stats["auto_prefix_kv"], "saved")
+        # 3rd call: hits KV cache directly
+        list(eng.stream([sys_msg, {"role": "user", "content": "q3"}], max_tokens=8))
+        self.assertEqual(eng.last_stats["auto_prefix_kv"], "hit")
+        self.assertTrue(eng.last_stats["kv_hit"])
+
+    def test_vision_upscale_and_clip_embed_tasks(self):
+        from ugen300.server import _TASK_DEFAULT_HEF, _vision_task_impl
+
+        self.assertEqual(_TASK_DEFAULT_HEF["upscale"], "spanf_x4")
+        self.assertEqual(_TASK_DEFAULT_HEF["clip_embed"], "siglip2_b_32_256_image_encoder")
+
+        class _FakeEng:
+            def __init__(self, out_arr):
+                self.output_names = ["out"]
+                self.output_quant = {}
+                self.input_shape = (1, 16, 16, 3)
+                self._out = out_arr
+
+            def infer(self, _prep):
+                return {"out": self._out}
+
+        import base64
+        from io import BytesIO
+        from PIL import Image
+
+        buf = BytesIO()
+        Image.new("RGB", (16, 16), (128, 128, 128)).save(buf, format="PNG")
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        class _FakeDev:
+            mock = True
+
+        r_up = _vision_task_impl({"task": "upscale", "image_b64": b64}, _FakeDev(), {})
+        self.assertEqual(r_up["task"], "upscale")
+        self.assertEqual(r_up["output_hw"], [2048, 2048])
+        self.assertTrue(r_up["image_b64"])
+
+        r_clip = _vision_task_impl({"task": "clip_embed", "image_b64": b64}, _FakeDev(), {})
+        self.assertEqual(r_clip["task"], "clip_embed")
+        self.assertEqual(r_clip["dim"], 768)
+        self.assertEqual(len(r_clip["embedding"]), 768)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,40 @@
+{
+  "model": "ms_marco_reranker",
+  "status": "ok",
+  "n_docs": 20,
+  "zero_pt": true,
+  "torch_loaded": false,
+  "sync_ms": 729.6,
+  "async8_ms": 732.6,
+  "speedup": 1.0,
+  "ms_per_doc_sync": 36.48,
+  "ms_per_doc_async8": 36.63,
+  "top3_sync": [
+    {
+      "index": 0,
+      "score": 6.7594
+    },
+    {
+      "index": 1,
+      "score": 6.7594
+    },
+    {
+      "index": 2,
+      "score": 6.7594
+    }
+  ],
+  "top3_async8": [
+    {
+      "index": 0,
+      "score": 6.7594
+    },
+    {
+      "index": 1,
+      "score": 6.7594
+    },
+    {
+      "index": 2,
+      "score": 6.7594
+    }
+  ]
+}

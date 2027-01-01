@@ -38,8 +38,10 @@ else
 fi
 if [ ! -s models/zoo_bench/squeezenet_v1.1.hef ]; then
   # M3 needs the zoo bench squeezenet; the full zoo_bench dir (231 HEF) is not in git.
-  if curl -fL --retry 3 --retry-delay 5 -o models/zoo_bench/squeezenet_v1.1.hef.part       "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.3.0/hailo10h/squeezenet_v1.1.hef" 2>/dev/null; then
-    mkdir -p models/zoo_bench && mv models/zoo_bench/squeezenet_v1.1.hef.part models/zoo_bench/squeezenet_v1.1.hef
+  mkdir -p models/zoo_bench
+  if curl -fL --retry 3 --retry-delay 5 -o models/zoo_bench/squeezenet_v1.1.hef.part \
+      "https://hailo-model-zoo.s3.eu-west-2.amazonaws.com/ModelZoo/Compiled/v5.5.0/hailo10h/squeezenet_v1.1.hef" 2>/dev/null; then
+    mv models/zoo_bench/squeezenet_v1.1.hef.part models/zoo_bench/squeezenet_v1.1.hef
     echo "M3 model fetched (squeezenet_v1.1.hef)"
   else
     rm -f models/zoo_bench/squeezenet_v1.1.hef.part
@@ -51,28 +53,34 @@ else
 fi
 SKIP_M3="${SKIP_M3:-0}"
 
-echo "== M2: USB link speed (lsusb -t) =="
+echo "== M2: USB link speed (sysfs + lsusb -t) =="
 lsusb -t | tee bench/results/usb_tree.txt
-# the UGen300 sits on bus 0b05:1d6f (loader) or 0b05:17ab (runtime); the matching
-# "5000M / 10000M" line one level up is the negotiated link speed
+# Read negotiated USB link speed directly from /sys/bus/usb/devices/*/speed for VID 0b05
+# (lsusb -t does not print VID:PID pairs, only device numbers).
 "$PY" - <<'PYEOF' || true
-import json, re
+import json
 from pathlib import Path
 txt = Path("bench/results/usb_tree.txt").read_text(encoding="utf-8", errors="replace")
-lines = txt.splitlines()
 speed = None
-for i, line in enumerate(lines):
-    if re.search(r"0b05:[0-9a-f]{4}", line, re.I):
-        for j in range(i, max(-1, i - 6), -1):
-            m = re.search(r"(\d+)M", lines[j])
-            if m:
-                speed = int(m.group(1))
+usb_dev = None
+for dev in sorted(Path("/sys/bus/usb/devices").glob("*")):
+    vid_p = dev / "idVendor"
+    if not vid_p.exists():
+        continue
+    if vid_p.read_text(encoding="utf-8", errors="ignore").strip().lower() == "0b05":
+        pid = (dev / "idProduct").read_text(encoding="utf-8", errors="ignore").strip().lower() if (dev / "idProduct").exists() else ""
+        spd_p = dev / "speed"
+        if spd_p.exists():
+            try:
+                speed = int(float(spd_p.read_text(encoding="utf-8", errors="ignore").strip()))
+                usb_dev = f"{dev.name} (0b05:{pid})"
                 break
-        break
-out = {"usb_tree": txt, "ugen300_link_mbps": speed,
-       "note": "speed is read from the nearest parent port line above the 0b05 device"}
+            except ValueError:
+                pass
+out = {"usb_tree": txt, "ugen300_usb_dev": usb_dev, "ugen300_link_mbps": speed,
+       "note": "negotiated speed read from /sys/bus/usb/devices/*/speed for idVendor=0b05"}
 Path("bench/results/usb_link.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
-print("M2:", out["ugen300_link_mbps"], "Mbit/s")
+print("M2:", out["ugen300_usb_dev"], out["ugen300_link_mbps"], "Mbit/s")
 PYEOF
 
 echo "== M3: multi-process SHARED =="

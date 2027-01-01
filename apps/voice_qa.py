@@ -145,7 +145,7 @@ def llm_answer(question: str, transcript: str, llm_hef: str, max_tokens: int = 9
     from hailo_platform.genai import LLM
     vdevice = bc.get_vdevice()
     t0 = time.perf_counter()
-    llm = LLM(vdevice, str(ROOT / "models/genai" / llm_hef))
+    llm = LLM(vdevice, str(ROOT / "models/genai" / llm_hef), optimize_memory_on_device=True)
     bc.keep(llm)
     load_s = time.perf_counter() - t0
     prompt = [{"role": "user", "content": f"Transcript: {transcript}\n\nQuestion: {question}\nAnswer briefly in the transcript's language."}]

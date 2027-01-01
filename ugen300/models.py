@@ -59,7 +59,7 @@ def build_manifest(models_root: str | Path, hash_files: bool = False) -> dict[st
             e: dict[str, Any] = {
                 "category": cat,
                 "size": p.stat().st_size,
-                "url": url_for(cat, p.name) if cat in ("zoo", "vision", "genai") else "",
+                "url": url_for(cat, p.stem) if cat in ("zoo", "vision", "genai") else "",
             }
             if hash_files:
                 e["sha256"] = _sha256(p)

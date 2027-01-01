@@ -2,7 +2,7 @@
   "model": "DeepSeek-R1-Distill-Qwen-1.5B",
   "status": "ok",
   "hef_size_mb": 2255.6,
-  "load_s": 5.69,
+  "load_s": 5.8,
   "hailo_rt": "5.5.0",
   "nnc_mhz": 600,
   "host": {
@@ -16,46 +16,46 @@
   },
   "schemas": 4,
   "first_pass_ok": 0,
-  "retry_rescued": 0,
+  "retry_rescued": 2,
   "first_pass_rate": 0.0,
   "enable_thinking_probe": {
-    "set_error": "HailoRTInvalidArgumentException: chat_template_kwargs must be a dict or None"
+    "set_error": "HailoRTInvalidOperationException: Invalid operation. See hailort.log for more information"
   },
   "rows": [
     {
       "schema": "invoice",
       "first_pass_ok": false,
       "reason": "missing keys: ['vendor', 'currency']",
-      "ms": 2960,
+      "ms": 2948,
       "data": {
         "invoice_id": 4821,
         "amount": 1299.5
       },
       "raw_head": "{\"invoice_id\": 4821, \"amount\": 1299.50}",
-      "retry_ok": false,
+      "retry_ok": true,
       "retry_attempts": 3,
-      "retry_ms": 54809
+      "retry_ms": 24191
     },
     {
       "schema": "weather",
       "first_pass_ok": false,
       "reason": "missing keys: ['unit', 'condition']",
-      "ms": 2964,
+      "ms": 2946,
       "data": {
         "city": 18,
         "weather": "partly cloudy",
         "units": "metric"
       },
       "raw_head": "{\"city\": 18, \"weather\": \"partly cloudy\", \"units\": \"metric\"}",
-      "retry_ok": false,
-      "retry_attempts": 3,
-      "retry_ms": 58923
+      "retry_ok": true,
+      "retry_attempts": 2,
+      "retry_ms": 52617
     },
     {
       "schema": "person",
       "first_pass_ok": false,
       "reason": "missing keys: ['city']",
-      "ms": 6741,
+      "ms": 6693,
       "data": {
         "name": 44,
         "age": "44",
@@ -65,13 +65,13 @@
       "raw_head": "{\"name\": 44, \"age\": \"44\", \"location\": \"Paris\", \"description\": \"Marie Curie is a ",
       "retry_ok": false,
       "retry_attempts": 3,
-      "retry_ms": 37768
+      "retry_ms": 19562
     },
     {
       "schema": "order",
       "first_pass_ok": false,
       "reason": "missing keys: ['total']",
-      "ms": 2698,
+      "ms": 2688,
       "data": {
         "id": 7734,
         "items": 58.9
@@ -79,7 +79,7 @@
       "raw_head": "{\"id\": 7734, \"items\": 58.90}",
       "retry_ok": false,
       "retry_attempts": 3,
-      "retry_ms": 43350
+      "retry_ms": 43343
     }
   ]
 }

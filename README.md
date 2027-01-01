@@ -1,7 +1,7 @@
 <h1 align="center">ugen300-lab</h1>
 <p align="center">
   <b>The most complete measured-on-device benchmark & toolkit for the ASUS UGen300 USB AI accelerator (Hailo-10H NPU)</b><br/>
-  <sub>231+ HEF models benchmarked on the module · 393 result files · Pareto fronts · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
+  <sub>231+ HEF models benchmarked on the module · 453 result files · Pareto fronts · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/40_TOPS-INT4-8A2BE2" alt="40 TOPS INT4"/>
   <img src="https://img.shields.io/badge/HailoRT-5.5.0-8A2BE2" alt="HailoRT 5.5.0"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
-  <img src="https://img.shields.io/badge/bench-393_JSON_results-orange" alt="393 results"/>
+  <img src="https://img.shields.io/badge/bench-453_JSON_results-orange" alt="453 results"/>
 </p>
 
 <p align="center"><sub>
@@ -28,7 +28,7 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 
 | 🏆 Headline result (measured on the module, 16–18/12/2026) | Value |
 |---|---|
-| Model zoo coverage | **231 zoo + 24 vision + 16 GenAI + 9 community HEFs (280 total)** · 393 result JSONs |
+| Model zoo coverage | **231 zoo + 24 vision + 16 GenAI + 9 community HEFs (280 total)** · 453 result JSONs |
 | Vision async pipeline speedup over sync | **2.4–4.5×** (squeezenet 589 → 1 501 img/s, batch 16) |
 | English STT (Parakeet TDT 0.6B, 100 % on NPU) | **9–11× real time, WER 0–2.6 %** |
 | **French STT, hybrid NPU+CPU (Whisper-Small chunks)** | **3.4–4.9× real time, WER 11–21 %** |
@@ -46,18 +46,21 @@ Beyond benchmarking, this repo now ships an installable Python SDK & OpenAI-comp
 
 | Capability | Stock / Baseline | **`ugen300` Unlocked** | Gain |
 |---|---|---|---|
-| **Whisper-Small STT (EN/FR)** | 3.4–4.9× RT at WER FR 11–21 % (HF decode) or 15.8–22.3× at WER FR 16.7–40.9 % (hybrid v2) | **`25–35× RT` at WER 9.5 % mean** (EN 0–3.5 %, FR 11.1–20.9 %): NPU b00_05 encoder + torch FP32 tail + CTranslate2 INT8 decoder, silence-aware windows + per-window token budget + rep 1.0 (`stt_whisper_small_npu_ct2.json`) | **×6–7 speed at reference quality** |
+| **Whisper-Small STT (EN/FR, zero-PyTorch)** | 3.4–4.9× RT at WER FR 11–21 % (HF decode) | **`25.0× RT` end-to-end HTTP** (`30.8×` EN 30s, `24.8×` FR 60s, WER `9.7 %` mean): NPU `b00_05` + **ORT INT8** tail (`3.7×` faster than PyTorch) + zero-copy SHM + CTranslate2 (`stt_server_npu_ort_ct2.json`) | **×5–7 real HTTP speed, 0 % PyTorch** |
+| **Whisper-Large-v3-Turbo STT (zero-PyTorch)** | 3.0–4.2× RT (PyTorch tail, WER FR 14–32 %) | **`12.1× RT` end-to-end HTTP, `7.07 %` mean WER** (`0.0 %` EN/FR 5s, `14.8 %` FR 60s): NPU `b00_15` + ORT INT8 `b16–31` + fuzzy NFKD dedup + CT2 (`stt_server_npu_turbo_ct2.json`) | **×3–4 speed, best multilingual WER** |
 | **LLM + STT single-VDevice coexistence** | `Qwen3-4B` + `Whisper-Small` combo | **`Qwen3-4B` + `Whisper-Medium` resident together: `7 045 / 7 408 MB` measured** via `optimize_memory_on_device=True` | bigger STT under the same LLM |
 | **LLM DRAM footprint & load time** | `optimize_memory_on_device=False` era: load `5.5 s` (`kv_snapshot_llama32_1b.json`) | `True`: **`1 268 MB` used** (+916 over idle), **`3.2 s` load** (`Llama3.2-1B`, `unlock_llm_footprint.json`); `Qwen3-4B`: `5 631 MB` vs `6 236 MB` | **`-605 MB` on 4B · ×1.7 load** |
 | **Long-context LLM TTFT (KV snapshots)** | `Qwen3-4B`: `19.90 s` · `Llama3.2-1B`: `4.69 s` | `Qwen3-4B`: **`5.38 s`** · `Llama3.2-1B`: **`1.49 s`** (`save/load_context` + zlib-1 disk store) | **×3.15–3.70** |
 | **VLM follow-up question TTFT** | `Qwen3-VL-2B`: `1 463 ms` (re-encode image) | **`627 ms`** (hot image KV-cache) | **×2.33** |
-| **RAG Embeddings (0 % PyTorch)** | 13–16 chunks/s (~10 s torch init) | `minilm_l6_v2`: **`183.4 chunks/s`** (`0.70 s` load, `cos=0.959`) · `e5-small`: **`cos=0.988`** (XLM-R fix) | **×11–14** |
+| **RAG Embeddings & Reranker (0 % PyTorch)** | 13–16 chunks/s (~10 s torch init); rerank `6.9 s` load | `minilm_l6_v2`: **`183.4 chunks/s`** (`0.70 s` load, `cos=0.959`) · `e5-small`: **`cos=0.988`** · `NpuReranker`: **`0.4 s` load** (`37 ms/doc`, `zero_pt=True`) | **×11–17 faster** |
 | **Vision hot-path (`ULTRA_PERF` + reused pool)** | `yolov8s` `52.9 fps` sync | `yolov8s`: **`163.2 fps` async16** · `squeezenet`: **`570 fps` sync / `1 358 fps` async16** (`unlock_clock_sweep.json`) | **×3.06** |
 | **Multi-turn TTFT (incremental prefill)** | every turn re-prefills the whole history | continuing turns **skip clear+re-prefill** when the new messages extend the previous turn exactly (verified on module: `incremental_prefill: true`, correct answer, guard rejects wrong histories) | TTFT − prefill |
 | **Native HailoRT features stock tools don't expose** | — | on-device **stop tokens** (measured: stop at "7" cut a 1→20 count to 19 tokens), **finish_reason** from `generation_status`, **usage** from `get_context_usage_size`, `/v1/…` server with watchdog IPC (unknown model → OpenAI 404 without killing the worker; stalled generation → 504 + respawn) | unlocked |
 | **NNC clock knob (300 / 450 / 600 MHz)** | 600 MHz is the stock AND maximum: **firmware rejects everything above** (610→3000 MHz tried → `HAILO_INVALID_ARGUMENT`, verified 2026-12-31) | the knob is a **power lever**: 300 MHz = `5.63 tok/s` (−45 %) vs 10.28 tok/s at 600 MHz, settings persist across processes | save power, don't expect speed |
-| **OpenAI Server robustness** | in-process GenAI (release() wedges USB) | isolated worker + hot-swap by `os._exit` respawn, SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, auto-recovery, optional `--api-key` | **no USB-wedging teardown** |
-| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`83` unit tests** (`MOCKUGEN=1`, Win+Linux CI; 2 skipped on Windows) · `ugen300 models pull` with sha256 | **Production-ready** |
+| **Native `abort()` barge-in & `pyhailort` rebuild** | No `abort()` in stock Python binding | Rebuilt `pyhailort 5.5.0` (MSVC 14.29) exposing `LLMGeneratorCompletion::abort()`, `POST /v1/abort`, Web UI Stop button & SSE disconnect kill: **`25.32 s → 1.82 s` (`−92.8 %`, KV intact)** (`native_abort.json`) | **instant voice/chat barge-in** |
+| **Multimodal server & zero-copy IPC** | Text-only, base64 JSON IPC | `/v1/audio/transcriptions` (`npu-ct2`/`npu-turbo-ct2`), `/v1/vision/infer` (9 tasks), `/v1/vlm/analyze` + `/v1/vlm/followup`, `image_url`, `/v1/rerank`, RFC 6455 `/v1/ws/live`, single-writer `shared_memory` (**−97–98 %** micro-IPC, eliminated 5 s `ArenaFull` stall) | **full multimodal stack** |
+| **OpenAI Server robustness** | in-process GenAI (release() wedges USB) | isolated worker + hot-swap by `os._exit` respawn, cross-platform abort pipe (Win + Linux), SSE `ThinkSplitter`, `/v1/embeddings`, raw-prefix JSON / R1 `<think>` bypass, `--api-key` | **no USB-wedging teardown** |
+| **Zero-OOM HEF inspector & CI** | No tool, 10 bash-only tests | `ugen300 inspect <hef>` (v0–v3 header) · **`114` unit tests** (`MOCKUGEN=1`, Win+Linux CI) · `ugen300 models pull` (fixed URLs + sha256) | **Production-ready** |
 
 ```bash
 pip install -e . --no-deps
@@ -67,10 +70,10 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 ```
 
 ### And this is only the beginning — Next Frontiers
-- **Custom LLM beyond the 2 048-token cap** via Docker DFC 5.5.0 (`hailo_ai_sw_suite_2026-10:1` ready) — research, not a recipe yet: the community compiler is numerically exact only up to `hidden ≤ 288` with a 128-token cache; the largest model that ran on the module (Qwen2.5-0.5B, `hidden=896`) is degraded (prefill cosine `0.858`) and the root cause is **not identified** (quantization is the leading untested candidate — see `repos/hailo-10h-llm-compiler/docs/findings/`). Host-side runtime for multi-chunk KV is ported (`custom_models/llm_compiler/multi_group_kv.py`, from `wishlist369/gemma4-hailo10h`); the first DFC compile of a KV chunk is still to do. Roadmap with verified status per item: `NEXT_WORKSTREAMS.md`.
-- **Native C++ extension (`ugen300_native`)** on `libhailort`: unlocking `VLM::generate_from_embeddings()` (cached/tiled high-res VLM) and `LLMGeneratorCompletion::abort()` (instant voice barge-in; exposed in C++ only — the Python binding has no `abort`).
-- **End-to-end multimodal server & speech** (`/v1/audio/transcriptions`, `/v1/vision/infer`, `/v1/vlm/analyze` are live — see "Verified HailoRT 5.5.0 semantics" below): silence-aware `Whisper-Small/Turbo` hybrid (`15.8–22.3× RT` at `16.7–40.9 %` FR WER — quality work pending), `image_url` in chat, WebSocket live camera/voice, plus **Kokoro-82M TTS** (`cos 0.724` today) & **Moonshine-Base** NPU compilation.
-- **KV-cache transfers are capped inside the module, not by USB**: `save_context()` always ships the whole cache (fixed-size blob: `50.73 MB` for Llama3.2-1B whatever the context length, `180 MB` for Qwen3-4B) at `63–75 MB/s` save / `42–61 MB/s` load, while HEF upload runs at ≥ `438 MB/s`. Seven configurations of `HAILO_*` runtime knobs (five variables: `HAILO_ENABLE_IDLE_OPT`, `HAILO_ALIGNED_CCWS_MAPPED_BUFFER_SIZE`, `HAILO_CACHE_DESC_LISTS_COUNT`, `HAILO_DISABLE_ALIGNED_CCWS`, `HAILO_DISABLE_NOTIFICATION`) changed nothing on 2026-12-31 (`bench/results/kv_transfer_probe.json`, `kv_knobs.json`): the ceiling is firmware-side. Keep hot contexts resident; a context switch costs a constant ~0.7 s (1B) to ~3–4 s (4B) per model.
+- **Custom LLM beyond the 2 048-token cap** via Docker DFC — research blocked on DFC `5.5.0`: `L3` proved there is no `hidden ≥ 576` threshold (`hidden=768` at 1 layer is exact, `cos 1.000` float / `0.996` w4a8), rather per-layer drift accumulates in DFC `5.5.0` (see [`docs/DRAFT-forum-report-dfc550.md`](docs/DRAFT-forum-report-dfc550.md) and [`FIRMWARE_AND_UNLOCK_ANALYSIS.md`](FIRMWARE_AND_UNLOCK_ANALYSIS.md)). Multi-chunk runtime is ready (`custom_models/llm_compiler/multi_group_kv.py`) — next unlock is testing **Gemma4-E2B** (12 precompiled DFC 5.4 HEFs) and/or a healthy DFC `5.3/5.4` image.
+- **Ubuntu box validation (`M1–M3`)**: `bash scripts/linux/run_m1_m3.sh` (fixed: `mkdir -p`, `v5.5.0` S3 URL, sysfs USB speed) will measure `img/s·W` / `tok/s·W`, true `5 vs 10 Gbps` link speed, and Linux `group_id="SHARED"` multi-process scaling.
+- **24/7 autonomous USB recovery (`V7`/`P3`)**: Windows SYSTEM service or elevated scheduled task + `systemd` validation on Linux.
+- **Firmware & rootfs analysis**: full read-only breakdown (Secure Boot `lcs=5`, HD3SS3220 silent USB-C 300/450/600 MHz throttling, FunctionFS gadget, CMA heaps, KV `42–75 MB/s` ceiling) in [`FIRMWARE_AND_UNLOCK_ANALYSIS.md`](FIRMWARE_AND_UNLOCK_ANALYSIS.md); ticket roadmap in [`NEXT_WORKSTREAMS.md`](NEXT_WORKSTREAMS.md).
 
 ### Verified HailoRT 5.5.0 semantics the SDK builds on (2026-12-31, on module)
 - **Stock NNC clock is 600 MHz** and is the firmware ceiling: `get_default_nominal_clock_frequency(NNC)=600`, op points {300, 450, 600}, any higher value rejected with `HAILO_INVALID_ARGUMENT` (610…3000 MHz tried). Clock settings persist across processes.
@@ -89,7 +92,7 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 ```
 ugen300-lab/
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 393 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 459 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/, genai/, community/
 ├── apps/             # voice_qa.py — end-to-end VAD → STT → LLM voice assistant
@@ -164,7 +167,7 @@ Full parity table (249 models): [docs/VISION-5.5.0-RERUN.md](docs/VISION-5.5.0-R
 
 | Use case | Model / method | Measured perf |
 |---|---|---|
-| Sync vision | YOLOv8s | 19 ms, 53 img/s (130 in batches of 8) |
+| Sync vision | YOLOv8s | 19 ms, 52 img/s (130 in batches of 8) |
 | **Async vision pipeline** | any light .hef | **2.4–4.5× sync** — `async_pipeline.json` |
 | Multi-stream | async queue q16 | squeezenet 589→1 371 img/s (batch 8) |
 | Detection accuracy | YOLOv8m / YOLOv11m | 49–50 mAP, 26–27 ms |
@@ -225,7 +228,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed, pyhailort 5.5.0 wheel in `.venv` |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper) |
-| Results | 393 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
+| Results | 459 JSON (Windows + Ubuntu 5.5.0 campaigns) + aggregated reports in `bench/results/` |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap

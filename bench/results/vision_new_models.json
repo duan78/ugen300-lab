@@ -1,0 +1,60 @@
+{
+  "spanf_x4": {
+    "inputs": {
+      "spanf_x4/input_layer1": [
+        512,
+        512,
+        3
+      ]
+    },
+    "outputs": {
+      "spanf_x4/depth_to_space1": [
+        2048,
+        2048,
+        3
+      ]
+    },
+    "dtypes": {
+      "spanf_x4/depth_to_space1": "uint8"
+    },
+    "bench": {
+      "model": "spanf_x4",
+      "native_output": true,
+      "load_s": 0.202,
+      "sync_ms_mean": 109.603,
+      "sync_ms_p95": 110.251,
+      "fps_sync": 9.1,
+      "fps_async": 15.0,
+      "async_depth": 4
+    }
+  },
+  "siglip2_b_32_256": {
+    "inputs": {
+      "siglip2_b_32_256_image_encoder/input_layer1": [
+        256,
+        256,
+        3
+      ]
+    },
+    "outputs": {
+      "siglip2_b_32_256_image_encoder/ew_add26": [
+        1,
+        1,
+        768
+      ]
+    },
+    "dtypes": {
+      "siglip2_b_32_256_image_encoder/ew_add26": "uint16"
+    },
+    "bench": {
+      "model": "siglip2_b_32_256_image_encoder",
+      "native_output": true,
+      "load_s": 0.795,
+      "sync_ms_mean": 16.202,
+      "sync_ms_p95": 16.445,
+      "fps_sync": 61.7,
+      "fps_async": 64.4,
+      "async_depth": 4
+    }
+  }
+}

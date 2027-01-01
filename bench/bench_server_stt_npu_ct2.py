@@ -41,6 +41,8 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8475)
     ap.add_argument("--llm", default="Llama3.2-1B-Instruct")
+    ap.add_argument("--stt-backend", default="npu-ct2")
+    ap.add_argument("--stt-model", default=str(ROOT / "custom_models" / "_downloads" / "fw_small_ct2"))
     ap.add_argument("--clips", default="en_5s,en_30s,en_60s,fr_5s,fr_30s,fr_60s")
     ap.add_argument("--save", default=str(RES / "stt_server_npu_encoder.json"))
     a = ap.parse_args()
@@ -50,8 +52,8 @@ def main() -> None:
     port = a.port
     cmd = [sys.executable, "-m", "ugen300.server",
            "--model", a.llm, "--host", "127.0.0.1", "--port", str(port),
-           "--stt-backend", "npu-ct2",
-           "--stt-model", str(ROOT / "custom_models" / "_downloads" / "fw_small_ct2")]
+           "--stt-backend", a.stt_backend,
+           "--stt-model", a.stt_model]
     print(f"[s2-metal] starting: {' '.join(cmd)}", flush=True)
     err_log = open(ROOT / "bench" / "results" / "s2_server_stderr.log", "w", encoding="utf-8")
     proc = subprocess.Popen(cmd, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=err_log)
@@ -106,7 +108,8 @@ def main() -> None:
 
         ok = [r for r in rows if r["wer_pct"] is not None]
         out = {
-            "status": "ok", "model": "whisper-small via npu-ct2 server backend",
+            "status": "ok", "model": f"stt via {a.stt_backend} server backend",
+            "stt_backend": a.stt_backend,
             "llm_resident": a.llm, "hailo_rt": "5.5.0", "host": bc.host_info(),
             "mean_wer": round(sum(r["wer_pct"] for r in ok) / max(1, len(ok)), 2),
             "mean_x_rt": round(sum(r["x_rt"] for r in ok) / max(1, len(ok)), 2),

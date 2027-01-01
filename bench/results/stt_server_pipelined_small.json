@@ -1,0 +1,123 @@
+{
+  "status": "ok",
+  "model": "stt via npu-ct2 server backend",
+  "stt_backend": "npu-ct2",
+  "llm_resident": "Llama3.2-1B-Instruct",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.10",
+    "os": "Windows 11 10.0.26300",
+    "cpu": "AMD RYZEN AI MAX+ 395 w/ Radeon 8060S",
+    "ram_gb": "96",
+    "machine": "NucBox_EVO-X2",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "mean_wer": 9.68,
+  "mean_x_rt": 22.33,
+  "rows": [
+    {
+      "clip": "en_5s",
+      "language": "en",
+      "wer_pct": 0.0,
+      "e2e_s": 0.34,
+      "x_rt": 16.89,
+      "server_x_rt": 17.08,
+      "backend": "npu-ct2-whisper-small:ct2",
+      "stages": {
+        "encode_s": 0.093,
+        "decode_s": 0.243,
+        "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+        "pipelined": true
+      },
+      "windows": 1,
+      "text": "The quick brown fox jumps over the lazy dog while the rain falls gently on the quiet village."
+    },
+    {
+      "clip": "en_30s",
+      "language": "en",
+      "wer_pct": 3.5,
+      "e2e_s": 1.5,
+      "x_rt": 27.9,
+      "server_x_rt": 28.28,
+      "backend": "npu-ct2-whisper-small:ct2",
+      "stages": {
+        "encode_s": 0.419,
+        "decode_s": 1.389,
+        "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+        "pipelined": true
+      },
+      "windows": 5,
+      "text": "Good morning everyone, and thank you for joining the project review. Over the past three weeks the engineering team has been testing the new sensor board. and the results are encouraging. Power consumption dropped by 15%, which gives us two extra days of battery life in the field. The remaining issue is the calibration step, which still takes almost 4 minutes per unit on the production line. Manuf"
+    },
+    {
+      "clip": "en_60s",
+      "language": "en",
+      "wer_pct": 2.9,
+      "e2e_s": 2.28,
+      "x_rt": 27.29,
+      "server_x_rt": 27.64,
+      "backend": "npu-ct2-whisper-small:ct2",
+      "stages": {
+        "encode_s": 0.66,
+        "decode_s": 2.162,
+        "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+        "pipelined": true
+      },
+      "windows": 8,
+      "text": "Ladies and gentlemen, welcome to the lecture this evening on the history of the railway. In 1804 the first steam locomotive pulled a load of iron along a track in south Wales, and by the middle of the century trains were carrying passengers between every major city in Europe. The engineers of that era faced problems that sound familiar today. They had to agree on a standard track gauge. They argue"
+    },
+    {
+      "clip": "fr_5s",
+      "language": "fr",
+      "wer_pct": 11.1,
+      "e2e_s": 0.38,
+      "x_rt": 17.27,
+      "server_x_rt": 17.41,
+      "backend": "npu-ct2-whisper-small:ct2",
+      "stages": {
+        "encode_s": 0.081,
+        "decode_s": 0.296,
+        "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+        "pipelined": true
+      },
+      "windows": 1,
+      "text": "Le renares brun rapide saute par-dessus le chien par-essu pendant que la pluie tombe doucement sur le village."
+    },
+    {
+      "clip": "fr_30s",
+      "language": "fr",
+      "wer_pct": 20.9,
+      "e2e_s": 2.11,
+      "x_rt": 22.68,
+      "server_x_rt": 22.87,
+      "backend": "npu-ct2-whisper-small:ct2",
+      "stages": {
+        "encode_s": 0.58,
+        "decode_s": 2.008,
+        "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+        "pipelined": true
+      },
+      "windows": 7,
+      "text": "Bonjour à tous et merci d'être présents pour la revue de projet de ce jour. Pendant les trois dernières semaines, L'équipe des Ingeniries atteste la nouvelle carte de capteur, et les résultats sont encourageants. La consommation énergétique abaisse de 15%, ce qui nous donne deux jours d'économie supplémentaire sur le terrain. Le point qui reste à résoudre est-elle et à l'onnage, qui prend encore p"
+    },
+    {
+      "clip": "fr_60s",
+      "language": "fr",
+      "wer_pct": 19.7,
+      "e2e_s": 3.12,
+      "x_rt": 21.94,
+      "server_x_rt": 22.12,
+      "backend": "npu-ct2-whisper-small:ct2",
+      "stages": {
+        "encode_s": 0.744,
+        "decode_s": 3.011,
+        "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+        "pipelined": true
+      },
+      "windows": 9,
+      "text": "Mesdames et Messieurs, bienvenue à la conférence de ce soir sur « Elle Histoire du chemin de fer ». En 1804, la première locomotive à vapeur attaque une charge de fonte le long des une voie au point. pays de Galle, et au milieu du siècle suivant les trains reliés déjà toutes les grandes villes d'Europe. Les ingénieurs de cette époque ont rencontré des problèmes qui nous sont familiers. Il fallait "
+    }
+  ],
+  "note": "end-to-end through HTTP: multipart upload + NPU-worker encode + STT-process CTranslate2 decode; x_rt here includes HTTP+IPC overhead"
+}
