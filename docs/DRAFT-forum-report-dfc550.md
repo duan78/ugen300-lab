@@ -1,6 +1,6 @@
 # DRAFT — forum report (DO NOT POST without Arnaud's explicit go)
 
-> Status: **GO GIVEN by Arnaud (2027-01-01)** — ready to post. Target: community.hailo.ai
+> Status: **POSTED 2027-01-01 soir** — soumis sur community.hailo.ai via le compte arnaud_boyer ; **en attente d'approbation modérateur** (1 post pending, flux premier post). Le corps publié est `docs/FORUM-POST-ready.md` (4 failures + 4 asks). Target: community.hailo.ai
 > (Dataflow Compiler / Hailo-10H section). Written 2027-01-01 from the UGen300 (Hailo-10H)
 > bring-up on Windows + Ubuntu 24.04, DFC `hailo_ai_sw_suite_2026-10:1` (5.5.0), HailoRT 5.5.0.
 > Posting step: paste the body into a new topic, drop the repro models + calibration arrays as
