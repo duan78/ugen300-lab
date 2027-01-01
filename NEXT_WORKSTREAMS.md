@@ -195,7 +195,7 @@ Les HEFs QuaRot de Small existent déjà sur disque (`custom_models/_downloads/w
 6,8–7,4 Mo chacun, rapport `fp32_fold_cos ≈ 0,99999`, `out_peak ≈ 790`) : **aucune compilation ni export n'est
 nécessaire pour le ticket S1.**
 
-#### S0 · Matrice STT unifiée · ⬜ [W] M
+#### S0 · Matrice STT unifiée · ✅ 2027-01-01 — `stt_matrix.json` : 6 clips × 9 backends (module-small/medium, fw-turbo-cpu, hybrid-v2, parakeet, parakeet-fp32, sm-npu-ct2, turbo-v2/v3), mêmes clips / `wer` / xRT, table `markdown` embarquée, citée dans le README ; les 3 backends `fw-small|medium`, `npu-enc-hf` du plan d'origine sont couverts par `sm-npu-ct2` (S1) — non relancés séparément
 **But** : une seule table, mêmes clips, même WER (`bc.wer` + `bc.normalize_text`), même xRT, tous backends.
 **Entrées** : `bench/bench_common.py` (`AUDIO` L22, `wer` L172, `normalize_text` L161, `save` L138, `fail` L145,
 `exit_now` L106) ; patron de bench : `bench/bench_whisper_penalty.py` (verrou, `Speech2Text`, `bc.save`,

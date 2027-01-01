@@ -179,6 +179,7 @@ Full parity table (249 models): [docs/VISION-5.5.0-RERUN.md](docs/VISION-5.5.0-R
 | **STT English** | **Parakeet TDT 0.6B (6 community HEFs)** | **9–11× RT, WER 0–2.6 %** |
 | STT French | Whisper-Medium | 19 % WER at 1× RT (only fully correct FR model at 100 % NPU) |
 | **Fast FR STT (hybrid)** | **Whisper-Small b00_05 NPU + b6–11 CPU** | **WER FR 11–21 % at 3.4–4.9× RT** — `stt_whisper_small_fr_npu.json` |
+| **STT matrix (same 6 clips, same WER/xRT, 9 backends)** | `bench/bench_stt_matrix.py` → `bench/results/stt_matrix.json` (table also embedded as `markdown`) | `sm-npu-ct2` wins EN **and** FR: 25–35× RT at 0–3.5 % / 11.1–20.9 % |
 | VAD before STT | pure energy (numpy) | ~free (0.012 s), WER 27.1 % vs 31.1 % without |
 | RAG 100 % NPU | MiniLM/e5 + reranker + Qwen3-4B | on French technical corpus **plain BM25 wins NDCG@5 0.474** |
 | **Voice E2E** | `apps/voice_qa.py` | 30 s FR audio: STT 23–25 s (~2× RT) + correct LLM answer |
