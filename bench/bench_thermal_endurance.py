@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -181,8 +182,16 @@ def main() -> None:
               f"errors={errs}", flush=True)
     finally:
         stop.set()
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                       capture_output=True, timeout=30)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=30)
+        else:
+            # Linux port of `taskkill /T /F` (2027-01-01): SIGKILL direct children
+            # (NPU worker / STT process — the VDevice holders), then the server.
+            subprocess.run(["pkill", "-9", "-P", str(proc.pid)],
+                           capture_output=True, timeout=30)
+            subprocess.run(["kill", "-9", str(proc.pid)],
+                           capture_output=True, timeout=30)
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:

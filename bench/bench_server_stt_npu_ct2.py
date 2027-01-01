@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -67,6 +68,15 @@ def main() -> None:
     if a.stt_pipeline:
         cmd += ["--stt-pipeline", a.stt_pipeline]
     print(f"[s2-metal] starting: {' '.join(cmd)}", flush=True)
+    # Guard: if something already listens on the port, /health answers instantly and
+    # the bench silently measures the WRONG (stale) server — observed 2027-01-01: a
+    # leftover npu-ct2 server made the npu-turbo-ct2 run report small backends.
+    import socket as _socket
+    with _socket.socket() as _s:
+        _s.settimeout(1)
+        if _s.connect_ex(("127.0.0.1", int(port))) == 0:
+            raise SystemExit(f"[s2-metal] port {port} already in use — stale server? "
+                             "kill it first: ps aux | grep ugen300.server")
     err_log = open(ROOT / "bench" / "results" / "s2_server_stderr.log", "w", encoding="utf-8")
     proc = subprocess.Popen(cmd, cwd=str(ROOT), stdout=subprocess.DEVNULL, stderr=err_log)
     base = f"http://127.0.0.1:{port}"
@@ -141,8 +151,18 @@ def main() -> None:
             pass
         # kill the whole tree: TerminateProcess only hits the server, leaving its NPU
         # worker + STT children alive with open VDevices (that wedges the module)
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                       capture_output=True, timeout=30)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=30)
+        else:
+            # Linux port of `taskkill /T /F` (2027-01-01): SIGKILL the direct
+            # children (NPU worker + STT process — the VDevice holders) then the
+            # server itself. Deeper descendants (resource_tracker daemons) hold no
+            # VDevice and exit on pipe EOF.
+            subprocess.run(["pkill", "-9", "-P", str(proc.pid)],
+                           capture_output=True, timeout=30)
+            subprocess.run(["kill", "-9", str(proc.pid)],
+                           capture_output=True, timeout=30)
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:

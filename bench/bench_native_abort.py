@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -124,8 +125,16 @@ def main() -> None:
     finally:
         # kill the whole tree: TerminateProcess only hits the server, leaving its NPU
         # worker + STT children alive with open VDevices (that wedges the module)
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                       capture_output=True, timeout=30)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=30)
+        else:
+            # Linux port of `taskkill /T /F` (2027-01-01): SIGKILL direct children
+            # (NPU worker / STT process — the VDevice holders), then the server.
+            subprocess.run(["pkill", "-9", "-P", str(proc.pid)],
+                           capture_output=True, timeout=30)
+            subprocess.run(["kill", "-9", str(proc.pid)],
+                           capture_output=True, timeout=30)
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:

@@ -26,7 +26,12 @@ srv_up() { # wait for /health on $1
   return 1
 }
 kill_srv() { # $1 = pid
-  taskkill /PID "$1" /T /F >/dev/null 2>&1 || true
+  if [ "$(uname)" = "Linux" ] || [ "$(uname)" = "Darwin" ]; then
+    pkill -9 -P "$1" >/dev/null 2>&1 || true
+    kill -9 "$1" >/dev/null 2>&1 || true
+  else
+    taskkill /PID "$1" /T /F >/dev/null 2>&1 || true
+  fi
   sleep 3
 }
 

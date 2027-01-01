@@ -219,6 +219,7 @@ de GB, `.gitignore` denylist). Les `*_linux.json` ne touchent aucun fichier Wind
 | `power_measurement` (watts on-chip) **indisponible sur le module USB UGen300** : `HAILO_OPEN_FILE_FAILURE(13)` via `hailortcli measure-power` comme via `ctrl.power_measurement()` — Windows ET Linux | M1 = soak **telemetry-only** (fps/temp/DDR/NNC util + tok/s LLM), pas d'img/s·W ; le « Linux only » de la section 5 était optimiste pour ce firmware USB (constaté 2027-01-01) |
 | assets ORT STT (`whisper_small_ort`, `whisper_turbo_tail_onnx`) **régénérables sur la box**, pas besoin de scp depuis Windows | `custom_models/whisper_fr_finetune/export_small_onnx.py` (poids `openai/whisper-small` en cache HF) puis `custom_models/whisper_turbo/export_turbo_tail_onnx.py` + `export_turbo_stem_ln_onnx.py` (téléchargent `large-v3-turbo.pt` ~1,5 Go ; forcer CPU avec `CUDA_VISIBLE_DEVICES=""`) — cosinus INT8 ≥ 0,99 confirmés 2027-01-01 |
 | `export_siglip2_tables.py` ne crée pas `custom_models/embed_tables/` (FileNotFoundError à l'écriture du tokenizer) | `mkdir -p custom_models/embed_tables` avant de lancer le script |
+| un bench qui démarre son propre serveur (`bench_server_stt_npu_ct2.py`…) se **branche sur le serveur déjà en écoute** du port : un serveur résiduel d'un run crashé fait mesurer silencieusement le MAUVAIS backend (observé 2027-01-01 : un serveur npu-ct2 résiduel a fait tourner le run npu-turbo-ct2 sur le backend small, WER et xRT identiques au run small) | le bench échoue maintenant bruyamment si le port est déjà pris (guard `connect_ex`) ; avant un run : `ps aux \| grep ugen300.server` |
 
 ## 9. Si le module se fige
 
@@ -227,6 +228,27 @@ bash scripts/linux/recover_ugen300.sh      # reset USB logiciel (usbreset), équ
 hailortcli scan                            # doit revivre ; sinon débrancher/rebrancher (le firmware se recharge via udev+loader)
 bash scripts/linux/watchdog.sh             # surveillance continue optionnelle
 ```
+
+**Échelle de récupération observée le 2027-01-01** (du plus léger au plus lourd) :
+
+1. **Toggle `authorized`** (reset logiciel du port) — dépanne le wedge post-M3 classique
+   (`HAILO_OUT_OF_PHYSICAL_DEVICES(74)`, `found: 0`) :
+   `echo 0 | sudo tee /sys/bus/usb/devices/7-1/authorized && sleep 3 && echo 1 | sudo tee /sys/bus/usb/devices/7-1/authorized`.
+   NB : `usbreset` (`recover_ugen300.sh`) échoue en « No such device found » dans cet état.
+2. **Reset du contrôleur xHCI** — si le toggle timeout (« can't set config #1, error -110 »)
+   et que les control transfers HailoRT partent en `LIBUSB_ERROR_TIMEOUT(-7)` :
+   vérifier d'abord quels bus partagent le contrôleur (`readlink -f /sys/bus/usb/devices/usbN`
+   → adresse PCI), puis `echo 0000:e8:00.3 | sudo tee /sys/bus/pci/drivers/xhci_hcd/unbind`,
+   `sleep 3`, idem `bind`. **Ne l'unbind que si aucun autre device critique** (disque externe…)
+   n'est sur le même contrôleur.
+3. **Débrancher/rebrancher physiquement** — après une pluie de SIGKILL sur les workers, le MCU
+   Hailo peut rester hung même après un reset xHCI (le device se ré-énumère proprement en
+   10 Gbps mais tous les control transfers timeout). Seul un cycle d'alimentation physique le
+   relance. Vérification : `hailortcli fw-control identify` doit répondre en < 5 s.
+
+**Prévention** : ne pas SIGKILL en rafale les serveurs bench ; le nettoyage `finally` des benches
+tue maintenant l'arborescence proprement sur Linux (`pkill -9 -P` + `kill -9`, portage de
+`taskkill /T /F`, 2027-01-01).
 
 ## 10. Fin de session — retour sur Windows
 

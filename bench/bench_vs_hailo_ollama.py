@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -160,8 +161,16 @@ def main() -> None:
         (RES / "vs_hailo_ollama_ugen300.json").write_text(json.dumps(res, indent=2), encoding="utf-8")
     finally:
         if proc is not None:
-            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                           capture_output=True, timeout=30)
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               capture_output=True, timeout=30)
+            else:
+                # Linux port of `taskkill /T /F` (2027-01-01): SIGKILL direct
+                # children (VDevice holders), then the server.
+                subprocess.run(["pkill", "-9", "-P", str(proc.pid)],
+                               capture_output=True, timeout=30)
+                subprocess.run(["kill", "-9", str(proc.pid)],
+                               capture_output=True, timeout=30)
     bc.exit_now()
 
 

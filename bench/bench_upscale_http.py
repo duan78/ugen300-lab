@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import subprocess
 import sys
 import time
@@ -122,8 +123,16 @@ def main() -> None:
         print(f"[upscale-http] saved {a.save}", flush=True)
     finally:
         # kill the whole tree: leaves no NPU worker with an open VDevice behind
-        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
-                       capture_output=True, timeout=30)
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                           capture_output=True, timeout=30)
+        else:
+            # Linux port of `taskkill /T /F` (2027-01-01): SIGKILL direct children
+            # (NPU worker / STT process — the VDevice holders), then the server.
+            subprocess.run(["pkill", "-9", "-P", str(proc.pid)],
+                           capture_output=True, timeout=30)
+            subprocess.run(["kill", "-9", str(proc.pid)],
+                           capture_output=True, timeout=30)
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
