@@ -1,0 +1,73 @@
+{
+  "status": "ok",
+  "model": "spanf_x4 (task=upscale)",
+  "llm_resident": "Llama3.2-1B-Instruct",
+  "image": "/home/mini/ugen300-lab/bench/assets/zidane.jpg",
+  "hailo_rt": "5.5.0",
+  "host": {
+    "python": "3.12.3",
+    "os": "Linux 7.0.0-56-generic #56~24.04.1-Ubuntu SMP PREEMPT_DYNAMIC Thu Dec 10 13:49:54 UTC 2",
+    "cpu": "AMD Ryzen 7 PRO 6850U with Radeon Graphics",
+    "ram_gb": "12",
+    "machine": "mini-NucBox-M7-Ultra",
+    "module": "non interrogé (hailortcli volontairement non utilisé)",
+    "hailort_python": "5.5.0"
+  },
+  "rows": [
+    {
+      "out_format": "png",
+      "reps": 6,
+      "e2e_ms_mean": 293.1,
+      "resp_kb_mean": 5065.8,
+      "client_decode_ms_mean": 53.2,
+      "server": {
+        "prep_ms": 0.4,
+        "infer_ms": 114.3,
+        "encode_ms": 97.4
+      },
+      "out_hw": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "out_format": "jpeg",
+      "reps": 6,
+      "e2e_ms_mean": 140.5,
+      "resp_kb_mean": 744.5,
+      "client_decode_ms_mean": 10.0,
+      "server": {
+        "prep_ms": 0.4,
+        "infer_ms": 114.4,
+        "encode_ms": 8.1
+      },
+      "out_hw": [
+        2048,
+        2048
+      ]
+    },
+    {
+      "out_format": "webp",
+      "reps": 6,
+      "e2e_ms_mean": 336.8,
+      "resp_kb_mean": 355.4,
+      "client_decode_ms_mean": 22.9,
+      "server": {
+        "prep_ms": 0.4,
+        "infer_ms": 113.9,
+        "encode_ms": 210.0
+      },
+      "out_hw": [
+        2048,
+        2048
+      ]
+    }
+  ],
+  "verdict": {
+    "fastest_format": "jpeg",
+    "fastest_e2e_ms": 140.5,
+    "png_encode_ms": 97.4,
+    "png_resp_kb": 5065.8,
+    "note": "server stages: prep_ms (letterbox), infer_ms (NPU), encode_ms (PNG/JPEG/WebP of the 2048x2048 frame); e2e adds JSON base64 transfer"
+  }
+}
