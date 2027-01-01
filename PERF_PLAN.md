@@ -38,15 +38,16 @@ RAM pour un blob de 48 Mo) et l'arène qui n'accepte que des `bytes`.
 
 | # | Ticket | Gain attendu | Où | Effort | Dépend de |
 |---|---|---|---|---|---|
-| 1 | **Z1 · Arène : vues numpy + bug memoryview ND** | `put` 4K ×7,2 (3,45 → 0,48 ms), lecture 2,66 → 0,001 ms ; corrige un `ValueError` latent | [H] | **S** | — |
-| 2 | **R1 · Garde d'ordre d'import DLL** | transforme une discipline en test (règle 12) | [H] | **S** | — |
-| 3 | **R3 · `-P` sur les sous-process** | un module planté dans le cwd n'est plus importé par un worker | [H]+[B] | **S** | — |
-| 4 | **G3 · `load_context` sans `list()`** | **−387 Mo de pointe RAM** par chargement KV (Llama-1B ; ~−1,1 Go sur Qwen3-4B) et −170 ms (−18 %) — **recompilation obligatoire** (bytes direct refusé) | [W] | M | — |
-| 5 | **G1 · GIL : `save_context`/`load_context`** | l'interpréteur reste libre pendant les 0,7–0,9 s de transfert KV (7 % → ~100 %) — même rebuild que G3 | [W] | M | G3 |
-| 6 | **G2 · `set_model` (hot-swap sans respawn)** | 4,7–7,1 s → à mesurer ; **sonde en iso d'abord** (non testé) | [W] | M | G1 |
-| 7 | **Z2 · Décodage image côté superviseur** | −54 ms de CPU worker par image 4K ; moins de PIL dans le worker | [H] | M | Z1 |
-| 8 | **R2 · Mort native = crash propre** | tout crash natif → pile + code typé + respawn, jamais un `0xC0000409` muet | [W] | M | — |
-| — | **Forum · 3 asks** | débloque HRT-15167, `set_model` USB, ordre DLL officiel | — | S | — |
+| 1 ✅ | **Z1 · Arène : vues numpy + bug memoryview ND** | FAIT — put() aplatit tout buffer (bug ND « accepted » 2-D et 3-D), `get_array`/`put_array` ; put 4K ×7,2 (3,45 → 0,48 ms), lecture 2,66 → 0,001 ms | [H] | **S** | — |
+| 2 ✅ | **R1 · Garde d'ordre d'import DLL** | FAIT — `tests/test_import_order.py` (AST, 3 tests) : aucun module en violation aujourd'hui, la dérive future échoue en CI | [H] | **S** | — |
+| 3 ✅ | **R3 · `-P` sur les sous-process** | FAIT — workers, STT, `serve_supervised.py`, 2 benches spawn (+PYTHONPATH) ; témoin planted-`json.py` ignoré, serveur `-P` servi | [H]+[B] | **S** | — |
+| 4 ✅ | **G3 · `load_context` sans `list()`** | FAIT — py::buffer + wrapper sans list() ; **load 923 → 298 ms (−68 %)**, bytes accepté / list rejeté (fast path prouvé), 387 Mo de pointe RAM supprimés | [W] | M | — |
+| 5 ✅ | **G1 · GIL : `save_context`/`load_context`** | FAIT — gil released pendant l'USB : ticker **7 % → ~200 %** (interpréteur libre) ; bonus inattendu : **save 720 → 304 ms (−58 %)** (le retour vector→list→bytes coûtait plus que l'USB) | [W] | M | G3 |
+| 6 🔴 | **G2 · `set_model` (hot-swap sans respawn)** | **FERMÉ analytiquement** : `set_model` appartient à `LLMParams` (constructeur, `llm.hpp` L27-52 : « If empty, set_model() must be called later »), pas à `LLM` — aucun hot-swap in-place dans l'API 5.5.0 ; le respawn (4,7–7,1 s) reste le seul chemin (la règle 2 interdit de plus le destroy propre sur USB). Le binding set_model a été retiré du patch (ne compile pas contre `genai::LLM`) | — | — | — |
+| 7 ✅ | **Z2 · Décodage image côté superviseur** | FAIT, **verdict mesuré : déplacement de charge, e2e neutre** (141 vs 140 ms en 4K) — utile en concurrence ; kill-switch `UGEN_Z2=0` | [H] | S | Z1 |
+| — | **Rebuild binding** | wheel MSVC 14.29 reconstruit (G3+G1), validé 5/5 en venv distinct PUIS dans `.venv` (`validate_rebuilt_wheel.py`) ; non-régressions : abort 200,4 ms, decode 10,15 tok/s, OCR 249 ms, suite 133 tests OK | [W] | — | — |
+| 8 ✅ | **R2 · Mort native = crash propre** | FAIT — `faulthandler.enable(all_threads=True)` au démarrage worker + `_worker_exit_cause()` (0xC0000409/0xC0000005/SIGABRT typés) ; dump prouvé (os.abort → pile sur stderr) | [W] | S | — |
+| — | **Forum · 3 asks** | 🔒 attend le go d'Arnaud (publication externe) | — | S | — |
 
 **Trois sessions** :
 - **(A) Z1 → R1 → R3** : aucun rebuild du binding nécessaire ; tout se valide sans dongle, sauf la
@@ -315,14 +316,24 @@ si ouvert, swap mesuré < 2 s et 10 swaps consécutifs sans erreur.
 
 ---
 
-### Z2 · Décodage image côté superviseur — M · [H] · dépend de Z1
+### Z2 · Décodage image côté superviseur — ✅ **FAIT 2027-01-02, verdict mesuré : DÉPLACEMENT de charge, e2e NEUTRE** — S · [H] · dépend de Z1
 
-**But** : aujourd'hui le JPEG est décodé **dans le worker** (`server.py:1159`, `_decode_image_raw(bytes(arena.get()))`),
+**Verdict métal (A/B `UGEN_Z2=1/0`, detect 4K, 5 reps)** : ON 132–149 ms vs OFF 127–145 ms — **aucun
+gain e2e en séquentiel**. Le décode PIL (54 ms sur 4K) n'est pas supprimé : il **déménage** du worker
+vers le superviseur (même thread critique attend). Le ticket vaut uniquement en **concurrence** (le
+process worker cesse de brûler du CPU PIL pendant qu'il sert des requêtes vision enchaînées) et pour
+la santé du worker (plus de PIL/PIL-libs dans le process qui tient le VDevice).
+
+**Livré** : `WorkerSupervisor._put_rgb()` (décodage supervisor-side, RGB dans l'arène, cap 32 Mo,
+descripteur enrichi `rgb_shape`), worker `vision_infer`/`vlm_analyze` + `_vision_task_impl(img_arr=…)`
+(copie défensive : la vue ne survit pas au release superviseur), fallback JPEG→base64 inchangé,
+kill-switch **`UGEN_Z2=0`** pour revenir au chemin worker-side.
+
+**Original** : le JPEG est décodé **dans le worker** (`_decode_image_raw(bytes(arena.get()))`),
 54,9 ms pour une 4K. Le superviseur (process HTTP, GIL libre) peut décoder et partager le RGB.
 
 **Mesure de référence** : le décodage JPEG via vue ou `bytes` est identique (54,4 vs 54,9 ms) — le gain
-n'est **pas** dans la copie, il est dans **quel process** paie les 54 ms. Gain réel : le worker NPU
-arrête de passer 54 ms en CPU par image 4K pendant qu'il pourrait enchaîner une inférence.
+n'est **pas** dans la copie, il est dans **quel process** paie les 54 ms.
 
 **Étapes** :
 1. Dans le superviseur, décoder `base64 → RGB` (PIL) et `put` le RGB aplati via `put_array` (Z1).

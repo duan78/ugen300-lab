@@ -33,10 +33,13 @@ def main() -> None:
 
     log = ROOT / "_tmp" / "bench_ocr_full_det.log"
     log.parent.mkdir(exist_ok=True)
+    # R3: -P + PYTHONPATH so the child never imports from the CWD
+    import os
+    env = dict(os.environ, PYTHONPATH=str(ROOT) + os.pathsep + os.environ.get("PYTHONPATH", ""))
     with open(log, "w", encoding="utf-8") as lf:
-        proc = subprocess.Popen([sys.executable, "-m", "ugen300.server", "--model", a.model,
+        proc = subprocess.Popen([sys.executable, "-P", "-m", "ugen300.server", "--model", a.model,
                                  "--port", str(a.port), "--stt-backend", "mock"],
-                                cwd=str(ROOT), stdout=lf, stderr=subprocess.STDOUT)
+                                cwd=str(ROOT), env=env, stdout=lf, stderr=subprocess.STDOUT)
     try:
         for _ in range(60):
             time.sleep(1)

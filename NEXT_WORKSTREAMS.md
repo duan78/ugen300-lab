@@ -504,6 +504,8 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 | Batch>1 du reranker cross-encoder | ✗ **crash parse DFC 5.5.0** : le b8 tracé depuis le graphe b1 identique tombe dans `fused_standalone_ew_add` (IndexError), b4 aussi (2 points de données 2027-01-02) ; exporter + script conservés pour un DFC futur | `custom_models/reranker/export_reranker_b8.py`, `scripts/dfc/compile_reranker_b8.sh` |
 | Profondeur async au-delà de 16 (vision) / 8 (embedder u8) | ✗ plafonds plats : vision plateau 8-16 (`async_pipeline.json`) ; embedder 246-248 ch/s de depth 4 à 64 (e5 plat 21,2) | `embed_depth_sweep.json` |
 | Interleave / batching des appels TDT Parakeet | ✗ **compute-bound** : interleave 2 chaînes = 884 vs 907 ms (2,5 %), tokens identiques → plafond NPU sériel du décodeur | `parakeet_tdt_interleave.json` |
+| Hot-swap in-place d'un LLM vivant (`set_model`) | ✗ **fermé analytiquement** : `set_model` appartient à `LLMParams` (constructeur, `llm.hpp` L27-52), pas à `genai::LLM` — aucun hot-swap in-place dans l'API 5.5.0 ; le respawn (4,7–7,1 s) reste le seul chemin, la règle 2 interdisant le destroy propre sur USB | `PERF_PLAN.md` §G2 |
+| Bloquer l'interpréteur pendant les transferts KV | ✗ corrigé : le binding reconstruit (G1/G3, 2027-01-02) libère le GIL pendant save/load — ticker 7 % → ~200 %, **save 720 → 304 ms, load 923 → 298 ms** ; hits KV −655 ms (`gil_genai.json`, `kv_deferred_build.json`) | wheel reconstruit `_dl/hailort-550/.../wheelout` |
 
 ---
 

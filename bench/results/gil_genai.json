@@ -2,26 +2,26 @@
   "status": "ok",
   "hailo_rt": "5.5.0",
   "model": "Llama3.2-1B-Instruct",
-  "load_s": 5.04,
-  "ticker_baseline_ticks_per_s": 13196282,
+  "load_s": 5.0,
+  "ticker_baseline_ticks_per_s": 12610574,
   "rows": [
     {
       "call": "vision run() x0.6s (CONTROL, InferModel)",
-      "wall_s": 0.669,
-      "ticker_ticks": 16138476,
-      "ticker_ticks_per_s": 24128472.5,
-      "ticker_free_ratio_pct": 182.84,
+      "wall_s": 0.61,
+      "ticker_ticks": 15000887,
+      "ticker_ticks_per_s": 24591106.1,
+      "ticker_free_ratio_pct": 195.0,
       "gil_label": "released",
       "detail": {
-        "runs": 10
+        "runs": 6
       }
     },
     {
       "call": "llm.generate() full stream",
-      "wall_s": 9.818,
-      "ticker_ticks": 31389747,
-      "ticker_ticks_per_s": 3197300.0,
-      "ticker_free_ratio_pct": 24.23,
+      "wall_s": 9.797,
+      "ticker_ticks": 32951078,
+      "ticker_ticks_per_s": 3363555.1,
+      "ticker_free_ratio_pct": 26.67,
       "gil_label": "released",
       "detail": {
         "tokens": 97
@@ -29,72 +29,57 @@
     },
     {
       "call": "llm.save_context()",
-      "wall_s": 0.72,
-      "ticker_ticks": 669839,
-      "ticker_ticks_per_s": 930255.7,
-      "ticker_free_ratio_pct": 7.05,
-      "gil_label": "blocked",
+      "wall_s": 0.304,
+      "ticker_ticks": 7768013,
+      "ticker_ticks_per_s": 25523121.3,
+      "ticker_free_ratio_pct": 202.39,
+      "gil_label": "released",
       "detail": {
         "blob_mb": 48.38
       }
     },
     {
       "call": "llm.load_context() [wrapper: list(blob) + native]",
-      "wall_s": 0.923,
-      "ticker_ticks": 884977,
-      "ticker_ticks_per_s": 958519.7,
-      "ticker_free_ratio_pct": 7.26,
-      "gil_label": "blocked",
-      "detail": {
-        "blob_mb": 48.38
-      }
-    },
-    {
-      "call": "list(blob) alone (the wrapper's conversion)",
-      "wall_s": 0.17,
-      "ticker_ticks": 669410,
-      "ticker_ticks_per_s": 3942142.0,
-      "ticker_free_ratio_pct": 29.87,
+      "wall_s": 0.298,
+      "ticker_ticks": 7220976,
+      "ticker_ticks_per_s": 24207832.0,
+      "ticker_free_ratio_pct": 191.96,
       "gil_label": "released",
       "detail": {
-        "n": 50726476
+        "blob_mb": 48.38
       }
     },
     {
-      "call": "native load_context(prebuilt list)",
-      "wall_s": 0.749,
-      "ticker_ticks": 561853,
-      "ticker_ticks_per_s": 750204.5,
-      "ticker_free_ratio_pct": 5.68,
-      "gil_label": "blocked",
+      "call": "native load_context(bytes direct)",
+      "wall_s": 0.313,
+      "ticker_ticks": 7909900,
+      "ticker_ticks_per_s": 25309582.3,
+      "ticker_free_ratio_pct": 200.7,
+      "gil_label": "released",
       "detail": {
         "blob_mb": 48.38
       }
     },
     {
-      "call": "integrity: save_context() after reload == saved blob",
+      "call": "integrity: save->load->save diff",
       "gil_label": "n/a",
-      "identical": false,
+      "identical": true,
       "detail": {
-        "bytes_equal": false
+        "diff_bytes": 6
       }
     },
     {
       "call": "llm.generate() 48 tokens (read() window)",
-      "wall_s": 5.032,
-      "ticker_ticks": 15839432,
-      "ticker_ticks_per_s": 3148042.0,
-      "ticker_free_ratio_pct": 23.86,
+      "wall_s": 5.031,
+      "ticker_ticks": 16409826,
+      "ticker_ticks_per_s": 3261579.4,
+      "ticker_free_ratio_pct": 25.86,
       "gil_label": "released",
       "detail": {
-        "worst_inter_token_gap_ms": 111.4
+        "worst_inter_token_gap_ms": 112.3
       }
     }
   ],
-  "effectively_blocked_calls": [
-    "llm.save_context() (7.05%)",
-    "llm.load_context() [wrapper: list(blob) + native] (7.26%)",
-    "native load_context(prebuilt list) (5.68%)"
-  ],
-  "verdict": "Interpreter effectively BLOCKED (<15% free) on: ['llm.save_context() (7.05%)', 'llm.load_context() [wrapper: list(blob) + native] (7.26%)', 'native load_context(prebuilt list) (5.68%)']. generate() releases the GIL between tokens only (~25% free) -> blocked per read(), not for the whole stream. vision InferModel.run() = control, fully released."
+  "effectively_blocked_calls": [],
+  "verdict": "no call blocks the interpreter"
 }

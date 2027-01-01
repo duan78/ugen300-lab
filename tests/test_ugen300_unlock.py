@@ -209,6 +209,36 @@ class TestPostprocessAndSTT(unittest.TestCase):
         self.assertTrue(eng.last_stats["kv_hit"])
         self.assertIsNone(eng._pending_build)  # flushed inline by the request entry
 
+    def test_worker_exit_cause_typed_and_faulthandler_dumps(self):
+        """R2 (PERF_PLAN): native deaths get a typed cause + faulthandler leaves a thread stack."""
+        import subprocess
+        import sys as _sys
+
+        from ugen300.server import _worker_exit_cause
+
+        class _FakeProc:
+            def __init__(self, rc):
+                self._rc = rc
+
+            def poll(self):
+                return self._rc
+
+        m = _worker_exit_cause(_FakeProc(-1073740791))
+        self.assertIn("0xC0000409", m)
+        self.assertIn("-1073740791", m)
+        m2 = _worker_exit_cause(_FakeProc(1))
+        self.assertIn("exit code 1", m2)
+        m3 = _worker_exit_cause(_FakeProc(None))
+        self.assertEqual(m3, "worker exited unexpectedly")
+
+        # mechanical proof (host-only): a child dying natively with faulthandler enabled
+        # leaves a thread stack on stderr — this is what makes the next 0xC0000409 diagnosable
+        code = "import faulthandler, os; faulthandler.enable(all_threads=True); os.abort()"
+        p = subprocess.run([_sys.executable, "-I", "-c", code], capture_output=True, text=True,
+                           timeout=60)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Current thread", p.stderr)  # faulthandler stack dump present
+
     def test_stream_raw_joins_pending_build(self):
         """stream_raw must join a running background build before touching the device."""
         import threading

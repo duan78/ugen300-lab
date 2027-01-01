@@ -6,53 +6,53 @@
     {
       "mode": "full",
       "rep": 0,
-      "ms": 803.1,
+      "ms": 799.0,
       "hef": "paddle_ocr_v6",
       "regions": 24
     },
     {
       "mode": "full",
       "rep": 1,
-      "ms": 256.6,
+      "ms": 259.5,
       "hef": "paddle_ocr_v6",
       "regions": 24
     },
     {
       "mode": "full",
       "rep": 2,
-      "ms": 246.1,
+      "ms": 248.9,
       "hef": "paddle_ocr_v6",
       "regions": 24
     },
     {
       "mode": "tiled",
       "rep": 0,
-      "ms": 1291.3,
+      "ms": 1294.5,
       "hef": "paddle_ocr_v5",
       "regions": 17
     },
     {
       "mode": "tiled",
       "rep": 1,
-      "ms": 982.6,
+      "ms": 979.6,
       "hef": "paddle_ocr_v5",
       "regions": 17
     },
     {
       "mode": "tiled",
       "rep": 2,
-      "ms": 984.6,
+      "ms": 980.8,
       "hef": "paddle_ocr_v5",
       "regions": 17
     }
   ],
   "full_warm_ms": [
-    256.6,
-    246.1
+    259.5,
+    248.9
   ],
   "tiled_warm_ms": [
-    984.6
+    980.8
   ],
-  "speedup_full_vs_tiled": 4.0,
+  "speedup_full_vs_tiled": 3.94,
   "note": "full = paddle_ocr_v6_small_detection (zoo, 544x960 native canvas, one pass); same v5_mobile UINT8 recognition engine on both sides; first full call pays the engine loads and is excluded from the warm comparison"
 }

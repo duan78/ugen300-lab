@@ -129,3 +129,23 @@ exposer `abort()` (N2). La procédure Linux ci-dessus se traduit ainsi :
    pendant l'itération). `top_p/top_k/frequency_penalty/do_sample/seed` étaient DÉJÀ
    exposés dans le wheel officiel (`pyhailort.cpp` §LLMGeneratorParams) — le plan
    N2-initial se trompait, seul `abort()` manquait.
+
+## Patches du wheel reconstruit (état 2027-01-02, G3+G1 — PERF_PLAN)
+
+Au-delà de `abort()` (N2), le wheel `wheelout/hailort-5.5.0-cp312-cp312-win_amd64.whl` du
+2027-01-02 contient, dans `src/llm_api.{cpp,hpp}` + `platform/.../pyhailort.py` :
+
+- **G3** `LLMWrapper::load_context(py::buffer)` — MemoryView direct sur le buffer Python,
+  zéro conversion (l'ancien chemin passait par `list(blob)` : 50,7 M ints, 387 Mo de pointe) ;
+  une liste est désormais REJETÉE (TypeError) — c'est la preuve que le fast path est lié.
+- **G1** GIL libéré pendant `save_context` / `load_context` / `clear_context` / `create`
+  (`py::call_guard` + scopes manuels ; PAS sur `read()`, qui rend déjà le GIL entre tokens).
+- **`save_context` retourne `py::bytes`** — un C++ memcpy au lieu de la conversion
+  vector→liste Python (symptôme HRT-19106) : 720 ms → 304 ms mesurés.
+
+Mesures après rebuild (`bench/results/gil_genai.json`) : save 720 → 304 ms, load 923 → 298 ms,
+ticker 7 % → ~200 % pendant les transferts KV ; hits KV −655 ms (`kv_deferred_build.json`) ;
+non-régressions abort 200,4 ms / decode 10,15 tok/s / OCR 249 ms / 133 tests.
+Validation : `bench/validate_rebuilt_wheel.py` (venv distinct puis `.venv`) — 5/5.
+`LLM::set_model` n'existe PAS sur un LLM vivant (c'est un setter de `LLMParams`) : hot-swap
+= respawn, voir PERF_PLAN §G2.

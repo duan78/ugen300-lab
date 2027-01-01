@@ -7,22 +7,22 @@
     "stt_window_mb": 1.46
   },
   "rows": {
-    "put_4k_rgb_tobytes_ms": 3.454,
-    "put_4k_rgb_flat_view_ms": 0.477,
-    "get_4k_bytes_copy_ms": 2.661,
+    "put_4k_rgb_tobytes_ms": 3.515,
+    "put_4k_rgb_flat_view_ms": 0.499,
+    "get_4k_bytes_copy_ms": 2.701,
     "get_4k_ndarray_view_ms": 0.001,
-    "put_stt_window_tobytes_ms": 0.282,
-    "put_stt_window_flat_view_ms": 0.026,
-    "get_stt_np_array_copy_ms": 0.192,
+    "put_stt_window_tobytes_ms": 0.29,
+    "put_stt_window_flat_view_ms": 0.024,
+    "get_stt_np_array_copy_ms": 0.197,
     "get_stt_frombuffer_view_ms": 0.001,
-    "decode_4k_jpeg_from_bytes_ms": 53.985,
-    "decode_4k_jpeg_from_view_ms": 53.927,
-    "put_speedup_4k": 7.2,
-    "put_speedup_stt": 10.8
+    "decode_4k_jpeg_from_bytes_ms": 54.378,
+    "decode_4k_jpeg_from_view_ms": 53.422,
+    "put_speedup_4k": 7.0,
+    "put_speedup_stt": 12.1
   },
   "nd_memoryview_bug": {
-    "2d": "ValueError: memoryview assignment: lvalue and rvalue have different structures",
-    "3d": "ValueError: memoryview assignment: lvalue and rvalue have different structures"
+    "2d": "accepted",
+    "3d": "accepted"
   },
   "capacity": {
     "default_arena_mb": 96,

@@ -1329,6 +1329,54 @@ class TestIpcArena(unittest.TestCase):
         finally:
             a.close()
 
+    def test_put_ndarray_direct_no_tobytes(self):
+        """Z1: put() flattens C-contiguous ndarrays (2-D AND 3-D) without ValueError."""
+        import numpy as np
+
+        from ugen300.ipc import PayloadArena
+
+        a = PayloadArena(size_mb=4.0)
+        try:
+            enc = np.arange(500 * 768, dtype=np.float32).reshape(500, 768)
+            d = a.put(enc)  # previously: ValueError (1-D arena buffer, ND view)
+            back = np.frombuffer(a.get(d), dtype=np.float32).reshape(500, 768)
+            np.testing.assert_array_equal(back, enc)
+            a.release(d)
+
+            img = np.arange(4 * 5 * 3, dtype=np.uint8).reshape(4, 5, 3)
+            d3 = a.put(img)  # 3-D
+            back3 = np.frombuffer(a.get(d3), dtype=np.uint8).reshape(4, 5, 3)
+            np.testing.assert_array_equal(back3, img)
+            a.release(d3)
+
+            # non-contiguous input must fail with the clear Z1 message, not a struct ValueError
+            bad = np.arange(1000, dtype=np.float32).reshape(500, 2)[:, ::-1]
+            with self.assertRaises(TypeError):
+                a.put(bad)
+        finally:
+            a.close()
+
+    def test_get_array_view_and_release_invalidation(self):
+        """Z1: get_array returns a zero-copy view; content is only valid until release()."""
+        import numpy as np
+
+        from ugen300.ipc import PayloadArena
+
+        a = PayloadArena(size_mb=2.0)
+        try:
+            enc = np.full((500, 768), 3.5, dtype=np.float32)
+            d = a.put(enc)
+            view = a.get_array(d, np.float32, (500, 768))
+            self.assertTrue(np.shares_memory(view, a.get(d)))
+            np.testing.assert_array_equal(view, enc)
+            a.release(d)
+            # after release the block may be reused: the view is stale — consume BEFORE release
+            d2 = a.put(b"reused!")
+            self.assertNotEqual(float(view.reshape(-1)[0]), 3.5)
+            a.release(d2)
+        finally:
+            a.close()
+
     def test_full_raises_and_fallback_counted(self):
         from ugen300.ipc import ArenaFull, PayloadArena
 

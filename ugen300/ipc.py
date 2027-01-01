@@ -37,6 +37,24 @@ def _shm_class():
         return None
 
 
+def _as_flat_view(data) -> memoryview:
+    """Flatten any buffer-supporting object to a 1-D bytes view (Z1, PERF_PLAN).
+
+    The arena buffer is 1-D: without this, put(memoryview(ndarray)) raised
+    `ValueError: memoryview assignment: lvalue and rvalue have different structures`.
+    C-contiguous arrays flatten without a copy; bytes/bytearray pass through unchanged.
+    """
+    mv = memoryview(data)  # TypeError with a clear message below if unsupported
+    if mv.format == "B" and mv.ndim == 1:
+        return mv
+    try:
+        return mv.cast("B")
+    except (TypeError, ValueError):
+        raise TypeError(
+            f"arena payload must be a C-contiguous buffer or bytes, got {type(data).__name__}; "
+            "use np.ascontiguousarray(...) or .tobytes()") from None
+
+
 class PayloadArena:
     """Pre-allocated shared arena with a first-fit, adjacent-merging slab allocator."""
 
@@ -83,14 +101,14 @@ class PayloadArena:
 
     # -- allocation ----------------------------------------------------------
     def put(self, data) -> dict:
-        """Copy bytes (or a buffer-supporting object) into the arena; return a descriptor."""
+        """Copy a buffer (bytes, bytearray, memoryview, ndarray...) into the arena; return a descriptor."""
         if not getattr(self, "_is_creator", False):
             # Attached (non-creator) arenas have no cross-process allocator lock — fail fast
             # instead of waiting wait_s (5 s) on an empty _free list!
             with self._lock:
                 self.stats["fallbacks"] += 1
             raise ArenaFull("cannot allocate in an attached (read-only) arena")
-        mv = memoryview(bytes(data)) if not isinstance(data, (bytes, bytearray, memoryview)) else memoryview(data)
+        mv = _as_flat_view(data)
         n = mv.nbytes
         need = max(ALIGN, ((n + ALIGN - 1) // ALIGN) * ALIGN)
         deadline = time.monotonic() + self.wait_s
@@ -118,6 +136,21 @@ class PayloadArena:
         with self._lock:
             self.stats["gets"] += 1
         return self._buf[off:off + n]
+
+    def get_array(self, desc: dict, dtype, shape=None):
+        """Zero-copy ndarray view of a descriptor (Z1). The view is INVALID after release().
+
+        Only for consumers that finish reading before the supervisor releases the block —
+        this is already the call order everywhere in the server.
+        """
+        import numpy as np
+
+        arr = np.frombuffer(self.get(desc), dtype=np.dtype(dtype))
+        return arr.reshape(shape) if shape is not None else arr
+
+    def put_array(self, arr) -> dict:
+        """Convenience alias: put() flattens C-contiguous arrays without an intermediate copy."""
+        return self.put(arr)
 
     def release(self, desc: dict) -> None:
         off, need = int(desc["off"]), int(desc["n"])

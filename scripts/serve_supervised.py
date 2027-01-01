@@ -15,6 +15,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 import time
@@ -44,15 +45,19 @@ def main() -> None:
     if "--help-supervisor" in argv:
         print(__doc__)
         return
-    server_argv = [sys.executable, "-m", "ugen300.server"] + argv
+    # R3: -P + explicit PYTHONPATH — the server child must not let the CWD shadow stdlib imports
+    server_argv = [sys.executable, "-P", "-m", "ugen300.server"] + argv
+    child_env = dict(os.environ)
+    child_env["PYTHONPATH"] = str(ROOT) + (os.pathsep + child_env["PYTHONPATH"]
+                                           if child_env.get("PYTHONPATH") else "")
 
     deaths = 0
     backoff = 2.0
     while True:
-        log(f"starting server: {' '.join(server_argv[2:])}")
+        log(f"starting server: {' '.join(server_argv[3:])}")
         t0 = time.perf_counter()
         try:
-            rc = subprocess.call(server_argv)
+            rc = subprocess.call(server_argv, env=child_env)
         except KeyboardInterrupt:
             log("KeyboardInterrupt — stopping supervisor (child terminated)")
             return

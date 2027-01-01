@@ -82,6 +82,37 @@ class WorkerTimeout(RuntimeError):
     """Raised when the NPU worker stops answering within the watchdog bounds."""
 
 
+# R2 (PERF_PLAN): name the native exit codes a worker can die with, so a silent crash becomes a
+# typed diagnosis in the error payload. Windows codes observed/possible on this stack.
+_EXIT_CAUSES = {
+    -1073740791: "0xC0000409 STATUS_STACK_BUFFER_OVERRUN (abort()/fail-fast — the known native "
+                 "abort family: HailoRT abort, callback TypeError in a C++ wrapper)",
+    -1073741819: "0xC0000005 ACCESS_VIOLATION (native segfault — DLL ordering or HailoRT bug)",
+    -1073741795: "0xC000041D unhandled exception in a native callback",
+    -2147483645: "0x80000003 native breakpoint",
+    -6: "SIGABRT (Linux: native abort() — same family as the 0xC0000409 Windows abort)",
+    -11: "SIGSEGV (Linux: native segfault)",
+}
+
+
+def _worker_exit_cause(proc) -> str:
+    rc = proc.poll() if proc is not None else None
+    if rc is None or rc == 0:
+        return "worker exited unexpectedly"
+    cause = _EXIT_CAUSES.get(rc)
+    tail = ""
+    try:
+        tail = ("".join(proc.stderr or []) if hasattr(proc.stderr, "__iter__") and not isinstance(proc.stderr, str) else "")[-300:]
+    except Exception:  # noqa: BLE001 — diagnostics only
+        pass
+    msg = f"worker died with exit code {rc}"
+    if cause:
+        msg += f" — {cause}"
+    if tail.strip():
+        msg += f" | stderr tail: {tail.strip()}"
+    return msg
+
+
 DASHBOARD_HTML = r"""<!doctype html>
 <html lang="en">
 <head>
@@ -394,11 +425,13 @@ def _remap_box(b, pl, pt, iw, nw, ih, nh):
 
 
 def _vision_task_impl(req: dict, dev, vision_engines: dict,
-                      img_raw: Optional[bytes] = None) -> dict:
+                      img_raw: Optional[bytes] = None,
+                      img_arr: Optional["np.ndarray"] = None) -> dict:
     """V1: task=detect|pose|face|segment|depth|restore|ocr|hand on the NPU worker.
 
     All engines are non-GenAI InferModels and coexist with the resident LLM; they are
     created lazily and cached per HEF stem. Returns the event payload (without 'event').
+    Z2: img_arr (RGB uint8, decoded by the SUPERVISOR) skips PIL entirely in this process.
     """
     import numpy as np
 
@@ -421,7 +454,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         return eng
 
     if dev.mock:
-        img = _decode_image_raw(img_raw) if img_raw is not None else _decode_image_b64(req.get("image_b64", ""))
+        img = img_arr if img_arr is not None else (_decode_image_raw(img_raw) if img_raw is not None else _decode_image_b64(req.get("image_b64", "")))
         ih, iw = img.shape[0], img.shape[1]
         base = {"task": task, "hef": hef_stem, "mock": True}
         if task == "pose":
@@ -465,7 +498,7 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
             base["detections"] = []
         return base
 
-    img = _decode_image_raw(img_raw) if img_raw is not None else _decode_image_b64(req.get("image_b64", ""))
+    img = img_arr if img_arr is not None else (_decode_image_raw(img_raw) if img_raw is not None else _decode_image_b64(req.get("image_b64", "")))
     ih, iw = img.shape[0], img.shape[1]
 
     if task == "ocr":
@@ -784,6 +817,16 @@ def _worker_main(
     there while the main loop is busy streaming a chat — the main loop cannot read stdin
     mid-stream, so barge-in needs this side channel (read by a daemon thread).
     """
+    # R2 (PERF_PLAN): a NATIVE death (abort()/access violation — the 0xC0000409 family) never
+    # reaches Python's excepthook. faulthandler dumps every thread's stack to stderr at the
+    # moment of the crash, which is the difference between a silent exit code and a stack that
+    # names the culprit. stderr is captured by the supervisor's _stderr_tail, so it lands in
+    # the error payload and the logs without a separate file to manage.
+    try:
+        import faulthandler
+        faulthandler.enable(all_threads=True)
+    except Exception:  # noqa: BLE001 — diagnostics only, never block worker startup
+        pass
     try:
         signal.signal(signal.SIGINT, signal.SIG_IGN)  # supervisor owns Ctrl-C; a worker must not die by teardown
     except (ValueError, OSError):  # noqa: BLE001
@@ -1024,7 +1067,8 @@ def _worker_main(
                         _placed: list[dict[str, Any]] = []
                         try:
                             for e in encs:
-                                _placed.append(stt_out_arena.put(e.astype(np.float32).tobytes()))
+                                # Z1: put() flattens C-contiguous arrays — no .tobytes() copy
+                                _placed.append(stt_out_arena.put(e.astype(np.float32, copy=False)))
                             enc_descs = _placed
                         except ArenaFull:
                             for d in _placed:
@@ -1081,11 +1125,11 @@ def _worker_main(
                         backend = getattr(tr, "backend", "npu-hybrid")
                     n_win = 0
                     for e, spk in win_iter:
-                        raw_e = e.astype(np.float32).tobytes()
+                        # Z1: put() flattens C-contiguous arrays; build the b64 fallback lazily
                         desc = None
                         if stt_out_arena is not None:
                             try:
-                                desc = stt_out_arena.put(raw_e)
+                                desc = stt_out_arena.put(e.astype(np.float32, copy=False))
                             except ArenaFull:
                                 desc = None
                         msg_w: dict[str, Any] = {
@@ -1096,7 +1140,8 @@ def _worker_main(
                         if desc is not None:
                             msg_w["enc_shm"] = desc
                         else:
-                            msg_w["enc"] = base64.b64encode(raw_e).decode("ascii")
+                            msg_w["enc"] = base64.b64encode(
+                                e.astype(np.float32, copy=False).tobytes()).decode("ascii")
                         send(msg_w)
                         n_win += 1
                     send({
@@ -1134,13 +1179,22 @@ def _worker_main(
                 # V1 business tasks (detect/pose/face/segment/depth/restore/ocr/hand) via
                 # _vision_task_impl; non-GenAI engines coexist with the resident GenAI model
                 try:
+                    import numpy as _np
+
                     img_raw = None
+                    img_arr = None
                     if req.get("img_shm") and arena is not None:
                         try:
-                            img_raw = bytes(arena.get(req["img_shm"]))
+                            d = req["img_shm"]
+                            if d.get("rgb_shape"):
+                                # Z2: RGB decoded by the SUPERVISOR (no PIL in this process);
+                                # .copy() because the supervisor releases the block after the reply
+                                img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"])).copy()
+                            else:
+                                img_raw = bytes(arena.get(d))
                         except Exception:  # noqa: BLE001 — unreadable descriptor: fall back to b64
                             img_raw = None
-                    res = _vision_task_impl(req, dev, vision_engines, img_raw=img_raw)
+                    res = _vision_task_impl(req, dev, vision_engines, img_raw=img_raw, img_arr=img_arr)
                     send({"event": "vision", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
@@ -1156,7 +1210,12 @@ def _worker_main(
 
                     if req.get("img_shm") and arena is not None:
                         try:
-                            img = _decode_image_raw(bytes(arena.get(req["img_shm"])))
+                            d = req["img_shm"]
+                            if d.get("rgb_shape"):
+                                # Z2: RGB decoded by the supervisor; copy (release after reply)
+                                img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"])).copy()
+                            else:
+                                img = _decode_image_raw(bytes(arena.get(d)))
                         except Exception:  # noqa: BLE001
                             img = _decode_image_b64(req.get("image_b64", ""))
                     else:
@@ -1364,6 +1423,8 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                                             extra_arenas[sname] = src
                                 if src is None:
                                     raise RuntimeError(f"cannot attach shm arena {sname!r}")
+                                # .copy() is REQUIRED: encs outlive the arena view (CT2 StorageView
+                                # keeps them for the whole decode) — Z1 keeps this copy deliberate
                                 encs.append(np.frombuffer(src.get(d), dtype=np.float32).copy())
                         finally:
                             for a_ in extra_arenas.values():
@@ -1516,7 +1577,7 @@ class WorkerSupervisor:
                 f"NPU worker did not answer within {timeout_s:.0f}s (stalled generation or wedged USB)"
             )
         if line is None:
-            raise RuntimeError("worker exited unexpectedly")
+            raise RuntimeError(_worker_exit_cause(self._proc))
         return line
 
     def _stop_worker_unlocked(self) -> None:
@@ -1545,7 +1606,9 @@ class WorkerSupervisor:
 
     def _spawn_worker_unlocked(self, target: str) -> dict[str, Any]:
         self._stderr_tail.clear()
-        cmd = [sys.executable, "-m", "ugen300.server", "--worker", target]
+        # R3: -P keeps PYTHONPATH (set below in env) but stops the CWD/script dir from entering
+        # sys.path — a planted module there can no longer shadow a stdlib import in the worker
+        cmd = [sys.executable, "-P", "-m", "ugen300.server", "--worker", target]
         if self.kv_dir:
             cmd += ["--kv-dir", self.kv_dir]
         if self.embed_hef:
@@ -1686,7 +1749,8 @@ class WorkerSupervisor:
 
     def _spawn_stt_worker_unlocked(self) -> None:
         proc_backend = "ct2-decode" if self.stt_backend in ("npu-ct2", "npu-turbo-ct2") else self.stt_backend
-        cmd = [sys.executable, "-m", "ugen300.server", "--stt-worker", proc_backend]
+        # R3: -P + explicit PYTHONPATH (see _spawn_worker_unlocked)
+        cmd = [sys.executable, "-P", "-m", "ugen300.server", "--stt-worker", proc_backend]
         stt_model = self.stt_model
         if not stt_model and self.stt_backend == "npu-turbo-ct2":
             from .transcribe import DEFAULT_TURBO_CT2
@@ -1726,6 +1790,36 @@ class WorkerSupervisor:
         self._stt_proc = proc
         self.stt_ready = True
 
+    # Z2: decode+letterbox-free RGB cap for the supervisor-side path (4K = 24.9 MB passes;
+    # beyond that the RGB would crowd the 96 MB arena for little gain — fall back to JPEG)
+    RGB_ARENA_MAX_BYTES = 32 * 1024 * 1024
+
+    def _put_rgb(self, image_b64: str) -> Optional[dict[str, Any]]:
+        """Z2: decode the image in the SUPERVISOR (54 ms of PIL on a 4K frame) and put the
+        RGB array in the arena, so the NPU worker never runs PIL. The descriptor carries
+        `rgb_shape`; the worker copies the view out (the supervisor releases after the reply).
+        Returns None (caller falls back to JPEG-in-arena/base64) when PIL fails or RGB is huge.
+        """
+        if not image_b64 or self._arena is None or os.environ.get("UGEN_Z2", "1") == "0":
+            return None  # UGEN_Z2=0: A/B switch back to JPEG-in-arena (worker-side PIL)
+        try:
+            import base64
+            from io import BytesIO
+
+            import numpy as np
+            from PIL import Image
+
+            img = Image.open(BytesIO(base64.b64decode(image_b64))).convert("RGB")
+            arr = np.ascontiguousarray(np.asarray(img, dtype=np.uint8))
+            if arr.nbytes > self.RGB_ARENA_MAX_BYTES:
+                return None
+            desc = self._put_payload(arr)
+            if desc is not None:
+                desc["rgb_shape"] = [int(arr.shape[0]), int(arr.shape[1]), 3]
+            return desc
+        except Exception:  # noqa: BLE001 — any failure: the base64 path still works
+            return None
+
     def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25,
                      task: str = "detect", embed: bool = False, out_format: str = "png",
                      ocr_det: str = "full", timeout_s: float | None = None) -> dict[str, Any]:
@@ -1736,14 +1830,18 @@ class WorkerSupervisor:
         3.4: `out_format` png|jpeg|webp selects the upscale/restore response encoding.
         `ocr_det` full|tiled selects the OCR detection mode (perf: one native-canvas pass
         with paddle_ocr_v6_small_detection instead of the 10-tile v5 grid)."""
-        import base64
-
         payload: dict[str, Any] = {
             "cmd": "vision_infer", "hef": hef_stem,
             "score_thresh": score_thresh, "task": task, "embed": bool(embed),
             "out_format": out_format, "ocr_det": ocr_det,
         }
-        desc = self._put_payload(base64.b64decode(image_b64)) if image_b64 else None
+        # Z2 first: RGB decoded HERE and shipped through the arena (no PIL in the worker);
+        # falls back to JPEG-in-arena, then to base64, exactly like before
+        import base64
+
+        desc = self._put_rgb(image_b64)
+        if desc is None and image_b64:
+            desc = self._put_payload(base64.b64decode(image_b64))
         if desc is not None:
             payload["img_shm"] = desc
         else:
