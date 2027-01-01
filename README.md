@@ -1,7 +1,7 @@
 <h1 align="center">ugen300-lab</h1>
 <p align="center">
   <b>The most complete measured-on-device benchmark, toolkit & production server for the ASUS UGen300 USB AI accelerator (Hailo-10H NPU)</b><br/>
-  <sub>280 HEF models benchmarked on the module · 467 result files · Pareto fronts · zero-PyTorch multimodal server · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
+  <sub>280 HEF models benchmarked on the module · 480 result files · Pareto fronts · zero-PyTorch multimodal server · hybrid NPU+CPU recipes · custom HEF compilation · Ubuntu 24.04 support (HailoRT 5.5.0)</sub>
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/40_TOPS-INT4-8A2BE2" alt="40 TOPS INT4"/>
   <img src="https://img.shields.io/badge/HailoRT-5.5.0-8A2BE2" alt="HailoRT 5.5.0"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
-  <img src="https://img.shields.io/badge/bench-467_JSON_results-orange" alt="467 results"/>
+  <img src="https://img.shields.io/badge/bench-480_JSON_results-orange" alt="467 results"/>
   <img src="https://img.shields.io/badge/tests-117_passing-green" alt="117 tests"/>
 </p>
 
@@ -29,7 +29,7 @@ Official docs stop at the model zoo — this repo goes all the way to **measured
 
 | 🏆 Headline result (measured on the module) | Value | Evidence |
 |---|---|---|
-| Model zoo coverage | **231 zoo + 24 vision + 16 GenAI + 9 community HEFs (280 total)** · 467 result JSONs | `bench/results/` |
+| Model zoo coverage | **231 zoo + 24 vision + 16 GenAI + 9 community HEFs (280 total)** · 480 result JSONs | `bench/results/` |
 | **STT English + French (adaptive routing, zero-PyTorch)** | Whisper-Small **`24.0× RT`** (WER `9.7 %`) · Whisper-Large-v3-Turbo **`15.5× RT`** (WER `7.1 %`) — end-to-end HTTP | `stt_server_auto_small.json` · `stt_server_auto_turbo.json` |
 | English STT (Parakeet TDT 0.6B, 100 % on NPU) | **9–11× real time, WER 0–2.6 %** | `stt_matrix.json` |
 | LLM on-device | Llama 3.2 1B at **10.3 tok/s** (TTFT `0.35 s`); Qwen3-4B = 88 % French, strict JSON 6/6 | `vs_hailo_ollama_ugen300.json` |
@@ -57,7 +57,7 @@ Stock Hailo gives you the driver/runtime (HailoRT), a model zoo of precompiled H
 | **LLM serving (wall-clock)** | `hailo-ollama 0.5.1`: Llama-1B cold `19.45 s`, Qwen2.5-1.5B cold `26.73 s` | OpenAI server: cold `12.77 s` / `18.53 s`, TTFT `354/377 ms`, 10.3 tok/s | **×1.5 faster cold start** | `vs_hailo_ollama_ollama.json` vs `vs_hailo_ollama_ugen300.json` |
 | **Whisper-Small STT (EN+FR)** | HF/PyTorch decode hybrid: `3.4–4.9× RT`, WER FR 11–21 % | split pipeline: NPU `b00_05` + ORT INT8 tail + CTranslate2, **`25.0× RT`** best / **`24.0× RT`** adaptive default, WER `9.7 %` mean — **0 PyTorch in the hot path** | **×5–7** | `stt_server_npu_ort_ct2.json` · `stt_server_auto_small.json` |
 | **Whisper-Large-v3-Turbo STT** | PyTorch-tail hybrid `3.0–4.2× RT` (community chunked HEFs) | NPU `b00_15` + ORT INT8 `b16–31` + CT2: **`15.5× RT` auto / `15.2×` pipelined**, WER `7.07 %` mean, short clips batch-routed (9.7–10.4× vs 8.9–9.9× pipelined) | **×3.7** | `stt_server_npu_turbo_ct2.json` · `stt_server_auto_turbo.json` |
-| **RAG embeddings** | PyTorch/transformers on host: `13–16 chunks/s`, ~10 s init | NPU + npz tables: **`183.4 chunks/s`**, `0.70 s` load, cos `0.959` (e5: `0.988`) | **×11+** | `unlock_embed_zero_pt.json` · `embed_native_uint8_ab.json` |
+| **RAG embeddings** | PyTorch/transformers on host: `13–16 chunks/s`, ~10 s init | NPU + npz tables, native UINT8: **`246.9 chunks/s`** (`×1.35` over FLOAT32, cos 1.0), `0.70 s` load, cos `0.959` (e5: `0.988`) | **×15+** | `unlock_embed_zero_pt.json` · `embed_native_uint8_ab.json` |
 | **Reranker** | HF torch load `6.9 s` | zero-PyTorch NPU body: **`0.4 s` load (`17×`)**, `36.5 ms/doc` | **×17 load** | `rerank_async_unlock.json` |
 | **OCR pipeline** | sync FLOAT32: `2 132 ms`/invoice | async + native UINT8 I/O: **`967 ms`** | **×2.2** | `ocr_async_unlock.json` |
 | **Image upscale (SPANF ×4, HTTP e2e)** | PNG base64 response: `262.6 ms`, 5.07 MB | `out_format=jpeg`: **`153.1 ms`, 0.74 MB** (NPU infer itself: 109.6 ms / 15 fps async4) | **×1.7 e2e, −85 % payload** | `upscale_http.json` |
@@ -145,7 +145,7 @@ HTTP / SSE / WS (OpenAI-style)
 ugen300-lab/
 ├── ugen300/          # the SDK + OpenAI server (worker, STT split, KV cache, arena IPC)
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 467 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 480 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/ (24), genai/ (16), community/ (9)
 ├── apps/             # voice_qa.py (VAD → zero-PyTorch STT → LLM), multimodal_search.py (SigLIP-2)
@@ -230,7 +230,7 @@ Full parity table (249 models): [docs/VISION-5.5.0-RERUN.md](docs/VISION-5.5.0-R
 | OCR | PaddleOCR v5 pair, async + native UINT8 | **967 ms/invoice (2.2× over sync FLOAT32)** |
 | Upscale | SPANF ×4 (512→2048) | 109.6 ms infer, 15 fps async4; HTTP e2e **153 ms** in JPEG |
 | Depth | Depth Anything v2 small | 58 img/s (224×224) |
-| Text embeddings (RAG) | all-MiniLM-L6-v2 | **183 chunks/s NPU**; custom e5-small cos 0.9886 |
+| Text embeddings (RAG) | all-MiniLM-L6-v2, native UINT8 | **247 chunks/s NPU** (+36 % vs FLOAT32, cos 1.0); custom e5-small cos 0.9886 |
 | **Multimodal search** | SigLIP-2 b/32-256, both towers on NPU | **top-1 100 %**, image 64.4 fps, text 29 ms/query |
 | LLM speed | Llama 3.2 1B | 10.3 tok/s, first token 0.35 s; French 44 % |
 | LLM French compromise | Gemma4-E2B | 5.8 tok/s; French 59 % |
@@ -286,7 +286,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py`; `hailo_usb_service`
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed, pyhailort 5.5.0 wheel in `.venv` |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper, host-only paths) |
-| Results | **467 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. 2027-01-01 unlocks) + aggregated reports in `bench/results/` |
+| Results | **480 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. 2027-01-01 unlocks) + aggregated reports in `bench/results/` |
 | Tests | **117 unit tests** (`MOCKUGEN=1`), 0 `ResourceWarning`, README numbers auto-checked (`bench/check_readme_numbers.py`) |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 

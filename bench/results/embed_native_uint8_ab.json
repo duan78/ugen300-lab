@@ -1,35 +1,37 @@
 {
-  "status": "partial (see crashed phases)",
+  "status": "ok",
   "hailo_rt": "5.5.0",
   "isolation": "one VDevice per subprocess (2.3: FLOAT32 + UINT8 InferModel in the same process crashed 0xC0000409)",
   "rows": [
     {
       "model": "minilm_l6_v2_fixed",
-      "float32_chunks_s": 182.0,
-      "uint8_sync_chunks_s": null,
-      "uint8_async_chunks_s": null,
-      "cos_vs_float32": null,
+      "float32_chunks_s": 182.3,
+      "uint8_sync_chunks_s": 145.5,
+      "uint8_async_chunks_s": 247.6,
+      "cos_vs_float32": 1.0,
+      "uint8_speedup_vs_f32": 1.36,
       "float32_phase": {
         "mode": "f32",
         "model": "minilm_l6_v2_fixed",
-        "chunks_s": 182.0,
+        "chunks_s": 182.3,
         "phase_s": 1.2
       },
       "uint8_phase": {
         "mode": "u8",
         "model": "minilm_l6_v2_fixed",
-        "status": "crashed",
-        "returncode": 3221226505,
-        "tail": "",
-        "phase_s": 1.3
+        "uint8_sync_chunks_s": 145.5,
+        "uint8_async_chunks_s": 247.6,
+        "cos_vs_float32": 1.0,
+        "phase_s": 1.5
       }
     },
     {
       "model": "multilingual_e5_small",
       "float32_chunks_s": 21.1,
-      "uint8_sync_chunks_s": null,
-      "uint8_async_chunks_s": null,
-      "cos_vs_float32": null,
+      "uint8_sync_chunks_s": 19.0,
+      "uint8_async_chunks_s": 21.2,
+      "cos_vs_float32": 1.0,
+      "uint8_speedup_vs_f32": 1.0,
       "float32_phase": {
         "mode": "f32",
         "model": "multilingual_e5_small",
@@ -39,10 +41,10 @@
       "uint8_phase": {
         "mode": "u8",
         "model": "multilingual_e5_small",
-        "status": "crashed",
-        "returncode": 3221226505,
-        "tail": "",
-        "phase_s": 5.6
+        "uint8_sync_chunks_s": 19.0,
+        "uint8_async_chunks_s": 21.2,
+        "cos_vs_float32": 1.0,
+        "phase_s": 8.7
       }
     }
   ]

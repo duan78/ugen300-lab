@@ -37,15 +37,16 @@ def build_attention_mask(
 
 def resolve_native_u8(mode: str, platform: str) -> bool:
     """Native-UINT8 embedder I/O gate (2.3). mode: auto|on|off|0|1|true|false.
-    auto = ON on Linux (measured +46 % minilm async, cos 1.0), OFF elsewhere — the Windows
-    UINT8 crash was the async-callback signature bug (fixed 2027-01-01 on the box), but the
-    Windows hardware re-test has not run yet, so Windows stays conservative by default."""
+    auto = ON on EVERY platform since the 2027-01-01 Windows re-test with the fixed async
+    callback: minilm u8 async 247.6 vs f32 182.3 chunks/s (+36 %), e5 neutral, cos vs f32
+    1.0 on both models, both OS (`embed_native_uint8_ab*.json`). platform kept for
+    future per-OS gating; UGEN_EMBED_NATIVE_U8=0 forces the FLOAT32 path."""
     m = str(mode).strip().lower()
     if m in ("on", "1", "true", "yes"):
         return True
     if m in ("off", "0", "false", "no"):
         return False
-    return platform.startswith("linux")
+    return True
 
 
 def compute_position_ids(
@@ -171,10 +172,10 @@ class NpuEmbedder:
 
         self.device.check_oom_guard(self.hef_path)
         im = self.device.vdevice.create_infer_model(str(self.hef_path))
-        # 2.3 (REMAINING_WORKSTREAMS): native UINT8 I/O — measured on Linux (bench_embed_native,
-        # n=64 depth=8): minilm u8 async 247.7 chunks/s vs f32 169.9 (+46 %), cos vs f32 = 1.0;
-        # e5 neutral (21.2 vs 21.1). auto = ON on Linux, OFF on Windows (the module was away
-        # when the fix landed: the Windows re-test is still pending). UGEN_EMBED_NATIVE_U8=0/1
+        # 2.3 (REMAINING_WORKSTREAMS): native UINT8 I/O — measured on BOTH OS with the fixed
+        # async callback: minilm u8 async 247.6-247.7 chunks/s vs f32 182.3/169.9 (+36/+46 %),
+        # e5 neutral, cos vs f32 = 1.0; NpuEmbedder implementation itself validated on Windows
+        # (246.9 vs 183.4, x1.35, cos 1.000000). auto = ON everywhere; UGEN_EMBED_NATIVE_U8=0/1
         # overrides on any platform.
         if self.native_u8:
             self._in_q = {

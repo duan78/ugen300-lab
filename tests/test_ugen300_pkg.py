@@ -161,9 +161,10 @@ class TestEmbedNativeU8(unittest.TestCase):
     def test_resolve_native_u8_matrix(self):
         from ugen300.embeddings import resolve_native_u8
 
+        # auto = ON everywhere since the Windows re-test (247.6 vs 182.3 ch/s, cos 1.0)
         self.assertTrue(resolve_native_u8("auto", "linux"))
-        self.assertFalse(resolve_native_u8("auto", "win32"))
-        self.assertFalse(resolve_native_u8("auto", "darwin"))
+        self.assertTrue(resolve_native_u8("auto", "win32"))
+        self.assertTrue(resolve_native_u8("auto", "darwin"))
         self.assertTrue(resolve_native_u8("on", "win32"))
         self.assertTrue(resolve_native_u8("1", "linux"))
         self.assertFalse(resolve_native_u8("off", "linux"))
@@ -175,8 +176,8 @@ class TestEmbedNativeU8(unittest.TestCase):
         from ugen300.embeddings import NpuEmbedder
 
         dev = UGenDevice(mock=True)
-        self.assertFalse(NpuEmbedder("mock.hef", device=dev, dim=8).native_u8)
-        self.assertTrue(NpuEmbedder("mock.hef", device=dev, dim=8, native_u8="on").native_u8)
+        self.assertTrue(NpuEmbedder("mock.hef", device=dev, dim=8).native_u8)  # auto = ON everywhere
+        self.assertFalse(NpuEmbedder("mock.hef", device=dev, dim=8, native_u8="off").native_u8)
         old = os.environ.get("UGEN_EMBED_NATIVE_U8")
         try:
             os.environ["UGEN_EMBED_NATIVE_U8"] = "on"
