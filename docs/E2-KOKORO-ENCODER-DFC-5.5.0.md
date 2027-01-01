@@ -93,3 +93,26 @@ the rebuild is sane (5.3.0 declined for now).
 Related: the LLM pipeline shows the same family signature on this DFC build (L0/L1/L3): per-layer error
 that accumulates with depth, both in SDK-native float (1 layer 1.000 -> 2 layers 0.99991 -> 4 layers
 0.9967 -> 12 layers 0.973) and on the module in w4a8 (step-0 cos 0.9959 -> 0.9749 from 1 to 2 layers).
+
+## Per-head formulation + final freeze (2027-01-01 06:30) — E2 unachievable on DFC 5.5.0
+New formulation (`custom_models/tools/e2_preflat_restructure.py`): attention tail as per-head
+`Gather(scores,axis=1,h) @ Gather(V,axis=1,h)` (3-D matmuls) + `Concat(axis=2)` -> [1,128,768].
+Float cos 1.0000; **translates with the stock verify check ACTIVE** (9 s, first head_dim-64
+attention graph to pass the parse untolerated) — so the shape-mismatch bug is specific to the
+packed Transpose layout, not to attention on this DFC in general. But:
+
+| Graph | float | SDK_QUANTIZED (DFC's INT8) | module HEF | ms |
+|---|---|---|---|---|
+| HF original | 1.0 | — (verify raises) | — | — |
+| qkv-concat (verify neutralized) | 1.0 | 0.840 | 0.180 | 21.8 |
+| per-head gather (verify stock, passes) | 1.0 | **0.132** | **0.157** | 26.7 |
+
+On the per-head topology the quantization itself collapses (DFC's own emulator 0.13), and the
+module matches it (0.157) — the compile damage of the qkv graph is gone, but quantization is
+broken instead. Conclusion: **no graph formulation yields a faithful Kokoro encoder on this
+DFC 5.5.0 build**. The level-1 qkv run (bias correction, killed after 6 h in BC) could not
+reach the target anyway: BC fixes layer biases, not the silicon layout error (0.84 -> 0.18 gap).
+Remaining paths, all needing Arnaud's decision: 5.3.0 image (declined 2026-12-31), GPU-cloud
+DFC (ticket E7), forum report of both bugs (packed-rebuild shapes; per-head quant collapse)
+with the minimal repro (pending go). Assets stay on disk: kokoro_encoder_ab/ + /tmp container
+copies; tools: e2_preflat_restructure.py, e2_emul.py, bench_kokoro_e2_eval.py.

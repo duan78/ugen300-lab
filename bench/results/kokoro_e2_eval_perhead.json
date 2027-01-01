@@ -1,0 +1,12 @@
+{
+  "hef": "custom_models\\_downloads\\kokoro_encoder_ab\\kokoro_enc_pf.hef",
+  "hef_mb": 61.32,
+  "samples": 16,
+  "calib": "real misaki sequences (EN+FR)",
+  "cos_mean": 0.1572,
+  "cos_min": 0.0599,
+  "cos_max": 0.4031,
+  "latency_ms_mean": 26.72,
+  "target_cos_mean": 0.9,
+  "pass": false
+}
