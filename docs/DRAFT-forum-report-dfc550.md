@@ -1,16 +1,17 @@
 # DRAFT — forum report (DO NOT POST without Arnaud's explicit go)
 
-> Status: LOCAL DRAFT, never published. Target: community.hailo.ai (Dataflow Compiler /
-> Hailo-10H section). Written 2027-01-01 from the UGen300 (Hailo-10H) bring-up on Windows,
-> DFC `hailo_ai_sw_suite_2026-10:1` (5.5.0), HailoRT 5.5.0. When Arnaud says go: paste the
-> body below into a new topic, drop the three repro models + calibration arrays as
+> Status: **GO GIVEN by Arnaud (2027-01-01)** — ready to post. Target: community.hailo.ai
+> (Dataflow Compiler / Hailo-10H section). Written 2027-01-01 from the UGen300 (Hailo-10H)
+> bring-up on Windows + Ubuntu 24.04, DFC `hailo_ai_sw_suite_2026-10:1` (5.5.0), HailoRT 5.5.0.
+> Posting step: paste the body into a new topic, drop the repro models + calibration arrays as
 > attachments, and link this repo's docs/E2-KOKORO-ENCODER-DFC-5.5.0.md.
 
 ---
 
 ## Title
-Hailo-10H / DFC 5.5.0: three transformer-encoder compile failures (quantized-rebuild shape
-mismatch, per-head quantization collapse, rank-5 Keras reshapes) with float-exact graphs
+Hailo-10H / DFC 5.5.0: four transformer compile failures (quantized-rebuild shape mismatch,
+per-head quantization collapse, rank-5 Keras reshapes, level-2 fine-tune collapses on-device)
+with float-exact graphs
 
 ## Environment
 - hw_arch: hailo10h (ASUS UGen300 USB dongle, Hailo-10H)
@@ -58,6 +59,18 @@ DFC raises `UnsupportedShuffleLayerError` on trivial reshapes such as `[100,416]
 Reshape target) passes onnx.checker but breaks ONNX Runtime parity inside the rope
 broadcast chain — the export's arithmetic depends on the 5-D padding.
 
+## Failure 4 — optimization level 2 (GPU fine-tune) compiles clean but collapses on-device
+MobileNetV4-Conv-Small (timm export, ImageNet eval, 128 images), DFC 5.5.0 with
+`model_optimization_flavor(optimization_level=2)` on a cloud T4 (TF 2.19.1 sees the GPU):
+parse 2 s, optimize ~10 min, HEF compiles in 88 s — and the pipeline looks healthy:
+float parse emulation 128/128 same-class as ONNX Runtime, +normalisation stage 128/128.
+On the Hailo-10H module: **0/128 same-class** (complete collapse), while the SAME
+`check_hef.py` invocation on the level-1 build of the same graph gives **89/128** in the
+same session. Level 2 on a CPU host previously gave 1/128. So the level-2 fine-tune
+produces a quantized model that is *worse than useless on silicon* on this
+compiler/target pair — consistent with the emulator-vs-silicon divergence of Failure 1
+and the per-layer drift below. Result JSON: `bench/results/e7_level2_verdict.json`.
+
 ## Context — the same build loses accuracy per layer in LLM compile
 Same container, hailo-10h-llm-compiler pipeline, MHA LLaMA checkpoints with head_dim 64,
 SDK-NATIVE (float!) last-position logit cosine vs HF: 1 layer = 1.000, 2 layers = 0.99991,
@@ -71,9 +84,13 @@ SDK-NATIVE (float!) last-position logit cosine vs HF: 1 layer = 1.000, 2 layers 
 2. Why does the per-head (transpose-free) formulation quantize to 0.13 while float is 1.0?
 3. Is rank-5 `[B,T,C,1,1]` (Keras exports) supported anywhere on hailo10h, or should all
    TF/Keras models be re-exported rank-3?
+4. Is the level-2 on-device collapse (0/128 after a clean 128/128 float emulation) a known
+   5.5.0 issue? Should level 2 be avoided on hailo10h pending a fix, and do levels 3/4
+   (AdaRound) hit the same wall?
 
 ## Repro assets (available on request / attached)
 - `kokoro_encoder_qkv_masked.onnx` (cos 1.0), `kokoro_encoder_preflat.onnx` (per-head, cos 1.0)
 - `kokoro_calib4.npy` (32×[1,128,128] real sequences), FP32 reference outputs
 - moonshine `encode_wrapped_static.sim.onnx`, squeeze script + parity failing node
 - compiled HEFs + the three-judge table per graph
+- level-2 GPU experiment: HEF + alls + `bench/results/e7_level2_verdict.json` (0/128 on-device, control level-1 89/128)
