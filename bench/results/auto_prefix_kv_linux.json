@@ -1,0 +1,64 @@
+{
+  "model": "Llama3.2-1B-Instruct",
+  "system_chars": 596,
+  "cold_ttft_ms": 694.0,
+  "warm_ttft_ms": 339.2,
+  "ttft_speedup_x": 2.05,
+  "kv_cache": {
+    "items": 1,
+    "ram_mb": 48.38,
+    "hits": 2,
+    "misses": 2,
+    "disk_dir": null
+  },
+  "calls": [
+    {
+      "call": 1,
+      "query": "What is the role of INT8 quantization?",
+      "auto_prefix_kv": "miss",
+      "kv_hit": false,
+      "kv_load_ms": 0.0,
+      "ttft_ms": 694.0,
+      "total_ms": 4559.8,
+      "decode_tok_s": 10.36,
+      "output_tokens": 40,
+      "answer_preview": "INT8 quantization is a type of integer-to-integer conversion used in computer graphics and image processing. It's a simp"
+    },
+    {
+      "call": 2,
+      "query": "Why use shared memory between processes?",
+      "auto_prefix_kv": "saved",
+      "kv_hit": false,
+      "kv_load_ms": 1223.6,
+      "ttft_ms": 337.7,
+      "total_ms": 7024.5,
+      "decode_tok_s": 10.34,
+      "output_tokens": 40,
+      "answer_preview": "**Using Shared Memory for Hailo-10H NPU Accelerators**\n\nShared memory between processes is a technique used in Hailo-10H"
+    },
+    {
+      "call": 3,
+      "query": "Why avoid loading CTranslate2 beside VDevice?",
+      "auto_prefix_kv": "hit",
+      "kv_hit": true,
+      "kv_load_ms": 1214.4,
+      "ttft_ms": 339.2,
+      "total_ms": 5421.9,
+      "decode_tok_s": 10.35,
+      "output_tokens": 40,
+      "answer_preview": "**Avoid loading CTranslate2 beside VDevice**\n\n1. **Memory constraints**\n2. **Performance overhead**\n3. **Compatibility i"
+    },
+    {
+      "call": 4,
+      "query": "What is a KV prefix cache?",
+      "auto_prefix_kv": "hit",
+      "kv_hit": true,
+      "kv_load_ms": 1228.3,
+      "ttft_ms": 339.3,
+      "total_ms": 5441.9,
+      "decode_tok_s": 10.34,
+      "output_tokens": 40,
+      "answer_preview": "A KV prefix cache is a technique used in Hailo-10H NPU accelerators to optimize performance by caching frequently used v"
+    }
+  ]
+}
