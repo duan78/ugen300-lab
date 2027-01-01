@@ -65,6 +65,7 @@ def main() -> None:
     for name in [m.strip() for m in a.models.split(",") if m.strip()]:
         hef, tables, tok = MODELS[name]
         ref = ROOT / "_tmp" / f"embed_native_ref_{name}.npy"
+        ref.parent.mkdir(parents=True, exist_ok=True)  # le child fait np.save(a.ref) sans créer le dossier
         row: dict = {"model": name}
         f32 = run_phase("f32", name, ref, a.n, a.depth)
         u8 = run_phase("u8", name, ref, a.n, a.depth)
