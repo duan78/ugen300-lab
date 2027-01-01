@@ -180,8 +180,15 @@ mv bench/results/voice_qa.json bench/results/voice_qa_linux.json
     --save bench/results/thermal_endurance_600mhz_linux.json
 # attendu : 0 erreur/déconnexion, 600 MHz constant (à comparer : la box n'a pas le throttle USB-C Windows)
 
-# 7) (option) embeddings + rerank rapides
-.venv/bin/python bench/bench_embedding_batch.py --save bench/results/embedding_linux.json
+# 7) Embeddings natifs A/B FLOAT32 vs UINT8 (2.3) — tables à exporter une fois si absentes
+#    (les tables .npz sont gitignorées ; ~22 MB minilm + ~178 MB e5, depuis le cache HF)
+.venv/bin/python -c "from ugen300.cli import main; import sys; sys.argv=['x','export-embed','sentence-transformers/all-MiniLM-L6-v2','custom_models/embed_tables/minilm_l6_v2_tables.npz','custom_models/embed_tables/minilm_l6_v2_tokenizer.json']; main()"
+.venv/bin/python -c "from ugen300.cli import main; import sys; sys.argv=['x','export-embed','intfloat/multilingual-e5-small','custom_models/embed_tables/multilingual_e5_small_tables.npz','custom_models/embed_tables/multilingual_e5_small_tokenizer.json']; main()"
+.venv/bin/python bench/bench_embed_native.py    # écrit bench/results/embed_native_uint8_ab.json
+# NB : le runbook citait benchmark_embedding_batch.py --save — script mort (il charge l'e5 via
+# hailo_platform.genai.LLM → HAILO_NOT_FOUND(61), cassé déjà côté Windows). Le vrai bench est
+# bench_embed_native.py. Phases UINT8 = un subprocess par phase (2.3 : F32+UINT8 dans le même
+# process crashait 0xC0000409 sous Windows).
 ```
 
 > Astuce monitoring : Arnaud demande un point d'état **toutes les 5 min** pendant les runs
@@ -249,6 +256,13 @@ bash scripts/linux/watchdog.sh             # surveillance continue optionnelle
 **Prévention** : ne pas SIGKILL en rafale les serveurs bench ; le nettoyage `finally` des benches
 tue maintenant l'arborescence proprement sur Linux (`pkill -9 -P` + `kill -9`, portage de
 `taskkill /T /F`, 2027-01-01).
+
+**Drop matériel observé le 2027-01-01 15:27** : pendant la phase FLOAT32 de `bench_embed_native.py`
+(minilm), le module a quitté le bus USB seul (`usb 7-1: USB disconnect, device number 4`), plus
+d'over-current dans le journal. Ni le toggle `authorized` (le nœud 7-1 n'existe plus), ni le reset
+xHCI ne le font réapparaître → **replug physique requis**. Symptôme devant le wedge logiciel : ici
+le device disparaît de `lsusb`, alors qu'il reste listé (mais hung) dans le cas MCU figé. À
+reconnecter et relancer le bench.
 
 ## 10. Fin de session — retour sur Windows
 
