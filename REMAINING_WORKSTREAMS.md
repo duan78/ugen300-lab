@@ -79,9 +79,39 @@ Ce document recense ce qui reste à faire pour continuer à tirer le maximum de 
 
 ## 4. Chantiers P2 — Plateforme, USB & matériel
 
-### 4.1 Campagne comparative Linux (`scripts/linux/run_m1_m3.sh`) — ⏸ PRÊT (module sur Windows)
+### 4.1 Campagne comparative Linux (`scripts/linux/run_m1_m3.sh`) — ✅ FAIT (2027-01-01, box Ubuntu)
 - **Runbook complet de la session Ubuntu** : [`docs/LINUX-SESSION-RUNBOOK.md`](docs/LINUX-SESSION-RUNBOOK.md) (préparation, assets git-ignorés à copier/régénérer, M1-M3, validation des unlocks 2027-01-01 en suffixe `_linux`, pièges Linux, retour Windows).
-- À lancer quand le module retourne sur la box Ubuntu 24.04 (HailoRT 5.5.0, user `mini`) : JSON `*_linux.json` ajoutés dans `bench/results/`, puis comparaison Windows vs Linux ici.
+- Campagne exécutée le 2027-01-01 sur la box Ubuntu 24.04 (NUCBox M7 Ultra, HailoRT 5.5.0, user `mini`, lien USB **10 Gbps** confirmé sysfs). Tous les JSON `*_linux.json` dans `bench/results/`, poussés au fil des étapes.
+
+#### M1-M3
+| Mesure | Linux (box) | Windows (PC) | Verdict |
+|---|---|---|---|
+| M2 lien USB | 10 Gbps (sysfs `speed=10000`) | 10 Gbps | identique |
+| M3 multi-process | SHARED 1/2/4 procs : 605 / 2×544 / 4×420 fps | 2e process refusé (`HAILO_LIBUSB_FAILURE(98)`) | **Linux mieux** |
+| M1 soak 10 min @ 600 MHz | drift fps **-0.38 %**, temp max 36.9 °C, LLM **10.13 tok/s** | ~10.3 tok/s | écart ~1.5 % = silicium/lien, pas la pile |
+| M1 watts on-chip | `power_measurement` erreur 13 | erreur 13 | **indisponible sur ce firmware USB, Win ET Linux** → soak en télémétrie seule |
+
+#### Unlocks 2027-01-01 (suffixe `_linux`)
+| Unlock | Linux | Windows (réf.) | Verdict |
+|---|---|---|---|
+| STT Small (2.2) | WER **9.82 %**, xRT 16.87× | WER 9.68 %, xRT 24.02× | WER identiques ; xRT -30 % = étapes hôte (ORT tail + décodage CT2) plus lentes sur la box (enc 1.40 s vs 0.66 s) |
+| STT Turbo (2.2) | WER **7.93 %**, xRT 8.34× | WER 7.07 %, xRT 15.45× | idem : encode ORT/tails hôte-CPU 4-7 s vs 1.9-3.5 s |
+| Auto-prefix KV (2.1) | TTFT **2.05×** (694→339 ms), `kv_load` 1.22 s | TTFT 2.04× (695→340 ms), `kv_load` 0.93 s | gain TTFT porté par le NPU = identique ; chargement snapshot 48 MB à ~40 MB/s vs ~55 MB/s |
+| Upscale HTTP (3.4) | inférence NPU **114 ms**, JPEG q95 e2e **140.5 ms** | inférence 110 ms, JPEG e2e 153.1 ms | NPU +4 % ; JPEG e2e meilleur sur la box ; payloads identiques au bit près |
+| SigLIP-2 (3.1) | top-1/top-5 **100 %** | top-1/top-5 100 % | identique (tables régénérées sur la box) |
+| voice_qa zéro-torch (2.4) | total **14.1 s**, transcript identique | total 13.5 s | transcript au mot près ; zéro torch confirmé |
+| Endurance 12 min (4.2) | **0 erreur**, 600 MHz constant, **29.8 °C**, p95 ~7.26 s | 0 erreur, 600 MHz, 41.6 °C, p95 ~5.17 s | boîtier bien plus frais ; latences hôte +30 % mais stables |
+| Embeddings A/B (2.3) | f32 169.9 / u8 sync 157.9 / **u8 async 247.7 ch/s**, cos 1.0 (minilm) ; e5 f32 21.1 / u8 21.2, cos 1.0 | f32 182.0, phases u8 **crashées** (0xC0000409) | **u8 aboutit pour la 1re fois** — voir rectification 2.3 ci-dessous |
+
+#### Conclusions générales
+1. **Le NPU et la pile HailoRT USB Linux sont au niveau de Windows** : TTFT auto-prefix identiques (2.05× vs 2.04×), inférence upscale +4 %, WER/transcripts/recall identiques, tok/s LLM -1.5 %.
+2. **Les étapes hôte sont ~20-30 % plus lentes sur la box** (ORT tail STT, décodage CT2, sérialisation HTTP) → les ratios xRT STT sont plus bas ici. Le lien USB KV charge à ~40 MB/s vs ~55 MB/s.
+3. **Linux offre le multi-process SHARED** (refusé par la pile Windows), une thermique bien meilleure (29.8 vs 41.6 °C) et zéro throttle.
+4. **Pièges Linux découverts et corrigés** (détail runbook §8-§9) : `resource_tracker` shm (attachant qui unlinkait le segment du créateur), coalescence TCP loopback (test WS), portage `taskkill`→`pkill` de 6 benches, garde « port déjà en écoute » (serveur résiduel = résultats silencieusement faux), `_tmp/` manquant + callback `on_done(completion_info=...)` pyhailort 5.5.0 (embeddings u8).
+5. **Stabilité module** : 1 wedge MCU (pluie de SIGKILL sur workers) + 2 drops bus physiques — échelle de récupération documentée runbook §9 (toggle `authorized` → reset xHCI → replug physique).
+
+#### Rectification 2.3 (embeddings UINT8)
+La conclusion Windows (« UINT8 n'est pas en cause ; handoff USB suspecté ») est **remplacée** : le crash des phases u8 venait d'un bug de signature de callback — pyhailort 5.5.0 appelle `callback(completion_info=...)` par mot clé, le bench définissait `on_done(ci)` positionnel → TypeError → abort. Fixé (`bench_embed_native.py`, commit 2027-01-01) : les phases u8 aboutissent, **u8 async est le mode le plus rapide** (minilm 247.7 ch/s vs f32 169.9, +46 %), cosinus vs FLOAT32 = 1.0 sur les deux modèles. L'UINT8 natif est donc validé, pas infirmé.
 
 ### 4.2 Stabilité thermique et horloge (`TI HD3SS3220`) — ✅ FAIT (2027-01-01)
 - **Endurance 12 min** (`bench/bench_thermal_endurance.py`, serveur réel + 3 threads clients chat/upscale/STT) : 459 requêtes, **0 erreur, 0 déconnexion**, `600 MHz` constant (négociation 3A), `41,6 °C` plate, p95 stables du début à la fin (aucun throttling, aucune dérive) → `bench/results/thermal_endurance_600mhz.json`.
@@ -97,13 +127,13 @@ Ce document recense ce qui reste à faire pour continuer à tirer le maximum de 
 |---|---|---|---|
 | **P0** | 2.2 Routage adaptatif STT (`auto`) | ✅ FAIT | Small 24,02× + Turbo 15,45× par défaut, WER inchangés |
 | **P0** | 2.1 Calibration seuil Auto-Prefix KV | ✅ FAIT | Seuils 1500/1200/1200 car. ; headline 2,04× TTFT forcé |
-| **P0** | 2.3 Benchmark `UINT8` natif embedders isolé | ✅ FAIT | UINT8 n'est pas en cause ; handoff USB suspecté ; FLOAT32 conservé |
+| **P0** | 2.3 Benchmark `UINT8` natif embedders isolé | ✅ FAIT (rectifié 2027-01-01) | Crash = bug callback pyhailort 5.5.0 (`on_done(completion_info=...)`), pas le handoff USB ; u8 async aboutit : minilm 247.7 ch/s vs f32 169.9 (+46 %), cos 1.0 — cf. §4.1 |
 | **P0** | 2.4 `apps/voice_qa.py` zéro-PyTorch | ✅ FAIT | WER 8,7 % (en_30s), torch absent du chemin NPU |
 | **P0** | 2.5 Tests sans `ResourceWarning` + `preflight` | ✅ FAIT | 117/117, 0 warning, preflight locale-proof |
 | **P1** | 3.1 `SigLIP-2` texte + recherche multimodale | ✅ FAIT | top-1/top-5 100 %, tours alignées HF (0,97-1,00 / 0,90-0,93) |
 | **P1** | 3.4 Benchmark HTTP `upscale` + format sortie | ✅ FAIT | JPEG q95 : -42 % e2e, -85 % payload ; `out_format` + stages |
 | **P1** | 3.2 `Gemma-4 E2B` direct HN | ⏸ BLOQUÉ | licence HF + Docker DFC (Arnaud) |
 | **P1** | 3.3 Repros HailoRT `0xC0000409` | ✅ SCRIPTS PRÊTS | non reproduits en iso ; non publiés (accord requis) |
-| **P2** | 4.1 Campagne Linux M1–M3 | ⏸ BLOQUÉ | module actuellement sur Windows |
+| **P2** | 4.1 Campagne Linux M1–M3 | ✅ FAIT (2027-01-01) | 10 Gbps confirmés, SHARED 1/2/4 procs, soak drift -0.38 %, 8 unlocks validés — synthèse §4.1 |
 | **P2** | 4.2 Endurance thermique `600 MHz` | ✅ FAIT | 12 min, 459 req, 0 erreur, 600 MHz constant, 41,6 °C |
 | **P2** | 4.3 Watchdog USB (optionnel) | ⏸ EN ATTENTE | décision utilisateur |
