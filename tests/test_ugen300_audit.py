@@ -1097,9 +1097,14 @@ class TestWsLive(unittest.TestCase):
             if not chunk:
                 raise ConnectionError("no handshake reply")
             buf += chunk
-        self.assertIn(b"101", buf.split(b"\r\n")[0])
+        head, _, rest = buf.partition(b"\r\n\r\n")
+        self.assertIn(b"101", head.split(b"\r\n")[0])
         from ugen300.ws import accept_key
-        self.assertIn(accept_key(key).encode(), buf)
+        self.assertIn(accept_key(key).encode(), head)
+        # Linux loopback coalesces the handshake reply and the server's first frame
+        # ("ready") into a single TCP segment; keep those bytes so _recv_json can
+        # consume them (discarding them made the test hang on Linux, 2027-01-01).
+        self._ws_surplus = rest
         return s
 
     def _send(self, s, text):
@@ -1115,6 +1120,15 @@ class TestWsLive(unittest.TestCase):
         masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
         s.sendall(header + mask + masked)
 
+    def _recv(self, s, n):
+        """recv() that first drains bytes coalesced with the WebSocket handshake."""
+        surplus = getattr(self, "_ws_surplus", b"")
+        if surplus:
+            take = surplus[:n]
+            self._ws_surplus = surplus[n:]
+            return take
+        return s.recv(n)
+
     def _recv_json(self, s, want_event=None, timeout_s=120):
         import json as _json
         import struct as _struct
@@ -1122,19 +1136,19 @@ class TestWsLive(unittest.TestCase):
         s.settimeout(timeout_s)
         h = b""
         while len(h) < 2:
-            c = s.recv(2 - len(h))
+            c = self._recv(s, 2 - len(h))
             if not c:
                 return None
             h += c
         opcode = h[0] & 0x0F
         length = h[1] & 0x7F
         if length == 126:
-            length = _struct.unpack(">H", s.recv(2))[0]
+            length = _struct.unpack(">H", self._recv(s, 2))[0]
         elif length == 127:
-            length = _struct.unpack(">Q", s.recv(8))[0]
+            length = _struct.unpack(">Q", self._recv(s, 8))[0]
         payload = b""
         while len(payload) < length:
-            payload += s.recv(length - len(payload))
+            payload += self._recv(s, length - len(payload))
         if opcode == 9:  # ping from server: reply pong then keep reading
             s.sendall(bytes([0x8A, len(payload)]) + payload)
             return self._recv_json(s, want_event, timeout_s)

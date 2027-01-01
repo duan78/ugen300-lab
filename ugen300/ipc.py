@@ -60,6 +60,24 @@ class PayloadArena:
             # attach: size is taken from the existing mapping (creator keeps it alive)
             self._shm = cls(create=False, name=name)  # type: ignore[assignment]
             self._buf = memoryview(self._shm.buf)
+            # POSIX resource_tracker: the SharedMemory constructor REGISTERs the
+            # segment with *this process's* tracker daemon. If this (attaching)
+            # process later dies — e.g. a worker killed during a model swap — that
+            # daemon shm_unlink()s the segment out from under the still-alive
+            # creator (observed on Linux 2027-01-01: /dev/shm/psm_* vanished on
+            # worker death, the next worker's attach failed with FileNotFoundError
+            # and every image request fell back to an empty base64 decode).
+            # An attacher must not hold a cleanup claim on someone else's segment,
+            # so we unregister immediately; the creator keeps its own registration
+            # and the segment is still cleaned up when the creator dies.
+            if os.name != "nt":
+                try:
+                    from multiprocessing import resource_tracker
+                    resource_tracker.unregister(
+                        getattr(self._shm, "_name", None) or self._shm.name,
+                        "shared_memory")
+                except Exception:  # noqa: BLE001
+                    pass
         self.name = self._shm.name
         self.size = self._shm.size
 

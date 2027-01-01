@@ -205,6 +205,8 @@ de GB, `.gitignore` denylist). Les `*_linux.json` ne touchent aucun fichier Wind
 | éditer un script bash en cours d'exécution | interdit (offsets corrompus) — écrire un nouveau script |
 | mock | la variable est `MOCKUGEN=1` (PAS `UGEN_MOCK`) — sinon un bench ouvre un vrai VDevice |
 | ort avant hailo | importer `onnxruntime` avant `hailo_platform` (les scripts du repo le font déjà) |
+| resource_tracker POSIX : un process qui ATTACHE un segment shared_memory l'enregistre dans SON tracker ; à sa mort, le tracker `shm_unlink()` le segment du créateur (vitima : `/dev/shm/psm_*` disparaît au restart d'un worker → attach `FileNotFoundError` → requêtes image en fallback base64 vide → `UnidentifiedImageError` 400). | corrigé dans `ugen300/ipc.py` : l'attacher appelle `resource_tracker.unregister()` immédiatement après l'attach (2027-01-01) |
+| test WS `test_ws_live_phases_mock` : le loopback Linux coalesce la réponse handshake + la frame `ready` dans un même segment TCP ; l'ancien test avalait les deux et jettait le surplus → hang 120 s sur `ready` | corrigé dans `tests/test_ugen300_audit.py` : le surplus est conservé (`_ws_surplus`) et drainé par `_recv` (2027-01-01) |
 
 ## 9. Si le module se fige
 
