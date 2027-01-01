@@ -8,6 +8,7 @@ torch/transformers otherwise.
 """
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -17,11 +18,31 @@ from .device import ROOT
 
 DEFAULT_HEF = ("custom_models/_downloads/ms_marco_reranker/build/"
                "ms_marco_reranker.hef")
+BATCHED_HEF = ("custom_models/_downloads/ms_marco_reranker/build/"
+               "ms_marco_reranker_b8.hef")
 DEFAULT_TABLES = ROOT / "custom_models" / "embed_tables" / "ms_marco_reranker_tables.npz"
 DEFAULT_TOKENIZER = ROOT / "custom_models" / "embed_tables" / "ms_marco_reranker_tokenizer.json"
 DEFAULT_MODEL_ID = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 MAX_LEN = 128
 HEADS = 12
+BATCH = 8
+
+
+def resolve_rerank_hef(root: Path = ROOT) -> tuple[Path, int]:
+    """(hef_path, batch) for the reranker: the batch-8 HEF when present, the base one otherwise.
+
+    Env override UGEN_RERANK_BATCH: "0" forces the base HEF, "1" requires the batched one.
+    """
+    base = root / DEFAULT_HEF
+    b8 = root / BATCHED_HEF
+    env = os.environ.get("UGEN_RERANK_BATCH")
+    if env == "0":
+        return base, 1
+    if env == "1":
+        return b8, BATCH
+    if b8.exists():
+        return b8, BATCH
+    return base, 1
 
 
 def export_reranker_tables(
@@ -57,18 +78,27 @@ def export_reranker_tables(
 class NpuReranker:
     def __init__(
         self,
-        hef_path: Path | str = DEFAULT_HEF,
+        hef_path: Path | str | None = None,
         model_id: str = DEFAULT_MODEL_ID,
         device=None,
         tables_npz: Path | str = DEFAULT_TABLES,
         tokenizer_json: Path | str = DEFAULT_TOKENIZER,
+        batched: str = "auto",
     ) -> None:
         self.mock = device is not None and getattr(device, "mock", False)
         self.zero_pt = False
+        self.batch = 1
+        self.hef_name = "ms_marco_reranker"
         if self.mock:
             return  # CI stub: no tokenizer/HF download, no VDevice
 
+        if hef_path is None or batched == "auto":
+            hef_path, self.batch = resolve_rerank_hef()
+        else:
+            hef_path = Path(hef_path)
+            self.batch = BATCH if "b8" in Path(hef_path).stem else 1
         self.hef_path = Path(hef_path)
+        self.hef_name = self.hef_path.stem
         self._cm = None
         if not self.hef_path.exists():
             self.mock = True
@@ -128,7 +158,8 @@ class NpuReranker:
             )
             self._pool.append((b, hb, mb, ob))
 
-    def _prepare_pair(self, q: str, p: str) -> tuple[np.ndarray, np.ndarray]:
+    def _features(self, q: str, p: str) -> tuple[np.ndarray, np.ndarray]:
+        """Per-pair [MAX_LEN,384] embeddings + [MAX_LEN,HEADS*MAX_LEN] mask (batch dropped)."""
         if self.zero_pt:
             enc = self._ftok.encode(q, p)
             ids = np.asarray(enc.ids, dtype=np.int64)[:MAX_LEN]
@@ -142,11 +173,33 @@ class NpuReranker:
                            max_length=MAX_LEN, return_tensors="pt")
             with torch.no_grad():
                 e = self.emb(input_ids=enc["input_ids"],
-                             token_type_ids=enc.get("token_type_ids")).numpy()
+                             token_type_ids=enc.get("token_type_ids")).numpy()[0]
             m1 = enc["attention_mask"][0].numpy().astype(np.float32)
         m2 = np.where(m1[None, :] > 0.5, 0.0, -30.0).astype(np.float32)
         mflat = np.broadcast_to(m2[None, :, None, :], (1, MAX_LEN, HEADS, MAX_LEN))
+        return (np.ascontiguousarray(e.reshape(MAX_LEN, 384), np.float32),
+                np.ascontiguousarray(mflat.reshape(MAX_LEN, HEADS * MAX_LEN), np.float32))
+
+    def _prepare_pair(self, q: str, p: str) -> tuple[np.ndarray, np.ndarray]:
+        e, mflat = self._features(q, p)
         return e.reshape(self.h_in.shape), mflat.reshape(self.m_in.shape)
+
+    def _score_batch(self, q: str, docs: list[str]) -> list[float]:
+        """Score docs in chunks of `self.batch` pairs per inference (padded by duplication)."""
+        out_scores: list[float] = []
+        for i in range(0, len(docs), self.batch):
+            chunk = list(docs[i: i + self.batch])
+            n_real = len(chunk)
+            if n_real < self.batch:
+                chunk = chunk + [chunk[0]] * (self.batch - n_real)
+            feats = [self._features(q, d) for d in chunk]
+            h = np.stack([f[0] for f in feats]).reshape(self.h_in.shape)
+            m = np.stack([f[1] for f in feats]).reshape(self.m_in.shape)
+            self.b.input(self.h_in.name).set_buffer(np.ascontiguousarray(h, np.float32))
+            self.b.input(self.m_in.name).set_buffer(np.ascontiguousarray(m, np.float32))
+            self.cm.run([self.b], 10000)
+            out_scores.extend(self.out.reshape(self.batch, -1)[:, 0].tolist()[:n_real])
+        return out_scores
 
     def _embed_numpy(self, input_ids: np.ndarray, token_type_ids: np.ndarray) -> np.ndarray:
         pos = np.arange(len(input_ids), dtype=np.int64)
@@ -187,8 +240,18 @@ class NpuReranker:
         self._run_pair(q, p)
         return float(self.out.reshape(-1)[0])
 
+    @property
+    def model_name(self) -> str:
+        return self.hef_name
+
     def rank(self, q: str, docs: list[str], top_n: Optional[int] = None) -> list[dict]:
-        scored = [{"index": i, "score": round(self.score(q, d), 4)} for i, d in enumerate(docs)]
+        if self.mock:
+            scored = [{"index": i, "score": round(self.score(q, d), 4)} for i, d in enumerate(docs)]
+        elif self.batch > 1:
+            scored = [{"index": i, "score": round(float(s), 4)}
+                      for i, s in enumerate(self._score_batch(q, docs))]
+        else:
+            scored = [{"index": i, "score": round(self.score(q, d), 4)} for i, d in enumerate(docs)]
         scored.sort(key=lambda x: -x["score"])
         return scored[:top_n] if top_n else scored
 

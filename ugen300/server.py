@@ -842,6 +842,17 @@ def _worker_main(
                 stt_note = getattr(tr, "backend", "npu-hybrid")
             except Exception as e:  # noqa: BLE001
                 stt_note = f"stt init failed: {type(e).__name__}: {str(e)[:120]}"
+        if reranker is None and os.environ.get("UGEN_PRELOAD_RERANK", "1") != "0":
+            # perf: preload the reranker at worker start (the lazy path taxed the first
+            # /v1/rerank with the configure); no HEF on disk -> stays lazy as before
+            try:
+                from .rerank import NpuReranker
+                rr = NpuReranker(device=dev)
+                if not rr.mock:
+                    reranker = rr
+            except Exception as e:  # noqa: BLE001
+                print(f"[worker] reranker preload skipped: {type(e).__name__}: {str(e)[:120]}",
+                      file=sys.stderr, flush=True)
         send({
             "event": "ready",
             "model": engine.model_name if engine else None,
@@ -1052,11 +1063,11 @@ def _worker_main(
                     docs = [str(d) for d in (req.get("documents") or [])]
                     top_n = int(req.get("top_n") or 0)
                     if reranker is None:
-                        from .rerank import DEFAULT_HEF, NpuReranker
+                        from .rerank import NpuReranker
 
-                        reranker = NpuReranker(ROOT / DEFAULT_HEF, device=dev)
+                        reranker = NpuReranker(device=dev)  # auto: b8 HEF when present, base otherwise
                     res = {"results": reranker.rank_async(q, docs, top_n or None, depth=8),
-                           "model": "ms_marco_reranker"}
+                           "model": reranker.model_name}
                     if reranker.mock:
                         res["mock"] = True
                     send({"event": "rerank", **res})

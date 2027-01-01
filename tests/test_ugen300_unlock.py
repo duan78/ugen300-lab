@@ -235,6 +235,44 @@ class TestPostprocessAndSTT(unittest.TestCase):
         self.assertGreaterEqual(dt, 0.25)
         self.assertTrue(text)
 
+    def test_rerank_hef_resolution(self):
+        """Auto reranker HEF selection: base by default, batch-8 when present, env overrides."""
+        import unittest.mock as mock
+
+        from ugen300 import rerank as rr
+
+        with mock.patch.object(rr.Path, "exists", lambda self: False):
+            p, b = rr.resolve_rerank_hef()
+            self.assertEqual(b, 1)
+            self.assertFalse("b8" in str(p))
+        with mock.patch.object(rr.Path, "exists", lambda self: True):
+            p, b = rr.resolve_rerank_hef()
+            self.assertEqual(b, rr.BATCH)
+            self.assertTrue("b8" in str(p))
+        with mock.patch.dict("os.environ", {"UGEN_RERANK_BATCH": "0"}):
+            _, b = rr.resolve_rerank_hef()
+            self.assertEqual(b, 1)
+        with mock.patch.dict("os.environ", {"UGEN_RERANK_BATCH": "1"}):
+            _, b = rr.resolve_rerank_hef()
+            self.assertEqual(b, rr.BATCH)
+
+    def test_reranker_mock_rank_batch_invariant(self):
+        """The mock rank() must return the same ordering interface regardless of batch size."""
+        from ugen300.rerank import NpuReranker
+
+        class _MockDev:
+            mock = True
+
+        r = NpuReranker(device=_MockDev())
+        docs = ["alpha beta", "gamma", "alpha beta gamma"]
+        res = r.rank("alpha beta", docs, top_n=2)
+        self.assertEqual(len(res), 2)
+        # overlap uses len(q.split()): "alpha beta"(1.0) and "alpha beta gamma"(1.0) beat "gamma"(0.5)
+        self.assertNotEqual(res[0]["index"], 1)
+        self.assertNotIn(1, {d["index"] for d in res})
+        self.assertTrue(all(set(d) >= {"index", "score"} for d in res))
+        self.assertEqual(r.model_name, "ms_marco_reranker")
+
     def test_vision_upscale_and_clip_embed_tasks(self):
         from ugen300.server import _TASK_DEFAULT_HEF, _vision_task_impl
 

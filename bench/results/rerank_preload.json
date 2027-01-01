@@ -1,0 +1,26 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "model": "Llama3.2-1B-Instruct",
+  "preload": "UGEN_PRELOAD_RERANK=1 (default) - configure paid at worker start",
+  "n_docs": 4,
+  "calls": [
+    {
+      "call": 1,
+      "ms": 163.4,
+      "model": "ms_marco_reranker",
+      "top_index": 0,
+      "top_score": 4.6204
+    },
+    {
+      "call": 2,
+      "ms": 168.6,
+      "model": "ms_marco_reranker",
+      "top_index": 0,
+      "top_score": 4.6204
+    }
+  ],
+  "first_call_ms": 163.4,
+  "warm_call_ms": 168.6,
+  "expected_top_index": 0
+}
