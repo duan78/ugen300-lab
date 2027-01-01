@@ -278,12 +278,12 @@ reconnecter et relancer le bench.
 
 ## Checklist express
 
-- [ ] Windows : tree propre, tout poussé, module débranché proprement
-- [ ] Box : `git pull`, venv OK (`hailo_platform` + ort + ct2 importables), requirements à jour
-- [ ] `preflight.sh` OK + `usb_autosuspend_off.sh`
-- [ ] `unittest` → 117 OK
-- [ ] Assets présents (§4) — copie scp / download_models.sh si besoin
-- [ ] `run_m1_m3.sh --minutes 10` → 3 JSON (usb_link, multiprocess, soak_power)
-- [ ] Unlocks `_linux` : STT ×2, auto-prefix ×2, upscale, SigLIP ×2, voice_qa, endurance
-- [ ] `git add` + commit + push
-- [ ] Retour Windows : replug, preflight, `git pull`, synthèse comparative
+- [x] Windows : tree propre, tout poussé, module débranché proprement *(fait 2027-01-01)*
+- [x] Box : `git pull`, venv OK (`hailo_platform` + ort + ct2 importables), requirements à jour
+- [x] `preflight.sh` OK + `usb_autosuspend_off.sh` *(revérifié 2027-01-01 : PREFLIGHT OK, autosuspend -1)*
+- [x] `unittest` → 117 OK *(117/117 en 45 s, après tous les correctifs de la session)*
+- [x] Assets présents (§4) — régénérés sur la box (exports ORT small+turbo, tables SigLIP + embed minilm/e5) plutôt que scp
+- [x] `run_m1_m3.sh --minutes 10` → 3 JSON (usb_link, multiprocess, soak_power) *(commit 2dfcdf5)*
+- [x] Unlocks `_linux` : STT ×2, auto-prefix ×2, upscale, SigLIP ×2, voice_qa, endurance *(+ embeddings A/B en bonus, 2a539b4)*
+- [x] `git add` + commit + push *(à chaque étape, synthèse §4.1 REMAINING_WORKSTREAMS — 063d779)*
+- [ ] Retour Windows : replug, preflight, `git pull`, synthèse comparative *(physique — Arnaud ; la synthèse comparative est déjà écrite dans REMAINING_WORKSTREAMS §4.1)*
