@@ -1,0 +1,26 @@
+{
+  "status": "verdict: level-2 collapses on-module",
+  "date": "2027-01-01",
+  "model": "mobilenetv4_conv_small.e2400_r224_in1k (DFC 5.5.0, hailo10h)",
+  "e7_experiment": {
+    "level_2_gpu_t4": {
+      "compile": "OK (optimize GPU 10 min, HEF 3.6 MB in 88 s on T4)",
+      "emulator_stages_1_2": "128/128",
+      "emulator_stage_3_quantized": "interrupted at 60/128 (OOM-prone init)",
+      "on_module_same_class": "0/128",
+      "float_mean_top1_margin": 1.46
+    },
+    "level_1_control_same_session": {
+      "on_module_same_class": "89/128",
+      "margin": 1.46
+    },
+    "level_2_cpu_historical": "1/128",
+    "invocation": "check_hef.py --hef <hef> --onnx <onnx> --images coco_val2017/val2017 --n 128 (ImageNet mean defaults)"
+  },
+  "conclusion": "DFC 5.5.0 optimization level 2 (fine-tune) COLLAPSES quantized accuracy on-module (0/128 vs 89/128 level 1) despite clean float emulator stages — same emulator-vs-silicon divergence class as E2 (0.84 emu / 0.18 module) and L3 (per-layer drift). Levels 3/4 (AdaRound) sit on the same quantization flow => the GPU-cloud quantization-grade path is CLOSED on DFC 5.5.0 short of a compiler fix. Value: 4th data point for the forum report.",
+  "artifacts": {
+    "hef_l2": "custom_models/_downloads/mobilenetv4_conv_small/build_e7_l2/ (git-ignored)",
+    "session": "Google Colab T4 ugen300-dfc-e7, total cost 1.91 CU (released)",
+    "procedure": "scripts/e7_colab/README.md"
+  }
+}
