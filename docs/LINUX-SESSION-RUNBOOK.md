@@ -184,7 +184,8 @@ mv bench/results/voice_qa.json bench/results/voice_qa_linux.json
 #    (les tables .npz sont gitignorées ; ~22 MB minilm + ~178 MB e5, depuis le cache HF)
 .venv/bin/python -c "from ugen300.cli import main; import sys; sys.argv=['x','export-embed','sentence-transformers/all-MiniLM-L6-v2','custom_models/embed_tables/minilm_l6_v2_tables.npz','custom_models/embed_tables/minilm_l6_v2_tokenizer.json']; main()"
 .venv/bin/python -c "from ugen300.cli import main; import sys; sys.argv=['x','export-embed','intfloat/multilingual-e5-small','custom_models/embed_tables/multilingual_e5_small_tables.npz','custom_models/embed_tables/multilingual_e5_small_tokenizer.json']; main()"
-.venv/bin/python bench/bench_embed_native.py    # écrit bench/results/embed_native_uint8_ab.json
+.venv/bin/python bench/bench_embed_native.py    # écrit TOUJOURS bench/results/embed_native_uint8_ab.json
+# → sur la box : cp vers embed_native_uint8_ab_linux.json puis git checkout de l'original Windows
 # NB : le runbook citait benchmark_embedding_batch.py --save — script mort (il charge l'e5 via
 # hailo_platform.genai.LLM → HAILO_NOT_FOUND(61), cassé déjà côté Windows). Le vrai bench est
 # bench_embed_native.py. Phases UINT8 = un subprocess par phase (2.3 : F32+UINT8 dans le même

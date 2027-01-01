@@ -211,9 +211,13 @@ def child() -> None:
             sub = done = 0
             errs: list[BaseException] = []
 
-            def on_done(ci):
-                if ci is not None and ci.exception is not None:
-                    errs.append(ci.exception)
+            def on_done(completion_info=None, **_kw):
+                # pyhailort 5.5.0 appelle le callback par MOT CLÉ : callback(completion_info=...)
+                # (pyhailort.py callback_wrapper) — l'ancienne signature positionnelle on_done(ci)
+                # levait TypeError → abort (rc -6). Les phases u8 n'avaient jamais abouti (ni Windows
+                # 0xC0000409, ni Linux).
+                if completion_info is not None and completion_info.exception is not None:
+                    errs.append(completion_info.exception)
 
             while done < len(items):
                 while sub < len(items) and len(q) < a.depth:
