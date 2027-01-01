@@ -58,10 +58,10 @@ Stock Hailo gives you the driver/runtime (HailoRT), a model zoo of precompiled H
 | **Whisper-Small STT (EN+FR)** | HF/PyTorch decode hybrid: `3.4–4.9× RT`, WER FR 11–21 % | split pipeline: NPU `b00_05` + ORT INT8 tail + CTranslate2, **`25.0× RT`** best / **`24.0× RT`** adaptive default, WER `9.7 %` mean — **0 PyTorch in the hot path** | **×5–7** | `stt_server_npu_ort_ct2.json` · `stt_server_auto_small.json` |
 | **Whisper-Large-v3-Turbo STT** | PyTorch-tail hybrid `3.0–4.2× RT` (community chunked HEFs) | NPU `b00_15` + ORT INT8 `b16–31` + CT2: **`15.5× RT` auto / `15.2×` pipelined**, WER `7.07 %` mean, short clips batch-routed (9.7–10.4× vs 8.9–9.9× pipelined) | **×3.7** | `stt_server_npu_turbo_ct2.json` · `stt_server_auto_turbo.json` |
 | **RAG embeddings** | PyTorch/transformers on host: `13–16 chunks/s`, ~10 s init | NPU + npz tables, native UINT8: **`246.9 chunks/s`** (`×1.35` over FLOAT32, cos 1.0), `0.70 s` load, cos `0.959` (e5: `0.988`) | **×15+** | `unlock_embed_zero_pt.json` · `embed_native_uint8_ab.json` |
-| **Reranker** | HF torch load `6.9 s` | zero-PyTorch NPU body: **`0.4 s` load (`17×`)**, `36.5 ms/doc` | **×17 load** | `rerank_async_unlock.json` |
-| **OCR pipeline** | sync FLOAT32: `2 132 ms`/invoice | async + native UINT8 I/O: **`967 ms`** | **×2.2** | `ocr_async_unlock.json` |
+| **Reranker** | HF torch load `6.9 s` | zero-PyTorch NPU body: **`0.4 s` load (`17×`)**, `36.5 ms/doc`; preloaded at worker start (`UGEN_PRELOAD_RERANK`): first `/v1/rerank` **`163 ms`** | **×17 load, no first-call tax** | `rerank_async_unlock.json` · `rerank_preload.json` |
+| **OCR pipeline** | sync FLOAT32: `2 132 ms`/invoice | async + native UINT8 I/O: `967 ms`; **full-canvas v6 det: `246 ms` warm (`×4.0` vs tiled, 24 vs 17 regions)** | **×8.7 total** | `ocr_async_unlock.json` · `ocr_full_det.json` |
 | **Image upscale (SPANF ×4, HTTP e2e)** | PNG base64 response: `262.6 ms`, 5.07 MB | `out_format=jpeg`: **`153.1 ms`, 0.74 MB** (NPU infer itself: 109.6 ms / 15 fps async4) | **×1.7 e2e, −85 % payload** | `upscale_http.json` |
-| **Repeated system-prompt TTFT** | full re-prefill every request (`695 ms` TTFT, and the naive KV route **loses** 0.6 s total on short prompts) | **calibrated per-model auto-prefix** (1500/1200/1200 chars): TTFT **`340 ms` (`2.04×`)** when it wins, disabled when it doesn't | **×2.04 TTFT, never worse total** | `auto_prefix_kv.json` · `auto_prefix_kv_calibration.json` |
+| **Repeated system-prompt TTFT** | full re-prefill every request (`695 ms` TTFT, and the naive KV route **loses** 0.6 s total on short prompts) | **calibrated per-model auto-prefix** (1500/1200/1200 chars): TTFT **`340 ms` (`2.04×`)** when it wins; **deferred snapshot build** between requests: 2nd sighting `7976 ms` vs `10013 ms` legacy (TTFT 1693 vs ~3744 ms), 3rd sighting same clean hit — `UGEN_KV_DEFER=0` restores legacy | **×2.04 TTFT, −2.0 s on the 2nd sighting** | `auto_prefix_kv.json` · `auto_prefix_kv_calibration.json` · `kv_deferred_build.json` |
 | **KV snapshot reload (long context)** | cold prefill: Qwen3-4B `19.90 s`, Llama-1B `4.69 s` | save/load_context + zlib disk store: **`5.38 s` / `1.49 s`** | **×3.2–3.7** | `kv_snapshot_llama32_1b.json` |
 | **VLM follow-up question** | re-encode the image every turn (`1 463 ms` TTFT) | hot-image KV reuse: **`627 ms`** | **×2.35** | `vlm_embeddings_cache.json` |
 | **Vision hot loop** | sync API: yolov8s `52.9 fps`, squeezenet `570 fps` | async16 + pooled bindings: **`163.2 fps` / `1 358 fps`** | **×2.4–4.5** | `unlock_clock_sweep.json` · `async_pipeline.json` |
@@ -227,12 +227,13 @@ Full parity table (249 models): [docs/VISION-5.5.0-RERUN.md](docs/VISION-5.5.0-R
 | Multi-stream | async queue q16 | squeezenet 589→1 371 img/s (batch 8) |
 | Detection accuracy | YOLOv8m / YOLOv11m | 49–50 mAP, 26–27 ms |
 | Pose | YOLOv8s pose | 31 ms, 33 img/s |
-| OCR | PaddleOCR v5 pair, async + native UINT8 | **967 ms/invoice (2.2× over sync FLOAT32)** |
+| OCR | PaddleOCR v6 det full-canvas (544×960 native, zoo) + v5 rec UINT8 | **246 ms/invoice warm (×4.0 vs the tiled v5 det, 24 vs 17 regions)**; legacy tiled mode kept (`ocr_det=tiled`) |
+| Multi-process vision serving | `python -m ugen300.vision_shard` ×N (Linux SHARED) | K=1 20.9 fps e2e HTTP (Windows); Linux table on the box (M3: ×2.8 cumulative at K=4) |
 | Upscale | SPANF ×4 (512→2048) | 109.6 ms infer, 15 fps async4; HTTP e2e **153 ms** in JPEG |
 | Depth | Depth Anything v2 small | 58 img/s (224×224) |
 | Text embeddings (RAG) | all-MiniLM-L6-v2, native UINT8 | **247 chunks/s NPU** (+36 % vs FLOAT32, cos 1.0); custom e5-small cos 0.9886 |
 | **Multimodal search** | SigLIP-2 b/32-256, both towers on NPU | **top-1 100 %**, image 64.4 fps, text 29 ms/query |
-| LLM speed | Llama 3.2 1B | 10.3 tok/s, first token 0.35 s; French 44 % |
+| LLM speed | Llama 3.2 1B | 10.3 tok/s, first token 0.35 s; French 44 %; decode is **device-bound** (99.4 ms/token p50, host CPU 0.4–1.1 %) — `llm_decode_profile.json` |
 | LLM French compromise | Gemma4-E2B | 5.8 tok/s; French 59 % |
 | LLM French quality | Qwen3-4B | French 88 %; 2.1 tok/s; strict JSON 6/6 |
 | VLM | Qwen3-VL-2B / 4B | TTFT 1.5 s, 5 tok/s; 4B = 100 % OCR/charts/counting; follow-up TTFT **627 ms** |

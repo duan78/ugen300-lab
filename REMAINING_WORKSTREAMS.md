@@ -138,3 +138,22 @@ La conclusion Windows (« UINT8 n'est pas en cause ; handoff USB suspecté ») e
 | **P2** | 4.1 Campagne Linux M1–M3 | ✅ FAIT (2027-01-01) | 10 Gbps confirmés, SHARED 1/2/4 procs, soak drift -0.38 %, 8 unlocks validés — synthèse §4.1 |
 | **P2** | 4.2 Endurance thermique `600 MHz` | ✅ FAIT | 12 min, 459 req, 0 erreur, 600 MHz constant, 41,6 °C |
 | **P2** | 4.3 Watchdog USB (optionnel) | ⏸ EN ATTENTE | décision utilisateur |
+
+---
+
+## 6. Session perf 2027-01-02 — « quels leviers de vitesse/performances restent-ils ? » (tous traités)
+
+Suite à la revue des 7 leviers restants proposés le 2027-01-02 ; chaque item a son verdict mesuré et son JSON.
+
+| # | Levier | Verdict mesuré | Artifact |
+|---|---|---|---|
+| 1 | **KV snapshots asynchrones** | ✅ **Build différée entre requêtes** : la 2ᵉ occurrence d'un système ≥ seuil répond en prefill normal et la build (warm-up + save_context) part en thread APRÈS la réponse (hook worker `start_pending_build()` ; fallback inline dans la requête suivante) — req2 **7976 ms vs 10013 ms legacy (−2,0 s)**, TTFT 1693 vs ~3744 ms, 3ᵉ occurrence = même hit propre. Piège corrigé : le binding pybind11 ne lâche pas le GIL pendant `generate()` → spawn dans le `finally` retardait la fermeture de ~1,7 s ; `UGEN_KV_DEFER=0` = legacy | `kv_deferred_build.json`, 3 tests mock |
+| 2 | **Rerank preload + batch** | ✅ preload au démarrage worker (défaut ON) : 1ᵉʳ `/v1/rerank` **163 ms** (était : secondes) ; 🔴 **batch>1 = mur parse DFC 5.5.0** — le b8 tracé depuis le graphe b1 identique crashe le parseur de façon reproductible (`fused_standalone_ew_add` IndexError ; b4 aussi), même famille qu'E3. Exporter + script de compile conservés pour un DFC futur | `rerank_preload.json` |
+| 3 | **Tuning hôte STT (box −30 % xRT)** | ✅ **ORT intra_op=8 par défaut** : tail 17,4-17,8 ms vs 20,8-21,0 défaut (**−16 %**), 32 threads = 56,9 ms (effondrement) ; CT2 : défaut déjà optimal (explicite 16/32 perd). Knobs `UGEN_ORT_THREADS` / `UGEN_CT2_THREADS`. Bench host-only (jamais de VDevice) ; à revalider sur la box au prochain passage | `host_stt_threads.json` |
+| 4 | **Sweeps profondeur async** | ✅ **plafonds prouvés** : vision plateau depth 8-16 (déjà mesuré, `async_pipeline.json`) ; embedder u8 **plat 246-248 ch/s de depth 4 à 64** (e5 plat 21,2) → 247 ch/s = vrai plafond, depth 8 reste le défaut | `embed_depth_sweep.json` |
+| 5 | **Profilage décodage LLM** | ✅ **DEVICE-BOUND** : intervalle inter-token 99,4 ms p50 (p99 101), zéro dérive (99,5 → 97,1 ms), CPU hôte **0,4-1,1 %** du mur (0,36-1,09 ms/token) → aucun gain hôte possible sur les HEF GenAI officiels (non recompilables) | `llm_decode_profile.json` |
+| 6 | **OCR det doc-résolution** | ✅ **le HEF existe dans le zoo** (V1 le croyait absent) : `paddle_ocr_v6_small_detection` 544×960 natif téléchargé ; mode `ocr_det=full` par défaut = **1 passe det (26,2 ms) au lieu du tuilage 10 tuiles** → OCR **246 ms chaud vs 983 ms (×4,0)**, 24 vs 17 régions ; rec v5 inchangé (maillon qualité connu). Fallback tiled conservé ; HEF = asset git-ignoré (scp ou re-téléchargement zoo pour la box) | `ocr_full_det.json` |
+| 7 | **Serving vision multi-process (Linux SHARED)** | ✅ **`ugen300.vision_shard`** : shards HTTP standalone (toutes les tâches vision via `_vision_task_impl`), `ShardDispatcher` round-robin + fail-over ; Windows K=1 : **20,9 fps e2e HTTP** (~8× le chemin serveur principal sous LLM résident), K=2 refusé par la pile Windows (règle 1) et consigné ; **table 1/2/4 à prendre sur la box** (M3 a déjà mesuré 1681 fps cumulés à K=4 en bench brut) | `vision_sharded.json` |
+| 8 | **Parakeet TDT « batching »** (basse prio) | 🔴 **COMPUTE-BOUND, voie fermée** : machine à états 2 chaînes interleave = 884 ms vs 907 ms séquentiel (**2,5 %**), tokens identiques → le 12,7× (vs DoD 13×) est un vrai plafond NPU sériel ; rien côté hôte/USB | `parakeet_tdt_interleave.json` |
+
+**Chiffres README mis à jour** (OCR 246 ms, rerank 163 ms 1ᵉʳ appel, LLM device-bound, KV deferred) ; `check_readme_numbers.py` 490/490 OK ; suite complète OK (skipped=2).

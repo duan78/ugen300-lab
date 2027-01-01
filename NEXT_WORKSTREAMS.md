@@ -496,6 +496,10 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 | Whisper-Turbo en un seul HEF, ou queue 16–31 en HEF QuaRot 2-blocs | ✗ limites DFC / cos 0,049 | mémoire projet, `stt_whisper_turbo_quarot_2blk.json` |
 | `efficientformer_l1.hef` | ✗ crashe le module | README.md |
 | Recette `hailo-llm.alls` comme solution toute faite | ✗ mesurée moins bonne que la défaut sur TinyStories ; effet sur `hidden ≥ 576` jamais testé → L2 | `recipes/README.md` |
+| Accélérer le décodage LLM côté hôte | ✗ **device-bound** : 99,4 ms/token p50 (p99 101), zéro dérive, CPU hôte 0,4-1,1 % du mur de décodage (profil 2027-01-02) | `llm_decode_profile.json` |
+| Batch>1 du reranker cross-encoder | ✗ **crash parse DFC 5.5.0** : le b8 tracé depuis le graphe b1 identique tombe dans `fused_standalone_ew_add` (IndexError), b4 aussi (2 points de données 2027-01-02) ; exporter + script conservés pour un DFC futur | `custom_models/reranker/export_reranker_b8.py`, `scripts/dfc/compile_reranker_b8.sh` |
+| Profondeur async au-delà de 16 (vision) / 8 (embedder u8) | ✗ plafonds plats : vision plateau 8-16 (`async_pipeline.json`) ; embedder 246-248 ch/s de depth 4 à 64 (e5 plat 21,2) | `embed_depth_sweep.json` |
+| Interleave / batching des appels TDT Parakeet | ✗ **compute-bound** : interleave 2 chaînes = 884 vs 907 ms (2,5 %), tokens identiques → plafond NPU sériel du décodeur | `parakeet_tdt_interleave.json` |
 
 ---
 
