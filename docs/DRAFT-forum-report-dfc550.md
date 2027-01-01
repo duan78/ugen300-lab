@@ -74,7 +74,7 @@ and the per-layer drift below. Result JSON: `bench/results/e7_level2_verdict.jso
 ## Context — the same build loses accuracy per layer in LLM compile
 Same container, hailo-10h-llm-compiler pipeline, MHA LLaMA checkpoints with head_dim 64,
 SDK-NATIVE (float!) last-position logit cosine vs HF: 1 layer = 1.000, 2 layers = 0.99991,
-4 layers = 0.9967, 12 layers = 0.973. On the module (w4a8 base scope), step-0 cos falls
+4 layers = 0.9967, 12 layers = 0.973, 30 layers (SmolLM2-135M, full model) = **0.964 at float parse**. On the module (w4a8 base scope), step-0 cos falls
 0.9959 → 0.9749 → 0.9603 and greedy argmax diverges from HF already at 2 layers
 (vs TinyStories-25M coherent + near-exact on published 5.3.0 numbers).
 

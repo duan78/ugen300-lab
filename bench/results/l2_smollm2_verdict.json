@@ -1,0 +1,16 @@
+{
+  "status": "verdict: float-parse gate refuses at 30 layers \u2014 recipe path closed on DFC 5.5.0",
+  "date": "2027-01-01",
+  "experiment": "L2: apply Hailo's own LLM recipe to a full checkpoint (SmolLM2-135M-Instruct, 30 layers, hidden 576, vocab 49152; go Arnaud)",
+  "pipeline": "vendored hailo-10h-llm-compiler (lm_head-whole already fixed upstream), config retargeted, Docker ugen300_dfc CPU",
+  "results": {
+    "s1_export": "PASS 57 s \u2014 cosine vs HF 1.000000 (PyTorch reimpl + ONNX)",
+    "s2_parse": "FAIL at own gate \u2014 cosine(HF last position, HAR SDK-NATIVE float) = 0.964178 < COSINE_MIN 0.99",
+    "note": "divergence appears at the FLOAT parse, before any quantization \u2014 the Hailo recipe (step 4) never gets to act"
+  },
+  "interpretation": "Extends the L3 per-layer drift law (float parse: 1L 1.000 / 4L 0.9967 / 12L 0.973) to 30 layers (~0.964 measured). On DFC 5.5.0, LLM-compiler float fidelity collapses with depth before quantization even starts \u2014 real-size LLMs (>= 15 layers) cannot compile faithfully on this build. TinyStories-25M (4 layers) worked because it is shallow.",
+  "artifacts": {
+    "workdir": "custom_models/_downloads/smolm2_135m_l2/ (git-ignored)",
+    "log": "chain.log + s1.log"
+  }
+}
