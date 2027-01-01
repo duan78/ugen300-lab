@@ -273,6 +273,23 @@ class TestPostprocessAndSTT(unittest.TestCase):
         self.assertTrue(all(set(d) >= {"index", "score"} for d in res))
         self.assertEqual(r.model_name, "ms_marco_reranker")
 
+    def test_ort_session_thread_env(self):
+        """_ort_session honours UGEN_ORT_THREADS and runs a real host-only inference."""
+        import unittest.mock as mock
+
+        from ugen300 import transcribe as tr
+
+        with mock.patch.dict("os.environ", {"UGEN_ORT_THREADS": "4"}):
+            self.assertEqual(tr.resolve_thread_env("UGEN_ORT_THREADS", 8), 4)
+        with mock.patch.dict("os.environ", {"UGEN_ORT_THREADS": "bogus"}):
+            self.assertEqual(tr.resolve_thread_env("UGEN_ORT_THREADS", 8), 8)
+        stem = Path(__file__).resolve().parents[1] / "custom_models/_downloads/whisper_small_ort/stem.onnx"
+        if not stem.exists():
+            self.skipTest("whisper_small_ort not present")
+        sess = tr._ort_session(stem)
+        out = sess.run(None, {"mel": np.random.randn(1, 80, 1000).astype(np.float32)})
+        self.assertEqual(np.asarray(out[0]).shape[-1], 768)
+
     def test_vision_upscale_and_clip_embed_tasks(self):
         from ugen300.server import _TASK_DEFAULT_HEF, _vision_task_impl
 

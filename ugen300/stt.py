@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Optional
+import os
 import re
 import unicodedata
 
@@ -154,7 +155,16 @@ class CTranslate2WhisperDecoder:
         from tokenizers import Tokenizer
 
         self.model_dir = Path(ct2_model_dir)
-        self.model = ctranslate2.models.Whisper(str(self.model_dir), device="cpu", compute_type=compute_type)
+        # UGEN_CT2_THREADS: explicit intra threads; 0 (default) = library default, which
+        # bench_host_stt_threads.json shows is already optimal on Windows (explicit values lose)
+        threads = 0
+        try:
+            threads = max(0, int(os.environ.get("UGEN_CT2_THREADS", "0")))
+        except ValueError:
+            pass
+        kwargs = {"intra_threads": threads, "inter_threads": 1} if threads > 0 else {}
+        self.model = ctranslate2.models.Whisper(str(self.model_dir), device="cpu",
+                                                compute_type=compute_type, **kwargs)
         tok_path = self.model_dir / "tokenizer.json"
         self.tokenizer = Tokenizer.from_file(str(tok_path)) if tok_path.exists() else None
         self.sot_id = self._tok_id("<|startoftranscript|>", 50258)

@@ -15,6 +15,7 @@ through PyAV (lazy import, clear error if absent).
 from __future__ import annotations
 
 import io
+import os
 import time
 import wave
 from pathlib import Path
@@ -26,6 +27,32 @@ from .device import ROOT, UGenDevice, get_device
 
 DEFAULT_HEF = ROOT / "custom_models/_downloads/whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef"
 DEFAULT_ORT_DIR = ROOT / "custom_models/_downloads/whisper_small_ort"
+
+
+def resolve_thread_env(env_name: str, default: int) -> int:
+    """Thread count from env (0 = library default); invalid values fall back to `default`."""
+    try:
+        return max(0, int(os.environ.get(env_name, default)))
+    except (TypeError, ValueError):
+        return default
+
+
+def _ort_session(onnx_path: Path):
+    """CPUExecutionProvider session with tuned intra-op threads (perf 2027-01-02).
+
+    bench_host_stt_threads.json (Windows, 32 logical CPUs): intra_op=8 beats the library
+    default on the Whisper int8 tail (17.4 vs 20.8 ms) while 32 threads collapses (56.9 ms).
+    UGEN_ORT_THREADS=0 restores the library default.
+    """
+    import onnxruntime as ort
+
+    threads = resolve_thread_env("UGEN_ORT_THREADS", 8)
+    if threads <= 0:
+        return ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
+    so = ort.SessionOptions()
+    so.intra_op_num_threads = threads
+    so.inter_op_num_threads = 1
+    return ort.InferenceSession(str(onnx_path), so, providers=["CPUExecutionProvider"])
 DEFAULT_CT2 = ROOT / "custom_models/_downloads/fw_small_ct2"
 DEFAULT_TURBO_HEF_A = ROOT / "custom_models/_downloads/whisper_turbo_enc_chunks/b00_07/build/wturbo_enc_b00_07.hef"
 DEFAULT_TURBO_HEF_B = ROOT / "custom_models/_downloads/whisper_turbo_enc_chunks/b08_15/build/wturbo_enc_b08_15.hef"
@@ -177,8 +204,8 @@ class HybridWhisperTranscriber:
 
             self._fe = FeatureExtractor(feature_size=80, sampling_rate=16000, hop_length=160,
                                         chunk_length=30, n_fft=400)
-            self._sess_stem = ort.InferenceSession(str(stem_onnx), providers=["CPUExecutionProvider"])
-            self._sess_tail = ort.InferenceSession(str(tail_onnx), providers=["CPUExecutionProvider"])
+            self._sess_stem = _ort_session(stem_onnx)
+            self._sess_tail = _ort_session(tail_onnx)
             self._torch = None
             self._F = None
             self.hf = None
@@ -333,19 +360,18 @@ class HybridTurboEncoder:
         device: Optional[UGenDevice] = None,
         **kw,  # noqa: ARG002
     ) -> None:
-        import onnxruntime as ort
+        import onnxruntime as ort  # noqa: F401  (must precede hailo_platform: DLL init order)
         from faster_whisper.feature_extractor import FeatureExtractor
         from hailo_platform import FormatType
 
         ort_dir = Path(ort_dir)
         self._fe = FeatureExtractor(feature_size=128, sampling_rate=16000, hop_length=160,
                                     chunk_length=30, n_fft=400)
-        self._sess_stem = ort.InferenceSession(str(ort_dir / "stem.onnx"), providers=["CPUExecutionProvider"])
+        self._sess_stem = _ort_session(ort_dir / "stem.onnx")
         t1 = ort_dir / ("tail_b16_19.int8.onnx" if (ort_dir / "tail_b16_19.int8.onnx").exists() else "tail_b16_19.onnx")
         t2 = ort_dir / ("tail_b20_31.int8.onnx" if (ort_dir / "tail_b20_31.int8.onnx").exists() else "tail_b20_31.onnx")
-        self._sess_tails = [ort.InferenceSession(str(t1), providers=["CPUExecutionProvider"]),
-                            ort.InferenceSession(str(t2), providers=["CPUExecutionProvider"])]
-        self._sess_ln = ort.InferenceSession(str(ort_dir / "ln_post.onnx"), providers=["CPUExecutionProvider"])
+        self._sess_tails = [_ort_session(t1), _ort_session(t2)]
+        self._sess_ln = _ort_session(ort_dir / "ln_post.onnx")
         self.device = device or get_device()
         self._stages = []
         for hp in (Path(hef_a), Path(hef_b)):

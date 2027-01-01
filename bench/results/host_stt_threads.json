@@ -1,0 +1,30 @@
+{
+  "status": "ok",
+  "ort_rows": [
+    {
+      "threads": 0,
+      "stem_ms": 3.7,
+      "tail_ms": 21.0
+    },
+    {
+      "threads": 8,
+      "stem_ms": 3.9,
+      "tail_ms": 17.8
+    }
+  ],
+  "ct2_rows": [
+    {
+      "threads": 0,
+      "decode_ms_64tok": 46.8
+    },
+    {
+      "threads": 8,
+      "decode_ms_64tok": 44.1
+    }
+  ],
+  "best": {
+    "ort_threads": 8,
+    "ct2_threads": 8
+  },
+  "env": "UGEN_ORT_THREADS / UGEN_CT2_THREADS (0 = library default)"
+}
