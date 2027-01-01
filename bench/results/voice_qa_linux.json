@@ -1,0 +1,26 @@
+{
+  "wav": "bench/audio/en_30s.wav",
+  "llm": "Llama3.2-1B-Instruct.hef",
+  "turbo": false,
+  "transcript": "Good morning everyone. And thank you for joining the project review. you Over the past three weeks the engineering team has been testing the new sensor board. And the results are encouraging. you Power consumption dropped by 15%. you which gives us two extra days of battery life in the field. The remaining issue is the calibration step. you which still takes almost 4 minutes per unit on the production line. Manufacturing asked us to bring that under one minute before the end of the quarter. Quality assurance will start the next test campaign on Monday. you and the report is expected within 10 working days. If the results hold you We can move to the pilot build as planned. you",
+  "answer": "I can't answer this question. This is the beginning of a conversation, where you can ask the first question.\n\nWhat would you like to know?<|eot_id|>",
+  "wer": 0.087,
+  "stt": {
+    "vad_s": 0.01842873200075701,
+    "n_windows": 20,
+    "encode_s": 4.284726006999335,
+    "encode_backend": "npu-hybrid-whisper-small:ort-int8:ort-ct2",
+    "decode_s": 1.7237705890001962,
+    "ct2_load_s": 0.83,
+    "decoder": "ct2-int8",
+    "zero_pytorch": true
+  },
+  "llm_stages": {
+    "load_s": 3.168776122000054,
+    "gen_s": 3.645863953999651,
+    "tok_s": 8.5,
+    "n_tok": 31
+  },
+  "zero_pytorch_stt": true,
+  "total_s": 14.06
+}

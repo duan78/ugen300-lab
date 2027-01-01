@@ -46,6 +46,10 @@ def _read_wav16k(path: Path) -> np.ndarray:
 
 def stt_hybrid(wav_path: Path, tmp: Path, turbo: bool = False):
     """VAD + encodage NPU zéro-torch dans un enfant, décodage CT2 dans ce parent (rule 12)."""
+    # ugen300 n'est pas pip-installé dans le venv : la racine du repo doit être dans
+    # sys.path avant tout import ugen300 (ce module est lancé depuis apps/).
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
     from ugen300.stt import split_audio_smart, vad_energy_causal
 
     audio = _read_wav16k(wav_path)
