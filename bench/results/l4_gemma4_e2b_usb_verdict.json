@@ -1,0 +1,28 @@
+{
+  "status": "verdict: E2B multi-chunk does not fit the USB context table",
+  "date": "2027-01-01",
+  "setup": "12 precompiled DFC-5.4 chunk HEFs (wishlist369/gemma4-hailo10h v0.1, SHA256 OK) + host tables 5.3 GB exported from google/gemma-4-E2B-it (license accepted, HF Arnaud7513), HailoRT 5.5.0 on UGen300 USB-8G",
+  "measurements": {
+    "contexts_per_chunk": {
+      "g00": 9,
+      "g03": 9,
+      "g06": 9,
+      "g09": 9,
+      "g12": 10,
+      "g15": 11,
+      "g24": 12,
+      "g33": 8
+    },
+    "loaded_ok": 5,
+    "first_failure": "g15_tbt.hef",
+    "failure": "HAILO_RESOURCE_EXHAUSTED(81) at configure",
+    "total_contexts_needed": "~118 (12 chunks)",
+    "observed_usb_ceiling": "between 46 and 57 contexts"
+  },
+  "conclusion": "The Gemma4-E2B multi-chunk runtime targets PCIe/M.2 Hailo-10H (large context table). On the USB dongle the context-switch table exhausts at ~5/12 chunks (~46-57 contexts) — L4 (and L5 perf / L6 prefill-on-gemma / L7 4k-on-gemma) are PCIe-only as designed. USB workarounds would need recompiling wider chunks (DFC, and the HEFs are Hailo's own 5.4 work).",
+  "value": "Hardware form-factor differentiator for the README: E2B runs on PCIe Hailo-10H, NOT on the USB dongle.",
+  "artifacts": {
+    "dir": "custom_models/_downloads/gemma4_e2b/ (git-ignored, ~17 GB incl. model/)",
+    "runtime": "repos/gemma4-hailo10h"
+  }
+}
