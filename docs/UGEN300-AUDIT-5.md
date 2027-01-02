@@ -408,8 +408,11 @@ Revue ligne à ligne de l'audit n°5 sur `main @ c7942fa` : l'ensemble des piste
 Complément critique à `P-03` (`llm.py:1365-1369`) : `self.kv_cache.put(kv_key, self.save_context())` est appelé **après** la génération complète du tour 1. La clé `vlm:<model>:<img_hash>` stocke donc **Image A + Question 1 + Réponse 1** au lieu de l'image seule. Lors d'un retour ultérieur sur l'Image A (`A → B → A`) avec une nouvelle question indépendante, Question 1 et Réponse 1 fuitent silencieusement dans le contexte et consomment du budget sur la fenêtre de 2 048 tokens.
 - **Correctif** : ne mettre en cache qu'un contexte « image seule » (ou borner explicitement le cache à la session / au suivi conversationnel avec une clé `(session_id, img_hash)`), et rendre la sauvegarde opt-in (`cache_image_kv=False` par défaut tant que le coût `save_context()` de ~0,9 s n'est pas amorti).
 
-### S-25 · Garde-fou `P-01` : concurrence `npu-genai` (`Speech2Text`) ∥ `LLMEngine` à sonder sur métal — P1 📖 🔬
-Dans `P-01`, déplacer `stt_encode` / `stt_encode_stream` (`InferModel` non-GenAI) sur un executeur `stt_exec` séparé est sûr. En revanche, `NativeSpeech2TextTranscriber` (`npu-genai`) utilise `hailo_platform.genai.Speech2Text` (pile GenAI HRPC). Avant d'autoriser `npu-genai` en parallèle de `genai_exec`, exécuter une **sonde métal** `LLM.generate()` ∥ `Speech2Text.generate_all_segments()` : si HailoRT sérialise mal ou lève `HAILO_INVALID_OPERATION`, router `npu-genai` sur `genai_exec` tout en gardant `stt_encode*` sur `stt_exec`.
+### S-25 · Garde-fou `P-01` : concurrence `npu-genai` (`Speech2Text`) ∥ `LLMEngine` — **VALIDÉ SUR MÉTAL** ✅
+Sonde exécutée le 2027-01-02 sur ASUS UGen300 (`Llama3.2-1B-Instruct` ∥ `npu-genai:Whisper-Small`, 2 s PCM, même `VDevice`, `time.sleep(0.2)` entre départs) :
+- `s2t`: `ok: true`, `1662.4 ms` (`npu-genai:Whisper-Small`)
+- `llm`: `ok: true`, `3842.9 ms` (`30` chars)
+Conclusion : **aucune erreur `HAILO_INVALID_OPERATION`** — `stt_exec(max_workers=1)` (`P-01`) est sûr à la fois pour `stt_encode*` et pour `npu-genai`.
 
 ### S-26 · `/v1/vision/infer` et `/v1/vlm/analyze` : support `multipart/form-data` manquant — P1 📖
 `server.py:3040-3100` accepte désormais `Content-Type: image/*` (paramètres en query string) et JSON (`image_b64`), mais pas encore `multipart/form-data` (`file` + champs `task`, `question`, `hef`, `preset`, `score_thresh`), qui est le standard des formulaires navigateur (`FormData`) et de `curl -F`.

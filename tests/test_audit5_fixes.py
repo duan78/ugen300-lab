@@ -174,6 +174,50 @@ class TestAudit5Server(unittest.TestCase):
             r3 = conn.getresponse()
             self.assertEqual(r3.status, 200)
             self.assertTrue(json.loads(r3.read())["ok"])
+
+            # D-03: /v1/tokenize and /v1/completions
+            conn.request("POST", "/v1/tokenize", body=json.dumps({"text": "hello world hailo"}).encode(),
+                         headers={"Authorization": "Bearer secret-test-key", "Content-Type": "application/json"})
+            rt = conn.getresponse()
+            dt = json.loads(rt.read())
+            self.assertEqual(rt.status, 200)
+            self.assertEqual(dt["count"], 3)
+
+            conn.request("POST", "/v1/completions", body=json.dumps({"prompt": "def add(a, b):", "max_tokens": 8}).encode(),
+                         headers={"Authorization": "Bearer secret-test-key", "Content-Type": "application/json"})
+            rc = conn.getresponse()
+            dc = json.loads(rc.read())
+            self.assertEqual(rc.status, 200)
+            self.assertEqual(dc["object"], "text_completion")
+
+            # S-21: unknown task -> 400, missing model on swap -> 400
+            conn.request("POST", "/v1/vision/infer", body=json.dumps({"task": "bogus_task"}).encode(),
+                         headers={"Authorization": "Bearer secret-test-key", "Content-Type": "application/json"})
+            rb = conn.getresponse()
+            rb.read()
+            self.assertEqual(rb.status, 400)
+
+            conn.request("POST", "/v1/swap", body=json.dumps({}).encode(),
+                         headers={"Authorization": "Bearer secret-test-key", "Content-Type": "application/json"})
+            rs = conn.getresponse()
+            rs.read()
+            self.assertEqual(rs.status, 400)
+
+            # S-26: multipart/form-data on /v1/vision/infer and /v1/multimodal/embed
+            import cv2
+            img = np.full((32, 32, 3), 90, dtype=np.uint8)
+            _, png = cv2.imencode(".png", img)
+            mp = (
+                b"--MPB\r\nContent-Disposition: form-data; name=\"task\"\r\n\r\ndetect\r\n"
+                b"--MPB\r\nContent-Disposition: form-data; name=\"file\"; filename=\"t.png\"\r\n"
+                b"Content-Type: image/png\r\n\r\n" + png.tobytes() + b"\r\n--MPB--\r\n"
+            )
+            conn.request("POST", "/v1/vision/infer", body=mp,
+                         headers={"Authorization": "Bearer secret-test-key", "Content-Type": "multipart/form-data; boundary=MPB"})
+            rm = conn.getresponse()
+            dm = json.loads(rm.read())
+            self.assertEqual(rm.status, 200)
+            self.assertEqual(dm["task"], "detect")
             conn.close()
         finally:
             if server is not None:

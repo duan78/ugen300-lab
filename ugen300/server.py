@@ -1110,6 +1110,8 @@ def _worker_main(
     import concurrent.futures as _cf
     genai_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-genai")
     infer_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-infer")
+    # P-01 (validated on metal by S-25: Llama3.2-1B || Whisper-Small both ok:true on same VDevice)
+    stt_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-stt")
 
     def send(obj: dict[str, Any], req_id: Any = None) -> None:
         if req_id is not None:
@@ -1209,6 +1211,51 @@ def _worker_main(
                         send({"event": "clock", "ok": ok, "nnc_mhz": mhz}, req_id)
                 except Exception as e:  # noqa: BLE001
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+            elif cmd == "tokenize":
+                # D-03: expose token count / ids for 2048-token budget planning
+                if engine is None:
+                    send({"event": "error", "error": "no LLM model loaded"}, req_id)
+                else:
+                    text = str(req.get("text") or "")
+                    try:
+                        if dev.mock:
+                            toks = list(range(max(1, len(text.split())))) if text.strip() else []
+                        elif hasattr(engine, "_llm") and hasattr(engine._llm, "tokenize"):
+                            toks = [int(t) for t in engine._llm.tokenize(text)]
+                        elif hasattr(engine, "_vlm") and hasattr(engine._vlm, "tokenize"):
+                            toks = [int(t) for t in engine._vlm.tokenize(text)]
+                        else:
+                            toks = []
+                        send({"event": "tokens", "tokens": toks, "count": len(toks)}, req_id)
+                    except Exception as e:  # noqa: BLE001
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+            elif cmd == "complete":
+                # D-03: raw completion / FIM endpoint
+                if engine is None or engine_type != "llm":
+                    send({"event": "error", "error": "no LLM model loaded"}, req_id)
+                    continue
+
+                def _run_complete(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        prompt = str(_req.get("prompt") or "")
+                        suffix = _req.get("suffix")
+                        max_tok = int(_req.get("max_tokens", 128))
+                        temp = float(_req.get("temperature", 0.2))
+                        stop = _req.get("stop")
+                        if isinstance(stop, str):
+                            stop = [stop] if stop else []
+                        if suffix is not None:
+                            text = engine.complete_fim(prompt, str(suffix), max_tokens=max_tok)
+                        else:
+                            text = engine.generate_raw(prompt, max_tokens=max_tok, temperature=temp, stop=stop)
+                        send({"event": "completion", "text": text, "stats": engine.last_stats}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                genai_exec.submit(_run_complete)
             elif cmd == "telemetry":
                 send({
                     "event": "telemetry",
@@ -1273,30 +1320,34 @@ def _worker_main(
 
                 infer_exec.submit(_run_mm_embed)
             elif cmd == "transcribe":
-                try:
-                    import base64
-
-                    if req.get("audio_shm") and arena is not None:
-                        audio = bytes(arena.get(req["audio_shm"]))
-                    else:
-                        audio = base64.b64decode(req.get("audio_b64", ""))
-                    filename = str(req.get("filename") or "audio.wav")
-                    language = str(req.get("language") or "fr")
-                    stt_task = str(req.get("task") or "transcribe").lower()
-                    from .transcribe import load_audio
-
-                    pcm = load_audio(audio, filename)
-                    tr = get_transcriber()
+                def _run_transcribe(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
                     try:
-                        res = tr.transcribe(pcm, language=language, task=stt_task)
-                    except TypeError:
-                        res = tr.transcribe(pcm, language=language)
-                    res["language"] = language
-                    send({"event": "transcription", **res}, req_id)
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+                        import base64
+
+                        if _req.get("audio_shm") and arena is not None:
+                            audio = bytes(arena.get(_req["audio_shm"]))
+                        else:
+                            audio = base64.b64decode(_req.get("audio_b64", ""))
+                        filename = str(_req.get("filename") or "audio.wav")
+                        language = str(_req.get("language") or "fr")
+                        stt_task = str(_req.get("task") or "transcribe").lower()
+                        from .transcribe import load_audio
+
+                        pcm = load_audio(audio, filename)
+                        tr = get_transcriber()
+                        try:
+                            res = tr.transcribe(pcm, language=language, task=stt_task)
+                        except TypeError:
+                            res = tr.transcribe(pcm, language=language)
+                        res["language"] = language
+                        send({"event": "transcription", **res}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                stt_exec.submit(_run_transcribe)
             elif cmd == "stt_encode":
                 # S2 (`npu-ct2` backend): encode only — b00_05 NPU + torch tail + LN per
                 # window; the STT process decodes the hidden states with CTranslate2
@@ -2254,6 +2305,21 @@ class WorkerSupervisor:
     def set_clock(self, mhz: int) -> dict[str, Any]:
         """S-01: set Hailo-10H NNC clock inside the worker (never open a 2nd VDevice in supervisor)."""
         return self._worker_request_mux({"cmd": "set_clock", "mhz": int(mhz)}, event="clock", timeout_s=15.0)
+
+    def tokenize(self, text: str) -> dict[str, Any]:
+        """D-03: tokenize text via the resident GenAI model (2048-token budget planning)."""
+        return self._worker_request_mux({"cmd": "tokenize", "text": text}, event="tokens", timeout_s=15.0)
+
+    def complete(self, prompt: str, suffix: Optional[str] = None, max_tokens: int = 128,
+                 temperature: float = 0.2, stop: Optional[list[str]] = None) -> dict[str, Any]:
+        """D-03: raw completion / FIM via the resident LLMEngine."""
+        payload: dict[str, Any] = {
+            "cmd": "complete", "prompt": prompt, "max_tokens": int(max_tokens),
+            "temperature": float(temperature), "stop": stop,
+        }
+        if suffix is not None:
+            payload["suffix"] = str(suffix)
+        return self._worker_request_mux(payload, event="completion", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
 
     def embed(self, inputs: list[str] | str) -> list[list[float]]:
         return self._worker_request_mux({"cmd": "embed", "input": inputs}, event="embeddings", timeout_s=120.0)["data"]
@@ -3223,6 +3289,70 @@ def create_server(
                     self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                 return
 
+            # S-26: accept multipart/form-data on /v1/vision/infer, /v1/vlm/analyze, /v1/multimodal/embed
+            if parsed_path in ("/v1/vision/infer", "/v1/vlm/analyze", "/v1/multimodal/embed") and req_ctype.startswith("multipart/form-data"):
+                import base64 as _b64
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length > MAX_REQUEST_BYTES:
+                        self._send_json(413, {"error": {"message": f"Request body too large ({length} > {MAX_REQUEST_BYTES})", "type": "invalid_request_error"}})
+                        return
+                    raw = self.rfile.read(length) if length > 0 else b""
+                    fields = _parse_multipart(raw, self.headers.get("Content-Type", ""))
+                    def _mf(k: str, d: str = "") -> str:
+                        val = fields.get(k)
+                        return val[1].decode("utf-8", errors="replace").strip() if val else d
+                    img_bytes = fields.get("file", (None, b""))[1] or fields.get("image", (None, b""))[1]
+                    if not img_bytes:
+                        self._send_json(400, {"error": {"message": "missing 'file' or 'image' field", "type": "invalid_request_error"}})
+                        return
+                    img_b64 = _b64.b64encode(img_bytes).decode("ascii")
+                    if parsed_path == "/v1/vision/infer":
+                        task_name = _mf("task", "detect").lower()
+                        known_tasks = {t["task"] for t in _VISION_TASKS_CATALOG}
+                        if task_name not in known_tasks:
+                            self._send_json(400, {"error": {"message": f"unknown task {task_name!r}", "type": "invalid_request_error"}})
+                            return
+                        res = sup.vision_infer(
+                            _mf("hef", ""),
+                            img_b64,
+                            score_thresh=float(_mf("score_thresh", "0.25")),
+                            task=task_name,
+                            embed=_mf("embed", "0").lower() in ("1", "true", "yes"),
+                            out_format=_mf("out_format", "png"),
+                            ocr_det=_mf("ocr_det", "full"),
+                            preset=_mf("preset", ""),
+                        )
+                        payload = {"object": "vision"}
+                        payload.update({k: v for k, v in res.items() if k != "event"})
+                        self._send_json(200, payload)
+                    elif parsed_path == "/v1/vlm/analyze":
+                        res = sup.vlm_analyze(
+                            img_b64,
+                            _mf("question", "Describe the image."),
+                            max_tokens=int(_mf("max_tokens", "128")),
+                            temperature=float(_mf("temperature", "0.2")),
+                        )
+                        self._send_json(200, {"object": "vlm", "model": res.get("model"),
+                                              "answer": res.get("answer"),
+                                              "finish_reason": res.get("finish_reason", "stop"),
+                                              "reused_image_kv": bool(res.get("reused_image_kv")),
+                                              "ugen300_stats": {k: v for k, v in res.items()
+                                                                if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
+                    else:
+                        res = sup.multimodal_embed(mode="image", image_b64=img_b64)
+                        data = [{"object": "embedding", "index": i, "embedding": v}
+                                for i, v in enumerate(res.get("data", []))]
+                        self._send_json(200, {"object": "list", "model": "siglip2-b-32-256",
+                                              "mode": "image", "dim": res.get("dim", 768), "data": data})
+                except FileNotFoundError as e:
+                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error"}})
+                except ValueError as e:
+                    self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
             try:
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
@@ -3247,12 +3377,54 @@ def create_server(
                     self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                 return
 
+            if self.path == "/v1/tokenize":
+                try:
+                    res = sup.tokenize(str(body.get("text") or ""))
+                    self._send_json(200, {"object": "tokens", "tokens": res.get("tokens", []),
+                                          "count": int(res.get("count", 0))})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
+            if self.path == "/v1/completions":
+                prompt = str(body.get("prompt") or "")
+                if not prompt:
+                    self._send_json(400, {"error": {"message": "'prompt' is required", "type": "invalid_request_error"}})
+                    return
+                try:
+                    res = sup.complete(
+                        prompt,
+                        suffix=body.get("suffix"),
+                        max_tokens=int(body.get("max_tokens", 128)),
+                        temperature=float(body.get("temperature", 0.2)),
+                        stop=body.get("stop"),
+                    )
+                    stats = res.get("stats") or {}
+                    self._send_json(200, {
+                        "id": f"cmpl-{uuid.uuid4().hex[:12]}",
+                        "object": "text_completion",
+                        "created": int(time.time()),
+                        "model": body.get("model") or sup.active_model or "ugen300",
+                        "choices": [{"index": 0, "text": res.get("text", ""),
+                                     "finish_reason": stats.get("finish_reason", "stop")}],
+                        "ugen300_stats": stats,
+                    })
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
             if self.path == "/v1/vision/infer":
                 try:
+                    task_name = str(body.get("task") or "detect").lower()
+                    known_tasks = {t["task"] for t in _VISION_TASKS_CATALOG}
+                    if task_name not in known_tasks:
+                        # S-21: return 400 on unknown task instead of silently running detect
+                        self._send_json(400, {"error": {"message": f"unknown task {task_name!r}", "type": "invalid_request_error"}})
+                        return
                     res = sup.vision_infer(str(body.get("hef") or ""),
                                            str(body.get("image_b64") or ""),
                                            score_thresh=float(body.get("score_thresh", 0.25)),
-                                           task=str(body.get("task") or "detect"),
+                                           task=task_name,
                                            embed=bool(body.get("embed", False)),
                                            out_format=str(body.get("out_format") or "png"),
                                            ocr_det=str(body.get("ocr_det") or "full"),
@@ -3260,8 +3432,14 @@ def create_server(
                     payload = {"object": "vision"}
                     payload.update({k: v for k, v in res.items() if k != "event"})
                     self._send_json(200, payload)
+                except FileNotFoundError as e:
+                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error"}})
+                except ValueError as e:
+                    self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    msg = str(e)
+                    code = 404 if "FileNotFoundError" in msg else (400 if "ValueError" in msg else 500)
+                    self._send_json(code, {"error": {"message": msg, "type": "invalid_request_error" if code < 500 else "server_error"}})
                 return
 
             if self.path == "/v1/multimodal/embed":
@@ -3339,6 +3517,9 @@ def create_server(
                 return
 
             if self.path == "/v1/swap":
+                if not body.get("model"):
+                    self._send_json(400, {"ok": False, "error": {"message": "'model' is required", "type": "invalid_request_error"}})
+                    return
                 try:
                     lora_arg = body.get("lora") if "lora" in body else None
                     info = sup.swap_model(body["model"], lora_name=lora_arg)

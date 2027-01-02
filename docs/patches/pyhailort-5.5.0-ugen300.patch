@@ -1310,7 +1310,13 @@
   
   using namespace hailort;
  
-@@ -20,15 +24,143 @@
+@@ -17,18 +21,162 @@
+ 
+ void LLMGeneratorCompletionWrapper::release()
+ {
++    // B-02: serialize release() against in-flight read slices & abort(), without holding the GIL
++    py::gil_scoped_release nogil;
++    std::lock_guard<std::mutex> lock(m_read_mutex);
      m_completion.reset();
  }
  
@@ -1353,10 +1359,23 @@
 +
 +        hailo_status status = HAILO_SUCCESS;
 +        bool have_chunk = false;
++        auto cur_slice = slice;
++        if (!aborting) {
++            if (now >= deadline) {
++                return READ_TIMED_OUT;
++            }
++            const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
++            if (rem < cur_slice) {
++                cur_slice = rem;
++            }
++        }
 +        {
 +            // abort() holds this mutex too: a native read slice and the native abort never overlap
 +            std::lock_guard<std::mutex> lock(m_read_mutex);
-+            auto expected = m_completion->read(slice);
++            if (!m_completion) {
++                return READ_FINISHED;
++            }
++            auto expected = m_completion->read(cur_slice);
 +            status = expected.status();
 +            if (expected) {
 +                token = expected.release();
@@ -1368,7 +1387,7 @@
 +        bool generating = true;
 +        {
 +            std::unique_lock<std::mutex> lock(m_read_mutex, std::try_to_lock);
-+            if (lock.owns_lock()) {
++            if (lock.owns_lock() && m_completion) {
 +                generating = (m_completion->generation_status() == genai::LLMGeneratorCompletion::Status::GENERATING);
 +            }
 +        }
@@ -1457,7 +1476,7 @@
      auto expected = m_completion->read_all(std::chrono::milliseconds(timeout));
      VALIDATE_EXPECTED(expected);
      return expected.release();
-@@ -36,15 +168,29 @@
+@@ -36,15 +184,29 @@
  
  genai::LLMGeneratorCompletion::Status LLMGeneratorCompletionWrapper::generation_status() const
  {
@@ -1489,7 +1508,7 @@
          .def("release", &LLMGeneratorCompletionWrapper::release);
  }
  
-@@ -66,7 +212,11 @@
+@@ -66,7 +228,11 @@
  
  genai::LLMGeneratorParams LLMWrapper::create_generator_params()
  {
@@ -1502,7 +1521,7 @@
      VALIDATE_EXPECTED(params);
      return params.release();
  }
-@@ -74,115 +224,213 @@
+@@ -74,115 +240,213 @@
  std::shared_ptr<LLMGeneratorCompletionWrapper> LLMWrapper::generate(const genai::LLMGeneratorParams &params,
      const std::string &prompt)
  {
@@ -1750,7 +1769,7 @@
  }
  
  void LLMWrapper::release()
-@@ -193,14 +441,14 @@
+@@ -193,14 +457,14 @@
  void LLMWrapper::bind(py::module &m)
  {
      py::class_<LLMWrapper, std::shared_ptr<LLMWrapper>>(m, "LLMWrapper")
@@ -1767,7 +1786,7 @@
          .def("get_context_usage_size", &LLMWrapper::get_context_usage_size)
          .def("max_context_capacity", &LLMWrapper::max_context_capacity)
          .def("get_generation_recovery_sequence", &LLMWrapper::get_generation_recovery_sequence)
-@@ -211,6 +459,7 @@
+@@ -211,6 +475,7 @@
          .def("set_chat_template_kwargs", &LLMWrapper::set_chat_template_kwargs)
          .def("get_chat_template_kwargs", &LLMWrapper::get_chat_template_kwargs)
          .def("save_context", &LLMWrapper::save_context)
@@ -2522,7 +2541,7 @@
      VALIDATE_EXPECTED(expected_result);
      return expected_result.release();
  }
-@@ -51,21 +56,25 @@
+@@ -51,34 +56,43 @@
  std::vector<genai::Speech2Text::SegmentInfo> Speech2TextWrapper::generate_all_segments(
      py::array audio_data, const genai::Speech2TextGeneratorParams &generator_params, uint32_t timeout_ms)
  {
@@ -2553,7 +2572,27 @@
      VALIDATE_EXPECTED(expected_result);
      return expected_result.release();
  }
-@@ -126,7 +135,7 @@
+ 
+ std::vector<int> Speech2TextWrapper::tokenize(const std::string &text)
+-{   
+-    auto expected_result = m_speech2text->tokenize(text);
++{
++    VALIDATE_NOT_NULL(m_speech2text, HAILO_INVALID_OPERATION);
++    auto expected_result = [&]() {
++        py::gil_scoped_release nogil;
++        return m_speech2text->tokenize(text);
++    }();
+     VALIDATE_EXPECTED(expected_result);
+     return expected_result.release();
+ }
+ 
+ genai::Speech2TextGeneratorParams Speech2TextWrapper::create_generator_params()
+ {
++    VALIDATE_NOT_NULL(m_speech2text, HAILO_INVALID_OPERATION);
+     auto params = m_speech2text->create_generator_params();
+     VALIDATE_EXPECTED(params);
+     return params.release();
+@@ -126,7 +140,7 @@
  
      // Bind Speech2TextWrapper
      py::class_<Speech2TextWrapper, std::shared_ptr<Speech2TextWrapper>>(m, "Speech2Text")
@@ -2695,7 +2734,7 @@
      VALIDATE_EXPECTED(params);
      return params.release();
  }
-@@ -48,119 +56,227 @@
+@@ -48,139 +56,251 @@
      const std::vector<std::string> &messages_json_strings, std::vector<py::array> &input_frames,
      std::vector<std::vector<py::array>> &input_videos)
  {
@@ -2954,7 +2993,31 @@
  }
  
  uint32_t VLMWrapper::input_frame_size() const
-@@ -192,15 +308,16 @@
+ {
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
+     return m_vlm->input_frame_size();
+ }
+ 
+ std::vector<size_t> VLMWrapper::input_frame_shape() const
+ {
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
+     auto shape = m_vlm->input_frame_shape();
+     return { shape.height, shape.width, shape.features };
+ }
+ 
+ py::dtype VLMWrapper::input_frame_format_type() const
+ {
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
+     return HailoRTBindingsCommon::get_dtype(m_vlm->input_frame_format_type());
+ }
+ 
+ hailo_format_order_t VLMWrapper::input_frame_format_order() const
+ {
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
+     return m_vlm->input_frame_format_order();
+ }
+ 
+@@ -192,15 +312,16 @@
  void VLMWrapper::bind(py::module &m)
  {
      py::class_<VLMWrapper, std::shared_ptr<VLMWrapper>>(m, "VLMWrapper")
@@ -2973,7 +3036,7 @@
          .def("get_generation_recovery_sequence", &VLMWrapper::get_generation_recovery_sequence)
          .def("set_generation_recovery_sequence", &VLMWrapper::set_generation_recovery_sequence)
          .def("prompt_template", &VLMWrapper::prompt_template)
-@@ -209,6 +326,7 @@
+@@ -209,6 +330,7 @@
          .def("set_chat_template_kwargs", &VLMWrapper::set_chat_template_kwargs)
          .def("get_chat_template_kwargs", &VLMWrapper::get_chat_template_kwargs)
          .def("save_context", &VLMWrapper::save_context)
