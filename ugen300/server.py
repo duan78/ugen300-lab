@@ -558,6 +558,13 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         key = f"{stem}:native={int(native)}"
         eng = vision_engines.get(key)
         if eng is None:
+            # R-07: guard USB context-switch table against unbounded vision engine accumulation
+            max_ve = int(os.environ.get("UGEN_MAX_VISION_ENGINES", "16"))
+            if not dev.mock and max_ve > 0 and len(vision_engines) >= max_ve:
+                raise RuntimeError(
+                    f"too many vision models resident ({len(vision_engines)}/{max_ve}); "
+                    "POST /v1/swap to reset the worker context table"
+                )
             cand = stem if dev.mock else _find_vision_hef(stem)
             eng = VisionEngine(
                 cand,
@@ -1112,6 +1119,10 @@ def _worker_main(
     infer_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-infer")
     # P-01 (validated on metal by S-25: Llama3.2-1B || Whisper-Small both ok:true on same VDevice)
     stt_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-stt")
+    # S-05: per-request cancellation tracking so cancelling B never kills A's active stream
+    cancel_lock = threading.Lock()
+    active_rid: list[Any] = [None]
+    queued_futures: dict[Any, Any] = {}
 
     def send(obj: dict[str, Any], req_id: Any = None) -> None:
         if req_id is not None:
@@ -1188,6 +1199,21 @@ def _worker_main(
                     stt_out_arena.close()
                 send({"event": "bye"}, req_id)
                 os._exit(0)
+            elif cmd == "cancel":
+                # S-05: cancel a specific request by _id without killing another client's active stream
+                target_id = req.get("target_id", req_id)
+                cancelled = False
+                with cancel_lock:
+                    fut = queued_futures.pop(target_id, None)
+                    if fut is not None and fut.cancel():
+                        cancelled = True
+                        send({"event": "done", "stats": {"finish_reason": "cancelled"}}, target_id)
+                    elif active_rid[0] == target_id and engine is not None:
+                        try:
+                            cancelled = bool(engine.abort())
+                        except Exception:  # noqa: BLE001
+                            cancelled = False
+                send({"event": "cancelled", "cancelled": cancelled, "target_id": target_id}, req_id)
             elif cmd == "abort":
                 # N2: barge-in on the in-flight chat stream (requires the rebuilt binding).
                 # The stream's stats/status land in the interrupted request's done event.
@@ -1349,124 +1375,128 @@ def _worker_main(
 
                 stt_exec.submit(_run_transcribe)
             elif cmd == "stt_encode":
-                # S2 (`npu-ct2` backend): encode only — b00_05 NPU + torch tail + LN per
-                # window; the STT process decodes the hidden states with CTranslate2
-                try:
-                    import base64
+                # P-01/S2: encode on stt_exec so stdin stays non-blocking during long clips
+                def _run_stt_encode(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        import base64
 
-                    import numpy as np
+                        import numpy as np
 
-                    if req.get("audio_shm") and arena is not None:
-                        audio = bytes(arena.get(req["audio_shm"]))
-                    else:
-                        audio = base64.b64decode(req.get("audio_b64", ""))
-                    filename = str(req.get("filename") or "audio.wav")
-                    from .transcribe import load_audio
-
-                    pcm = load_audio(audio, filename)
-                    t0 = time.perf_counter()
-                    if dev.mock:
-                        encs = [np.zeros((1, 500, 768), dtype=np.float32) for _ in range(2)]
-                        speech_s = [5.0, 5.0]
-                        backend = "mock-encode"
-                    else:
-                        tr = get_transcriber()
-                        encs, speech_s = tr.encode_windows(pcm)
-                        backend = getattr(tr, "backend", "npu-hybrid")
-                    enc_descs: Optional[list[dict[str, Any]]] = None
-                    if stt_out_arena is not None and encs:
-                        stt_out_arena.free_all()  # previous STT request completed synchronously before next stt_encode
-                        _placed: list[dict[str, Any]] = []
-                        try:
-                            for e in encs:
-                                # Z1: put() flattens C-contiguous arrays — no .tobytes() copy
-                                _placed.append(stt_out_arena.put(e.astype(np.float32, copy=False)))
-                            enc_descs = _placed
-                        except ArenaFull:
-                            for d in _placed:
-                                try:
-                                    stt_out_arena.release(d)
-                                except Exception:  # noqa: BLE001
-                                    pass
-                            enc_descs = None
-                    base_msg = {
-                        "speech_s": [round(s, 3) for s in speech_s],
-                        "audio_s": round(len(pcm) / 16000.0, 2),
-                        "encode_s": round(time.perf_counter() - t0, 3),
-                        "backend": backend,
-                    }
-                    if enc_descs is not None:
-                        send({"event": "stt_embeddings", "enc_shm": enc_descs, **base_msg})
-                    else:
-                        send({"event": "stt_embeddings",
-                              "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
-                                      for e in encs], **base_msg})
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
-            elif cmd == "stt_encode_stream":
-                # Pipelined STT: emit each encoded window immediately so the STT process
-                # overlaps CT2 decode of window k with NPU encode of window k+1.
-                try:
-                    import base64
-
-                    import numpy as np
-
-                    if req.get("audio_shm") and arena is not None:
-                        audio = bytes(arena.get(req["audio_shm"]))
-                    else:
-                        audio = base64.b64decode(req.get("audio_b64", ""))
-                    filename = str(req.get("filename") or "audio.wav")
-                    from .transcribe import load_audio
-
-                    pcm = load_audio(audio, filename)
-                    t0 = time.perf_counter()
-                    if stt_out_arena is not None:
-                        stt_out_arena.free_all()  # once before the stream starts
-                    if dev.mock:
-                        win_iter = iter([(np.zeros((1, 500, 768), dtype=np.float32), 5.0) for _ in range(2)])
-                        backend = "mock-encode"
-                    else:
-                        tr = get_transcriber()
-                        if hasattr(tr, "iter_encode_windows"):
-                            win_iter = tr.iter_encode_windows(pcm)
+                        if _req.get("audio_shm") and arena is not None:
+                            audio = bytes(arena.get(_req["audio_shm"]))
                         else:
-                            _es, _sp = tr.encode_windows(pcm)
-                            win_iter = zip(_es, _sp)
-                        backend = getattr(tr, "backend", "npu-hybrid")
-                    n_win = 0
-                    for e, spk in win_iter:
-                        # Z1: put() flattens C-contiguous arrays; build the b64 fallback lazily
-                        desc = None
-                        if stt_out_arena is not None:
+                            audio = base64.b64decode(_req.get("audio_b64", ""))
+                        filename = str(_req.get("filename") or "audio.wav")
+                        from .transcribe import load_audio
+
+                        pcm = load_audio(audio, filename)
+                        t0 = time.perf_counter()
+                        if dev.mock:
+                            encs = [np.zeros((1, 500, 768), dtype=np.float32) for _ in range(2)]
+                            speech_s = [5.0, 5.0]
+                            backend = "mock-encode"
+                        else:
+                            tr = get_transcriber()
+                            encs, speech_s = tr.encode_windows(pcm)
+                            backend = getattr(tr, "backend", "npu-hybrid")
+                        enc_descs: Optional[list[dict[str, Any]]] = None
+                        if stt_out_arena is not None and encs:
+                            stt_out_arena.free_all()
+                            _placed: list[dict[str, Any]] = []
                             try:
-                                desc = stt_out_arena.put(e.astype(np.float32, copy=False))
+                                for e in encs:
+                                    _placed.append(stt_out_arena.put(e.astype(np.float32, copy=False)))
+                                enc_descs = _placed
                             except ArenaFull:
-                                desc = None
-                        msg_w: dict[str, Any] = {
-                            "event": "stt_window",
-                            "index": n_win,
-                            "speech_s": round(float(spk), 3),
+                                for d in _placed:
+                                    try:
+                                        stt_out_arena.release(d)
+                                    except Exception:  # noqa: BLE001
+                                        pass
+                                enc_descs = None
+                        base_msg = {
+                            "speech_s": [round(s, 3) for s in speech_s],
+                            "audio_s": round(len(pcm) / 16000.0, 2),
+                            "encode_s": round(time.perf_counter() - t0, 3),
+                            "backend": backend,
                         }
-                        if desc is not None:
-                            msg_w["enc_shm"] = desc
+                        if enc_descs is not None:
+                            send({"event": "stt_embeddings", "enc_shm": enc_descs, **base_msg}, _rid)
                         else:
-                            msg_w["enc"] = base64.b64encode(
-                                e.astype(np.float32, copy=False).tobytes()).decode("ascii")
-                        send(msg_w)
-                        n_win += 1
-                    send({
-                        "event": "stt_stream_done",
-                        "n_windows": n_win,
-                        "audio_s": round(len(pcm) / 16000.0, 2),
-                        "encode_s": round(time.perf_counter() - t0, 3),
-                        "backend": backend,
-                    })
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+                            send({"event": "stt_embeddings",
+                                  "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
+                                          for e in encs], **base_msg}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                stt_exec.submit(_run_stt_encode)
+            elif cmd == "stt_encode_stream":
+                # P-01: pipelined STT on stt_exec so stdin stays free for chat/vision/telemetry
+                def _run_stt_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        import base64
+
+                        import numpy as np
+
+                        if _req.get("audio_shm") and arena is not None:
+                            audio = bytes(arena.get(_req["audio_shm"]))
+                        else:
+                            audio = base64.b64decode(_req.get("audio_b64", ""))
+                        filename = str(_req.get("filename") or "audio.wav")
+                        from .transcribe import load_audio
+
+                        pcm = load_audio(audio, filename)
+                        t0 = time.perf_counter()
+                        if stt_out_arena is not None:
+                            stt_out_arena.free_all()
+                        if dev.mock:
+                            win_iter = iter([(np.zeros((1, 500, 768), dtype=np.float32), 5.0) for _ in range(2)])
+                            backend = "mock-encode"
+                        else:
+                            tr = get_transcriber()
+                            if hasattr(tr, "iter_encode_windows"):
+                                win_iter = tr.iter_encode_windows(pcm)
+                            else:
+                                _es, _sp = tr.encode_windows(pcm)
+                                win_iter = zip(_es, _sp)
+                            backend = getattr(tr, "backend", "npu-hybrid")
+                        n_win = 0
+                        for e, spk in win_iter:
+                            desc = None
+                            if stt_out_arena is not None:
+                                try:
+                                    desc = stt_out_arena.put(e.astype(np.float32, copy=False))
+                                except ArenaFull:
+                                    desc = None
+                            msg_w: dict[str, Any] = {
+                                "event": "stt_window",
+                                "index": n_win,
+                                "speech_s": round(float(spk), 3),
+                            }
+                            if desc is not None:
+                                msg_w["enc_shm"] = desc
+                            else:
+                                msg_w["enc"] = base64.b64encode(
+                                    e.astype(np.float32, copy=False).tobytes()).decode("ascii")
+                            send(msg_w, _rid)
+                            n_win += 1
+                        send({
+                            "event": "stt_stream_done",
+                            "n_windows": n_win,
+                            "audio_s": round(len(pcm) / 16000.0, 2),
+                            "encode_s": round(time.perf_counter() - t0, 3),
+                            "backend": backend,
+                        }, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                stt_exec.submit(_run_stt_stream)
             elif cmd == "rerank":
                 # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef) on infer_exec (P3)
                 def _run_rerank(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
@@ -1624,6 +1654,9 @@ def _worker_main(
                     continue
 
                 def _run_chat(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    with cancel_lock:
+                        queued_futures.pop(_rid, None)
+                        active_rid[0] = _rid
                     try:
                         stop = _req.get("stop")
                         if isinstance(stop, str):
@@ -1688,10 +1721,15 @@ def _worker_main(
                             send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
                             os._exit(1)
                         send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                    finally:
+                        with cancel_lock:
+                            if active_rid[0] == _rid:
+                                active_rid[0] = None
 
-                # O1 (FULL-AUDIT): run GenAI on its own single-worker executor so stdin stays free
-                # for concurrent vision_infer / embed / rerank / telemetry while LLM tokens stream.
-                genai_exec.submit(_run_chat)
+                # O1/S-05: run GenAI on genai_exec with per-request cancel tracking
+                with cancel_lock:
+                    fut = genai_exec.submit(_run_chat)
+                    queued_futures[req_id] = fut
             else:
                 send({"event": "error", "error": f"unknown cmd: {cmd}"})
     except BaseException as e:  # noqa: BLE001  (SystemExit/KeyboardInterrupt must not run HailoRT destructors)
@@ -2579,17 +2617,25 @@ class WorkerSupervisor:
         enc_msg: dict[str, Any] = {}
         msg_d: dict[str, Any] = {}
         try:
-            with self._lock:
-                self._ensure_worker_unlocked()
-                self._write_stdin(enc_payload)
-                while True:
-                    ev = json.loads(self._read_line(timeout_s=timeout_s))
-                    etype = ev.get("event")
-                    if etype == "stt_embeddings":
-                        enc_msg = ev
-                        break
-                    if etype == "error":
-                        raise RuntimeError(ev.get("error", "stt_encode failed"))
+            self._acquire_read()
+            try:
+                with self._lock:
+                    self._ensure_worker_unlocked()
+                rid, q = self._alloc_req()
+                try:
+                    self._write_stdin({"_id": rid, **enc_payload})
+                    while True:
+                        ev = json.loads(self._read_q(q, timeout_s=timeout_s))
+                        etype = ev.get("event")
+                        if etype == "stt_embeddings":
+                            enc_msg = ev
+                            break
+                        if etype == "error":
+                            raise RuntimeError(ev.get("error", "stt_encode failed"))
+                finally:
+                    self._free_req(rid)
+            finally:
+                self._release_read()
 
             dec_payload: dict[str, Any] = {
                 "cmd": "decode",
@@ -2610,6 +2656,7 @@ class WorkerSupervisor:
                 try:
                     line = self._stt_q.get(timeout=timeout_s)
                 except queue.Empty:
+                    self._stop_stt_worker_unlocked()  # S-19: kill wedged STT worker so stale replies never bleed
                     raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
                 msg_d = json.loads(line) if line else {}
                 if msg_d.get("event") != "transcription":
@@ -2635,6 +2682,29 @@ class WorkerSupervisor:
             },
             "language": language,
         }
+
+    def _stop_stt_worker_unlocked(self) -> None:
+        """S-19: kill and clean up the auxiliary STT process so late replies never serve the next caller."""
+        proc = self._stt_proc
+        self._stt_proc = None
+        self.stt_ready = False
+        self._stt_q = queue.Queue()
+        if proc is None:
+            return
+        try:
+            proc.kill()
+            proc.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            pass
+        for pipe in (proc.stdin, proc.stdout):
+            if pipe is not None:
+                try:
+                    pipe.close()
+                except Exception:  # noqa: BLE001
+                    pass
+
+    def _decode_stt_stream_done(self) -> None:
+        pass
 
     def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr",
                    task: str = "transcribe") -> dict[str, Any]:
@@ -2701,6 +2771,7 @@ class WorkerSupervisor:
                             try:
                                 line = self._stt_q.get(timeout=timeout_s)
                             except queue.Empty:
+                                self._stop_stt_worker_unlocked()  # S-19
                                 raise WorkerTimeout(f"STT decode did not answer within {timeout_s:.0f}s")
                             t_dec += time.perf_counter() - td0
                             msg_d = json.loads(line) if line else {}
@@ -2717,20 +2788,28 @@ class WorkerSupervisor:
             dec_thread.start()
             done_msg: dict[str, Any] = {}
             try:
-                with self._lock:
-                    self._ensure_worker_unlocked()
-                    self._write_stdin(enc_payload)
-                    while True:
-                        raw = self._read_line(timeout_s=timeout_s)
-                        ev = json.loads(raw)
-                        etype = ev.get("event")
-                        if etype == "stt_window":
-                            win_q.put(ev)
-                        elif etype == "stt_stream_done":
-                            done_msg = ev
-                            break
-                        elif etype == "error":
-                            raise RuntimeError(ev.get("error", "stt_encode_stream failed"))
+                self._acquire_read()
+                try:
+                    with self._lock:
+                        self._ensure_worker_unlocked()
+                    rid, q = self._alloc_req()
+                    try:
+                        self._write_stdin({"_id": rid, **enc_payload})
+                        while True:
+                            raw = self._read_q(q, timeout_s=timeout_s)
+                            ev = json.loads(raw)
+                            etype = ev.get("event")
+                            if etype == "stt_window":
+                                win_q.put(ev)
+                            elif etype == "stt_stream_done":
+                                done_msg = ev
+                                break
+                            elif etype == "error":
+                                raise RuntimeError(ev.get("error", "stt_encode_stream failed"))
+                    finally:
+                        self._free_req(rid)
+                finally:
+                    self._release_read()
             finally:
                 win_q.put(None)
                 dec_thread.join(timeout=timeout_s + 5.0)
@@ -3141,6 +3220,44 @@ def create_server(
             elif self.path == "/v1/kv/stats":
                 # R-13: zero-RPC read from cached supervisor snapshot
                 self._send_json(200, sup._last_telemetry.get("kv_cache", {}))
+            elif self.path == "/metrics":
+                # D-09: Prometheus text exposition format (zero blocking RPC)
+                tel = sup._last_telemetry.get("telemetry") or {}
+                kv_s = sup._last_telemetry.get("kv_cache") or {}
+                worker_alive = 1 if (sup._proc is not None and sup._proc.poll() is None) else 0
+                lines = [
+                    "# HELP ugen300_worker_alive Whether the NPU worker subprocess is alive.",
+                    "# TYPE ugen300_worker_alive gauge",
+                    f"ugen300_worker_alive {worker_alive}",
+                    "# HELP ugen300_busy Whether any NPU request is currently in flight.",
+                    "# TYPE ugen300_busy gauge",
+                    f"ugen300_busy {1 if sup._is_busy() else 0}",
+                    "# HELP ugen300_recover_total Total automatic worker recoveries.",
+                    "# TYPE ugen300_recover_total counter",
+                    f"ugen300_recover_total {sup.recover_count}",
+                    "# HELP ugen300_ram_used_mb SoC DRAM used in MB.",
+                    "# TYPE ugen300_ram_used_mb gauge",
+                    f"ugen300_ram_used_mb {float(tel.get('ram_used_mb') or 0.0):.1f}",
+                    "# HELP ugen300_nnc_util_pct NNC utilization percentage.",
+                    "# TYPE ugen300_nnc_util_pct gauge",
+                    f"ugen300_nnc_util_pct {float(tel.get('nnc_util_pct') or 0.0):.1f}",
+                    "# HELP ugen300_temp_max_c Maximum SoC temperature in Celsius.",
+                    "# TYPE ugen300_temp_max_c gauge",
+                    f"ugen300_temp_max_c {float(tel.get('temp_max_c') or 0.0):.1f}",
+                    "# HELP ugen300_kv_hits_total KV-cache hits.",
+                    "# TYPE ugen300_kv_hits_total counter",
+                    f"ugen300_kv_hits_total {int(kv_s.get('hits') or 0)}",
+                    "# HELP ugen300_kv_misses_total KV-cache misses.",
+                    "# TYPE ugen300_kv_misses_total counter",
+                    f"ugen300_kv_misses_total {int(kv_s.get('misses') or 0)}",
+                    "",
+                ]
+                data = "\n".join(lines).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
             elif self.path == "/v1/vision/tasks":
                 self._send_json(200, {"object": "list", "tasks": _VISION_TASKS_CATALOG, "presets": _RESTORE_PRESETS})
             elif self.path == "/v1/models":
@@ -3714,7 +3831,30 @@ def create_server(
                     if err:
                         self._send_json(500, {"error": {"message": err, "type": "server_error"}})
                         return
-                    msg_out: dict[str, Any] = {"role": "assistant", "content": _clean_text("".join(parts))}
+                    content_clean = _clean_text("".join(parts))
+                    msg_out: dict[str, Any] = {"role": "assistant", "content": content_clean}
+                    finish_reason = stats.get("finish_reason", "stop")
+                    # D-02: parse native JSON/Qwen tool calls into OpenAI message.tool_calls
+                    if req.get("tools"):
+                        from .llm import parse_qwen_tool_call
+                        tc = parse_qwen_tool_call(content_clean)
+                        if not (tc and isinstance(tc, dict) and tc.get("name")):
+                            try:
+                                cand = json.loads(content_clean)
+                                if isinstance(cand, dict) and cand.get("name") and "arguments" in cand:
+                                    tc = cand
+                            except Exception:  # noqa: BLE001
+                                tc = None
+                        if tc and isinstance(tc, dict) and tc.get("name"):
+                            msg_out["tool_calls"] = [{
+                                "id": f"call_{uuid.uuid4().hex[:8]}",
+                                "type": "function",
+                                "function": {
+                                    "name": str(tc["name"]),
+                                    "arguments": json.dumps(tc.get("arguments", {}), ensure_ascii=False),
+                                },
+                            }]
+                            finish_reason = "tool_calls"
                     if reasoning_parts:
                         msg_out["reasoning_content"] = _clean_text("".join(reasoning_parts))
                     out_tokens = int(stats.get("output_tokens") or 0)
@@ -3733,7 +3873,7 @@ def create_server(
                             "choices": [{
                                 "index": 0,
                                 "message": msg_out,
-                                "finish_reason": stats.get("finish_reason", "stop"),
+                                "finish_reason": finish_reason,
                                 "logprobs": None,
                             }],
                             "usage": usage,
@@ -3841,6 +3981,16 @@ def main() -> None:
         ipc_arena_mb=a.ipc_arena_mb,
     )
     print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)
+
+    # R-09: handle SIGTERM cleanly so systemd / container stops flush KV caches & kill workers
+    def _on_sigterm(_signum, _frame) -> None:
+        threading.Thread(target=server.shutdown, daemon=True).start()
+
+    try:
+        signal.signal(signal.SIGTERM, _on_sigterm)
+    except (ValueError, OSError):  # noqa: BLE001
+        pass
+
     try:
         server.serve_forever()
     except KeyboardInterrupt:

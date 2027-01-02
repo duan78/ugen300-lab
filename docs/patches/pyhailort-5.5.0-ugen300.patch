@@ -2114,7 +2114,7 @@
      switch (src_dtype) {
          case HAILO_FORMAT_TYPE_UINT8:
              QuantizationBindings::quantize_input_buffer_from_uint8(src_buffer, dst_buffer, dst_dtype, shape_size, quant_info);
-@@ -250,4 +279,274 @@
+@@ -250,4 +279,283 @@
      return Quantization::is_qp_valid(quant_info);
  }
  
@@ -2209,13 +2209,19 @@
 +}
 +
 +#if defined(UGEN_SIMD_X86)
-+// 16 floats -> 16 packed integers in the low lane (saturating, round-half-even)
++// 16 floats -> 16 packed integers in the low lane (saturating, round-half-even, NaN->0, +Inf->255)
 +UGEN_AVX2_TARGET inline __m128i quantize_16_f32(const float32_t *src, float32_t inv_scale, float32_t zp)
 +{
 +    const __m256 vinv = _mm256_set1_ps(inv_scale);
 +    const __m256 vzp = _mm256_set1_ps(zp);
-+    const __m256 a = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src), vinv), vzp);       // no FMA: 2 roundings
-+    const __m256 b = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src + 8), vinv), vzp);
++    const __m256 vzero = _mm256_setzero_ps();
++    const __m256 vmax = _mm256_set1_ps(255.0f);
++    // B-09: clamp [0, 255] before cvtps so +inf / >=2^31 saturate to 255 (never INT32_MIN -> 0);
++    // max(vzero, ...) placed second yields 0 for NaN in IEEE-754 x86 min/max semantics.
++    const __m256 a_raw = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src), vinv), vzp);
++    const __m256 b_raw = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src + 8), vinv), vzp);
++    const __m256 a = _mm256_min_ps(vmax, _mm256_max_ps(a_raw, vzero));
++    const __m256 b = _mm256_min_ps(vmax, _mm256_max_ps(b_raw, vzero));
 +    const __m256i ia = _mm256_cvtps_epi32(a);   // MXCSR round-to-nearest-even == np.rint
 +    const __m256i ib = _mm256_cvtps_epi32(b);
 +    const __m256i p16 = _mm256_packs_epi32(ia, ib);      // dwords: [a0-3 | b0-3 | a0-3 | b0-3] [a4-7 | b4-7 | ...]
@@ -2239,9 +2245,12 @@
 +{
 +    const __m256 vinv = _mm256_set1_ps(inv_scale);
 +    const __m256 vzp = _mm256_set1_ps(zp);
++    const __m256 vzero = _mm256_setzero_ps();
++    const __m256 vmax = _mm256_set1_ps(65535.0f);
 +    size_t i = 0;
 +    for (; (i + 8) <= n; i += 8) {
-+        const __m256 a = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src + i), vinv), vzp);
++        const __m256 a_raw = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src + i), vinv), vzp);
++        const __m256 a = _mm256_min_ps(vmax, _mm256_max_ps(a_raw, vzero));
 +        const __m256i p16 = _mm256_packus_epi32(_mm256_cvtps_epi32(a), _mm256_cvtps_epi32(a)); // u16 saturate
 +        // 64-bit chunks: [a0-3 | a0-3 | a4-7 | a4-7] -> low lane = 8 consecutive u16
 +        const __m256i ordered = _mm256_permute4x64_epi64(p16, _MM_SHUFFLE(0, 0, 2, 0));

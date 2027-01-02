@@ -1170,28 +1170,44 @@ class VLMEngine:
             return
         frames = [self._to_frame(image_rgb)] if image_rgb is not None else []
         vids = [[self._to_frame(f) for f in v] for v in (videos or [])]
-        if clear:
+        # P-03: reuse hot-image KV when streaming a follow-up on the exact same frame (no videos)
+        reuse_hot_stream = False
+        if frames and not vids and clear:
+            img_hash = hashlib.sha1(frames[0].tobytes()).hexdigest()
+            if img_hash == self._hot_image and self._hot_turns < self.HOT_IMAGE_MAX_TURNS:
+                reuse_hot_stream = True
+                self._hot_turns += 1
+            else:
+                self._vlm.clear_context()
+                self._hot_image, self._hot_turns = img_hash, 0
+        elif clear:
             self._vlm.clear_context()
             self._hot_image, self._hot_turns = None, 0
         user_content: list[dict[str, Any]] = []
-        for _ in frames:
-            user_content.append({"type": "image"})
-        for _ in vids:
-            user_content.append({"type": "video"})
+        if not reuse_hot_stream:
+            for _ in frames:
+                user_content.append({"type": "image"})
+            for _ in vids:
+                user_content.append({"type": "video"})
         user_content.append({"type": "text", "text": question})
-        prompt = [
-            {"role": "system", "content": "Be concise and accurate."},
-            {"role": "user", "content": user_content},
-        ]
+        prompt = (
+            [{"role": "user", "content": user_content}]
+            if reuse_hot_stream
+            else [
+                {"role": "system", "content": "Be concise and accurate."},
+                {"role": "user", "content": user_content},
+            ]
+        )
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         n_tok = 0
         end_status: Optional[str] = None
         do_sample = temperature > 0.05
+        scrubber = StopTokenFilter(["<|im_end|>", "<|endoftext|>", "<|eot_id|>"])
         try:
             kwargs: dict[str, Any] = {
                 "prompt": prompt,
-                "frames": frames,
+                "frames": [] if reuse_hot_stream else frames,
                 "max_generated_tokens": max_tokens,
                 "temperature": float(temperature) if do_sample else None,
                 "frequency_penalty": 1.15 if do_sample else None,
@@ -1206,19 +1222,28 @@ class VLMEngine:
                 for c in gen:
                     if t_first is None:
                         t_first = time.perf_counter()
+                    clean = scrubber.feed(c)
+                    if clean:
+                        n_tok += 1
+                        yield clean
+                tail = scrubber.flush()
+                if tail:
                     n_tok += 1
-                    yield c
+                    yield tail
                 try:
                     end_status = _status_name(gen.generation_status)
                 except Exception:  # noqa: BLE001
                     end_status = None
         finally:
             self._active_completion = None
+            if end_status != "LOGICAL_END_OF_GENERATION":
+                self._hot_image = None
             t_end = time.perf_counter()
             self.last_stats = {
                 "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
                 "total_ms": round((t_end - t0) * 1000.0, 1),
                 "output_tokens": n_tok,
+                "reused_image_kv": reuse_hot_stream,
                 "finish_reason": _FINISH_REASON.get(end_status, "stop"),
             }
 

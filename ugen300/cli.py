@@ -250,6 +250,32 @@ def cmd_vlm(args: argparse.Namespace) -> int:
     return 0
 
 
+def _http_client_call(server_url: str, method: str, path: str, body: dict | None = None) -> int:
+    import urllib.request
+    url = server_url.rstrip("/") + path
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    headers = {"Content-Type": "application/json"} if data is not None else {}
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        print(resp.read().decode("utf-8"))
+    return 0
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    return _http_client_call(args.server, "GET", "/v1/telemetry")
+
+
+def cmd_swap(args: argparse.Namespace) -> int:
+    body: dict = {"model": args.model}
+    if args.lora is not None:
+        body["lora"] = args.lora
+    return _http_client_call(args.server, "POST", "/v1/swap", body)
+
+
+def cmd_abort(args: argparse.Namespace) -> int:
+    return _http_client_call(args.server, "POST", "/v1/abort", {})
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ugen300", description="ASUS UGen300 (Hailo-10H) SDK & Server CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -346,6 +372,20 @@ def main(argv: list[str] | None = None) -> int:
     pvlm.add_argument("--temperature", type=float, default=0.2)
     pvlm.add_argument("--stream", action="store_true")
     pvlm.set_defaults(func=cmd_vlm)
+
+    pst = sub.add_parser("status", help="Show live telemetry from a running ugen300 server")
+    pst.add_argument("--server", default="http://127.0.0.1:8470")
+    pst.set_defaults(func=cmd_status)
+
+    psw = sub.add_parser("swap", help="Hot-swap the active model on a running ugen300 server")
+    psw.add_argument("model")
+    psw.add_argument("--lora", default=None)
+    psw.add_argument("--server", default="http://127.0.0.1:8470")
+    psw.set_defaults(func=cmd_swap)
+
+    pab = sub.add_parser("abort", help="Abort the in-flight generation on a running ugen300 server")
+    pab.add_argument("--server", default="http://127.0.0.1:8470")
+    pab.set_defaults(func=cmd_abort)
 
     args = ap.parse_args(argv)
     return int(args.func(args))
