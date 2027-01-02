@@ -365,6 +365,9 @@ def decode_yolov8_pose(outputs: dict, img_hw: tuple[int, int], conf_thresh: floa
         k = _dq(kpts_nm, kpts_raw.reshape(-1, _POSE_NKEYPOINTS, 3)[idx]).copy()
         if float(np.abs(k[:, :, :2]).max()) > 2.0:
             k[:, :, :2] = _sigmoid(k[:, :, :2])
+        # S-17: convert keypoint visibility/conf channel from logits to [0, 1] when outside [0, 1]
+        if float(k[:, :, 2].min()) < 0.0 or float(k[:, :, 2].max()) > 1.0:
+            k[:, :, 2] = _sigmoid(k[:, :, 2])
         k[:, :, 0] = stride * (2.0 * k[:, :, 0] - 0.5) + cx_k[:, None]
         k[:, :, 1] = stride * (2.0 * k[:, :, 1] - 0.5) + cy_k[:, None]
 
@@ -656,7 +659,10 @@ def decode_yolo_instance_seg(outputs: dict, img_hw: tuple[int, int], conf_thresh
     scores = np.concatenate(det_scores)
     clss = np.concatenate(det_cls)
     coeffs_all = np.concatenate(det_coeffs)
-    keep = _nms_boxes(boxes, scores, nms_iou)[:max_det]
+    # S-17: class-aware NMS via coordinate offset per class id
+    max_wh = float(max(in_w, in_h)) + 1.0
+    offset = (clss.astype(np.float32) * max_wh)[:, None]
+    keep = _nms_boxes(boxes + offset, scores, nms_iou)[:max_det]
     results = []
     for i in keep:
         x1, y1, x2, y2 = boxes[i]
@@ -679,8 +685,13 @@ def decode_yolo_instance_seg(outputs: dict, img_hw: tuple[int, int], conf_thresh
     return results
 
 
-def decode_hand_landmark(outputs: dict, img_hw: tuple[int, int]) -> list:
-    """hand_landmark_lite: the 63-value output = 21 (x, y, z) keypoints, normalised."""
+def decode_hand_landmark(outputs: dict, img_hw: tuple[int, int],
+                         letterbox_params: tuple[int, int, int, int] | None = None) -> list:
+    """hand_landmark_lite: the 63-value output = 21 (x, y, z) keypoints, normalised.
+
+    When ``letterbox_params=(pl, pt, nw, nh)`` is provided (S-07), keypoints are remapped
+    through the centered letterbox onto the original image coordinates.
+    """
     pts = None
     for name, a in outputs.items():
         arr = np.asarray(a, dtype=np.float32).ravel()
@@ -691,18 +702,29 @@ def decode_hand_landmark(outputs: dict, img_hw: tuple[int, int]) -> list:
         raise ValueError(f"hand_landmark: no 63-value output in {list(outputs)}")
     kpts = pts.reshape(21, 3)
     h, w = img_hw
+    if letterbox_params is not None:
+        pl, pt, nw, nh = letterbox_params
+        cw, ch = max(1, nw + 2 * pl), max(1, nh + 2 * pt)
+        xs = np.clip((kpts[:, 0] * cw - pl) * w / max(1, nw), 0.0, float(w))
+        ys = np.clip((kpts[:, 1] * ch - pt) * h / max(1, nh), 0.0, float(h))
+    else:
+        xs = kpts[:, 0] * w
+        ys = kpts[:, 1] * h
     return [{
         "label": "hand",
         "score": 1.0,
-        "bbox": [round(float(kpts[:, 0].min() * w), 1), round(float(kpts[:, 1].min() * h), 1),
-                 round(float(kpts[:, 0].max() * w), 1), round(float(kpts[:, 1].max() * h), 1)],
-        "keypoints": [[round(float(p[0]) * w, 1), round(float(p[1]) * h, 1), round(float(p[2]), 3)] for p in kpts],
+        "bbox": [round(float(xs.min()), 1), round(float(ys.min()), 1),
+                 round(float(xs.max()), 1), round(float(ys.max()), 1)],
+        "keypoints": [[round(float(x), 1), round(float(y), 1), round(float(p[2]), 3)] for x, y, p in zip(xs, ys, kpts)],
     }]
 
 
 def semantic_argmax(logits: "np.ndarray", num_classes: int | None = None) -> tuple:
-    """(H, W, C) or (C, H, W) semantic logits -> (class map (H, W) int32, class histogram)."""
-    a = np.asarray(logits, dtype=np.float32)
+    """(H, W, C) or (C, H, W) semantic logits -> (class map (H, W) int32, class histogram).
+
+    P-09: avoids full float32 cast when input is already integer quantized (argmax is affine-invariant).
+    """
+    a = np.asarray(logits)
     if a.ndim == 3 and a.shape[0] <= 256 and a.shape[0] < a.shape[1]:
         a = a.transpose(1, 2, 0)
     if num_classes is not None:

@@ -52,6 +52,11 @@ class SigLIP2Embedder:
         self._tok.enable_truncation(max_length=64)
 
         img_path, txt_path = Path(img_hef), Path(txt_hef)
+        # R-27: verify both HEFs exist before configuring img_hef (avoids 103 MB leak on error)
+        if not img_path.exists():
+            raise FileNotFoundError(f"SigLIP2 image HEF not found: {img_path}")
+        if not txt_path.exists():
+            raise FileNotFoundError(f"SigLIP2 text HEF not found: {txt_path}")
         self.device.check_oom_guard(img_path)
         im = self.device.vdevice.create_infer_model(str(img_path))
         im.input().set_format_type(FormatType.UINT8)
@@ -94,8 +99,21 @@ class SigLIP2Embedder:
         if self.mock:
             return _l2(np.ones(self.dim, dtype=np.float32))
         import cv2
+        arr = np.asarray(image_rgb)
+        # S-11: normalize non-RGB / non-uint8 inputs so cv2.resize never discards its return array
+        if arr.ndim == 2:
+            arr = cv2.cvtColor(arr, cv2.COLOR_GRAY2RGB)
+        elif arr.ndim == 3 and arr.shape[2] == 4:
+            arr = cv2.cvtColor(arr, cv2.COLOR_RGBA2RGB)
+        if arr.dtype != np.uint8:
+            arr = np.clip(arr, 0, 255).astype(np.uint8)
+        arr = np.ascontiguousarray(arr)
         th, tw = int(self._img_in.shape[0]), int(self._img_in.shape[1])
-        cv2.resize(image_rgb, (tw, th), dst=self._img_in_buf, interpolation=cv2.INTER_LINEAR)
+        if arr.shape[0] == th and arr.shape[1] == tw:
+            np.copyto(self._img_in_buf, arr)
+        else:
+            resized = cv2.resize(arr, (tw, th), interpolation=cv2.INTER_LINEAR)
+            np.copyto(self._img_in_buf, resized)
         self._img_cm.run([self._img_b], 20000)
         return _l2(dequantize(self._img_out_buf, self._img_os, self._img_oz).reshape(-1))
 

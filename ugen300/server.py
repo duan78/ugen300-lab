@@ -358,8 +358,12 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional
     delim = b"--" + m.group(1).encode("utf-8")
     fields: dict[str, tuple[Optional[str], bytes]] = {}
     for part in body.split(delim):
-        part = part.strip(b"\r\n")
-        if not part or part == b"--":
+        # R-08: strip only the exact single multipart CRLF delimiter around each part
+        if part.startswith(b"\r\n"):
+            part = part[2:]
+        if part.endswith(b"\r\n"):
+            part = part[:-2]
+        if not part or part == b"--" or part == b"--\r\n":
             continue
         header_blob, _, payload = part.partition(b"\r\n\r\n")
         if not _:
@@ -377,13 +381,18 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional
 
 
 def _is_hailo_fatal(e: BaseException) -> bool:
-    """True for HailoRT exceptions that leave the device/engine unusable (NEXT_WORKSTREAMS
-    rules 2/11): after HailoRTInvalidOperationException (e.g. a second concurrent generate
-    -> HAILO_INVALID_OPERATION(6)) the LLM object stays dead until the process restarts, and
-    COMMUNICATION_CLOSED / LIBUSB failures mean the USB link itself is gone. In both cases
-    the worker must die (os._exit) so the supervisor respawns a fresh worker — swallowing
-    the error would serve an infinite series of identical failures instead."""
+    """True for HailoRT exceptions that leave the device/engine unusable (S-18 narrowed).
+
+    Client-triggerable argument/HEF/not-found errors must NOT kill the worker.
+    """
     n = type(e).__name__
+    if n in (
+        "HailoRTInvalidArgumentException",
+        "HailoRTNotFoundException",
+        "HailoRTInvalidHEFException",
+        "HailoRTHEFNotCompatibleWithDevice",
+    ):
+        return False
     return n.startswith("Hailo") or "hailo" in type(e).__module__.lower()
 
 
@@ -391,7 +400,7 @@ _TASK_DEFAULT_HEF = {
     "detect": "yolov8n",
     "pose": "yolov8s_pose",
     "face": "scrfd_10g",
-    "segment": "yolo26s_seg",
+    "segment": "yolo26s_sem",
     "instance_seg": "yolo26s_seg",
     "depth": "depth_anything_v2_vits",
     "restore": "zero_dce",
@@ -771,7 +780,10 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
             if a.dtype != np.uint8 and qp is not None:
                 from .vision import dequantize
                 a = dequantize(a, qp[0], qp[1])
-            return np.clip(a, 0, 255).astype(np.uint8)
+            # S-16: round instead of truncating toward zero; rescale [0, 1] floats if needed
+            if a.dtype != np.uint8 and a.size > 0 and float(a.max()) <= 1.0 + 1e-4 and float(a.min()) >= -1e-4:
+                a = a * 255.0
+            return np.clip(np.rint(a), 0, 255).astype(np.uint8)
 
         _t0 = time.perf_counter()
         if ih > th or iw > tw:
@@ -822,9 +834,18 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         return {"task": "pose", "hef": hef_stem, "persons": persons}
 
     if task == "face":
-        # P4: native uint8 + quant -> only surviving anchors are dequantized
-        faces = decode_scrfd(outs, img_hw=(ih, iw), input_hw=(prep.shape[0], prep.shape[1]),
+        # P4/S-07: native uint8 + quant, then invert the centered letterbox onto original image coords
+        in_h, in_w = prep.shape[0], prep.shape[1]
+        faces = decode_scrfd(outs, img_hw=(in_h, in_w), input_hw=(in_h, in_w),
                              conf_thresh=score_thresh, quant=getattr(eng, "output_quant", None))
+        _sc, nw, nh, pl, pt = _letterbox_params((in_h, in_w), (ih, iw))
+        for f in faces:
+            f["bbox"] = _remap_box(f["bbox"], pl, pt, iw, nw, ih, nh)
+            f["kps"] = [
+                [round(max(0.0, (p[0] - pl) * iw / max(1, nw)), 1),
+                 round(max(0.0, (p[1] - pt) * ih / max(1, nh)), 1)]
+                for p in f["kps"]
+            ]
         if req.get("embed") and faces:
             emb_eng = get_engine("arcface_mobilefacenet", native=True, pool=8)
             from .postprocess import arcface_align
@@ -902,8 +923,9 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
 
     if task == "hand":
         dq = _dequant_outputs(eng, outs)
+        _sc, nw, nh, pl, pt = _letterbox_params(prep.shape[:2], (ih, iw))
         return {"task": "hand", "hef": hef_stem,
-                "hands": decode_hand_landmark(dq, img_hw=(ih, iw))}
+                "hands": decode_hand_landmark(dq, img_hw=(ih, iw), letterbox_params=(pl, pt, nw, nh))}
 
     # detect (default): flat 501-layout on-chip NMS + letterbox remap
     dets = decode_yolo_nms(outs, img_hw=(prep.shape[0], prep.shape[1]), score_thresh=score_thresh)
@@ -914,27 +936,33 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
 
 
 def _extract_vision_request(messages: list[dict]) -> tuple[str, Optional[str]]:
-    """V2: pull the first image_url (data URL) out of OpenAI-style messages.
-
-    Returns (text_question, image_b64 | None): the text parts are joined into the
-    question (default "Describe the image."), the image is returned as bare base64.
-    """
-    texts: list[str] = []
+    """V2/S-02: pull the first image_url (data URL) and the LAST user text question."""
     image_b64: Optional[str] = None
+    last_user_text = ""
     for m in messages or []:
+        role = m.get("role")
         content = m.get("content")
+        if isinstance(content, str):
+            if role == "user" and content.strip():
+                last_user_text = content.strip()
+            continue
         if not isinstance(content, list):
             continue
+        parts_text: list[str] = []
         for part in content:
             if not isinstance(part, dict):
                 continue
             if part.get("type") == "text":
-                texts.append(str(part.get("text", "")))
+                t = str(part.get("text", "")).strip()
+                if t:
+                    parts_text.append(t)
             elif part.get("type") == "image_url" and image_b64 is None:
                 url = str((part.get("image_url") or {}).get("url", ""))
                 if "base64," in url:
                     image_b64 = url.split("base64,", 1)[1]
-    return (" ".join(t for t in texts if t).strip() or "Describe the image.", image_b64)
+        if role == "user" and parts_text:
+            last_user_text = " ".join(parts_text)
+    return (last_user_text or "Describe the image.", image_b64)
 
 
 def _vision_chat_answer(sup: "WorkerSupervisor", body: dict, question: str,
@@ -1000,7 +1028,8 @@ def _worker_main(
     arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads (read-only from supervisor)
     # Single-writer output arena (worker -> STT process): avoids cross-process allocator races
     # and the 5 s ArenaFull wait on the read-only attached supervisor arena.
-    stt_out_arena = make_arena(32.0) if (ipc_shm and stt_backend in ("npu-ct2", "npu-turbo-ct2")) else None
+    # S-12: wait_s=0.0 so a full STT output arena fast-fails to base64 instead of sleeping 5s/window
+    stt_out_arena = make_arena(32.0, wait_s=0.0) if (ipc_shm and stt_backend in ("npu-ct2", "npu-turbo-ct2")) else None
     kv = KVCacheStore(disk_dir=Path(kv_dir) if kv_dir else None)
     reranker = None  # E6: lazy NpuReranker (first /v1/rerank pays the load)
     engine: Any = None
@@ -1067,7 +1096,13 @@ def _worker_main(
             elif stt_backend == "npu-hybrid":
                 kw["decoder"] = "hf"  # torch decoder: the only one proven to coexist with GenAI
             if stt_model and stt_backend != "npu-turbo-ct2":
-                kw["ct2_dir" if stt_backend == "npu-hybrid" else "model"] = stt_model
+                # R-24: npu-genai expects hef_path, npu-hybrid expects ct2_dir, host expects model
+                if stt_backend == "npu-genai":
+                    kw["hef_path"] = stt_model
+                elif stt_backend == "npu-hybrid":
+                    kw["ct2_dir"] = stt_model
+                else:
+                    kw["model"] = stt_model
             transcriber = create_transcriber(real if not dev.mock else "mock", **kw)
         return transcriber
 
@@ -1163,6 +1198,17 @@ def _worker_main(
                         raise
                     aborted = False
                 send({"event": "aborted", "aborted": aborted}, req_id)
+            elif cmd == "set_clock":
+                # S-01: execute NNC clock change inside the worker (which owns the USB lock & _ctrl)
+                try:
+                    mhz = int(req.get("mhz", 600))
+                    if mhz not in (300, 450, 600):
+                        send({"event": "error", "error": "mhz must be 300, 450, or 600"}, req_id)
+                    else:
+                        ok = bool(dev.set_nnc_clock_mhz(mhz))
+                        send({"event": "clock", "ok": ok, "nnc_mhz": mhz}, req_id)
+                except Exception as e:  # noqa: BLE001
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
             elif cmd == "telemetry":
                 send({
                     "event": "telemetry",
@@ -1615,27 +1661,72 @@ def _find_vision_hef(stem: str) -> str:
     raise FileNotFoundError(f"vision HEF {stem!r} not found under models/vision or models/zoo_bench")
 
 
+def _decode_image_raw(raw: bytes, max_dim: Optional[int] = None) -> "np.ndarray":
+    """P-06/P-07/P-17: Decode raw image bytes (png/jpg) to RGB uint8 via cv2.imdecode first
+    (fast + native EXIF orientation), falling back to PIL + ImageOps.exif_transpose.
+    """
+    from io import BytesIO
+
+    import numpy as np
+
+    try:
+        import cv2
+        buf = np.frombuffer(raw, dtype=np.uint8)
+        flags = cv2.IMREAD_COLOR
+        if max_dim is not None and max_dim <= 640 and raw[:2] == b"\xff\xd8":
+            wh = _jpeg_header_hw(raw)
+            if wh is not None:
+                dim = max(wh[0], wh[1])
+                if dim // 4 >= max_dim:
+                    flags = cv2.IMREAD_REDUCED_COLOR_4
+                elif dim // 2 >= max_dim:
+                    flags = cv2.IMREAD_REDUCED_COLOR_2
+        bgr = cv2.imdecode(buf, flags)
+        if bgr is not None:
+            return np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+    except Exception:  # noqa: BLE001
+        pass
+    from PIL import Image, ImageOps
+
+    img = Image.open(BytesIO(raw))
+    try:
+        img = ImageOps.exif_transpose(img)
+    except Exception:  # noqa: BLE001
+        pass
+    return np.ascontiguousarray(np.array(img.convert("RGB"), dtype=np.uint8))
+
+
+def _jpeg_header_hw(raw: bytes) -> Optional[tuple[int, int]]:
+    """P-06: fast JPEG SOF parser returning (height, width) without decoding pixels."""
+    i = 2
+    n = len(raw)
+    while i + 9 < n:
+        if raw[i] != 0xFF:
+            break
+        while i < n and raw[i] == 0xFF:
+            i += 1
+        if i >= n:
+            break
+        marker = raw[i]
+        i += 1
+        if marker in (0xD8, 0xD9) or (0xD0 <= marker <= 0xD7):
+            continue
+        if i + 2 > n:
+            break
+        seglen = (raw[i] << 8) | raw[i + 1]
+        if marker in (0xC0, 0xC1, 0xC2) and i + 7 <= n:
+            h = (raw[i + 3] << 8) | raw[i + 4]
+            w = (raw[i + 5] << 8) | raw[i + 6]
+            return h, w
+        i += seglen
+    return None
+
+
 def _decode_image_b64(b64: str) -> "np.ndarray":
     """Decode base64 image bytes (png/jpg) to an RGB uint8 numpy array."""
     import base64
-    from io import BytesIO
 
-    import numpy as np
-    from PIL import Image
-
-    img = Image.open(BytesIO(base64.b64decode(b64))).convert("RGB")
-    return np.ascontiguousarray(np.array(img, dtype=np.uint8))
-
-
-def _decode_image_raw(raw: bytes) -> "np.ndarray":
-    """Decode raw image bytes (png/jpg) to an RGB uint8 numpy array (V5 zero-copy path)."""
-    from io import BytesIO
-
-    import numpy as np
-    from PIL import Image
-
-    img = Image.open(BytesIO(raw)).convert("RGB")
-    return np.ascontiguousarray(np.array(img, dtype=np.uint8))
+    return _decode_image_raw(base64.b64decode(b64))
 
 
 def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] = None) -> None:
@@ -1653,9 +1744,6 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
         pass
 
     send_lock = threading.Lock()
-    import concurrent.futures as _cf
-    genai_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-genai")
-    infer_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-infer")
 
     def send(obj: dict[str, Any], req_id: Any = None) -> None:
         if req_id is not None:
@@ -1714,7 +1802,11 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                     else:
                         audio = base64.b64decode(req.get("audio_b64", ""))
                     pcm = load_audio(audio, str(req.get("filename") or "audio.wav"))
-                    res = tr.transcribe(pcm, language=str(req.get("language") or "fr"))
+                    stt_task = str(req.get("task") or "transcribe").lower()
+                    try:
+                        res = tr.transcribe(pcm, language=str(req.get("language") or "fr"), task=stt_task)
+                    except TypeError:
+                        res = tr.transcribe(pcm, language=str(req.get("language") or "fr"))
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
@@ -1791,6 +1883,8 @@ class WorkerSupervisor:
         self._rw_writer = False
         self._pending: dict[int, "queue.Queue[Optional[str]]"] = {}
         self._next_id = 0
+        self._inflight = 0
+        self._inflight_lock = threading.Lock()
         self.ipc_arena_mb = ipc_arena_mb
         self._arena = make_arena(ipc_arena_mb) if ipc_arena_mb > 0 else None
         self._proc: Optional[subprocess.Popen[str]] = None
@@ -1889,21 +1983,25 @@ class WorkerSupervisor:
             pass
 
     def _pump_stdout(self, proc: subprocess.Popen[str]) -> None:
-        """Reader thread: worker stdout lines -> muxed _pending[req_id] or legacy _resp_q."""
+        """Reader thread: worker stdout lines -> muxed _pending[req_id] or legacy _resp_q.
+
+        P-02a: extracts `_id` from the JSON prefix slice so 16 MB upscale replies are never
+        parsed twice.
+        """
+        import re as _re
+
+        _id_re = _re.compile(r'^\s*\{\s*"_id"\s*:\s*(\d+)')
         try:
             for line in proc.stdout:
                 routed = False
-                if '"_id"' in line:
-                    try:
-                        rid = json.loads(line).get("_id")
-                    except Exception:  # noqa: BLE001
-                        rid = None
-                    if rid is not None:
-                        with self._mux_lock:
-                            q = self._pending.get(rid)
-                        if q is not None:
-                            q.put(line)
-                            routed = True
+                m = _id_re.match(line[:48])
+                if m is not None:
+                    rid = int(m.group(1))
+                    with self._mux_lock:
+                        q = self._pending.get(rid)
+                    if q is not None:
+                        q.put(line)
+                        routed = True
                 if not routed:
                     self._resp_q.put(line)
         except Exception:  # noqa: BLE001
@@ -2080,6 +2178,14 @@ class WorkerSupervisor:
         self._acquire_write()
         try:
             with self._lock:
+                # S-22: idempotent — skip double respawn if another caller already swapped to target
+                if (
+                    self._proc is not None
+                    and self._proc.poll() is None
+                    and target == self.active_path
+                    and (lora_name is None or str(lora_name) == self.lora_name)
+                ):
+                    return {"event": "ready", "model": self.active_model, "embedder_ready": self.embedder_ready, "reused": True}
                 if lora_name is not None:
                     self.lora_name = str(lora_name)
                 self._stop_worker_unlocked()
@@ -2120,8 +2226,12 @@ class WorkerSupervisor:
         return line
 
     def _worker_request_mux(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
-        """O1/B2: multiplexed IPC request — runs alongside chat_stream, synchronized against swap_model."""
+        """O1/B2/P-14: multiplexed IPC request — runs alongside chat_stream, synchronized against swap_model."""
+        track_busy = payload.get("cmd") != "telemetry"
         self._acquire_read()
+        if track_busy:
+            with self._inflight_lock:
+                self._inflight += 1
         try:
             if self._proc is None or self._proc.poll() is not None:
                 with self._lock:
@@ -2136,7 +2246,14 @@ class WorkerSupervisor:
             finally:
                 self._free_req(rid)
         finally:
+            if track_busy:
+                with self._inflight_lock:
+                    self._inflight = max(0, self._inflight - 1)
             self._release_read()
+
+    def set_clock(self, mhz: int) -> dict[str, Any]:
+        """S-01: set Hailo-10H NNC clock inside the worker (never open a 2nd VDevice in supervisor)."""
+        return self._worker_request_mux({"cmd": "set_clock", "mhz": int(mhz)}, event="clock", timeout_s=15.0)
 
     def embed(self, inputs: list[str] | str) -> list[list[float]]:
         return self._worker_request_mux({"cmd": "embed", "input": inputs}, event="embeddings", timeout_s=120.0)["data"]
@@ -2200,7 +2317,7 @@ class WorkerSupervisor:
         if stt_model:
             cmd += ["--stt-model", stt_model]
         if self._arena is not None:
-            self._arena.free_all()
+            # S-13: NEVER call self._arena.free_all() here — in-flight vision/VLM requests share this arena!
             cmd += ["--ipc-shm", self._arena.name]
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
@@ -2237,34 +2354,14 @@ class WorkerSupervisor:
     RGB_ARENA_MAX_BYTES = 32 * 1024 * 1024
 
     def _put_rgb(self, image_b64: str, max_dim: Optional[int] = None) -> Optional[dict[str, Any]]:
-        """Z2/O4/P5: decode the image in the SUPERVISOR (cv2.imdecode fast path) and put the
-        RGB array in the arena. When max_dim <= 640 on huge JPEGs, uses DCT IMREAD_REDUCED_COLOR_2/_4.
-        """
+        """Z2/O4/P-06/P-07/P-17: decode image in SUPERVISOR via unified _decode_image_raw."""
         if not image_b64 or self._arena is None or os.environ.get("UGEN_Z2", "1") == "0":
             return None  # UGEN_Z2=0: A/B switch back to JPEG-in-arena (worker-side PIL)
         try:
             import base64
-            from io import BytesIO
-
-            import numpy as np
 
             raw = base64.b64decode(image_b64)
-            arr = None
-            try:
-                import cv2
-                buf = np.frombuffer(raw, dtype=np.uint8)
-                flags = cv2.IMREAD_COLOR
-                if max_dim is not None and max_dim <= 640 and raw[:2] == b"\xff\xd8" and len(raw) > 250_000:
-                    flags = cv2.IMREAD_REDUCED_COLOR_4 if len(raw) > 800_000 else cv2.IMREAD_REDUCED_COLOR_2
-                bgr = cv2.imdecode(buf, flags)
-                if bgr is not None:
-                    arr = np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
-            except Exception:  # noqa: BLE001
-                arr = None
-            if arr is None:
-                from PIL import Image
-                img = Image.open(BytesIO(raw)).convert("RGB")
-                arr = np.ascontiguousarray(np.asarray(img, dtype=np.uint8))
+            arr = _decode_image_raw(raw, max_dim=max_dim)
             if arr.nbytes > self.RGB_ARENA_MAX_BYTES:
                 return None
             desc = self._put_payload(arr)
@@ -2348,6 +2445,7 @@ class WorkerSupervisor:
             with self._lock:
                 self._ensure_worker_unlocked()
                 rid, q = self._alloc_req()
+                finished = False
                 try:
                     self._write_stdin({"_id": rid, **payload})
                     first = True
@@ -2356,10 +2454,26 @@ class WorkerSupervisor:
                         first = False
                         msg = json.loads(line)
                         ev = msg.get("event")
-                        yield msg
                         if ev in ("done", "error"):
+                            finished = True
+                        yield msg
+                        if finished:
                             break
                 finally:
+                    # S-23: abort & drain on client disconnect so VLM stops generating into the void
+                    if not finished and self._proc is not None and self._proc.poll() is None:
+                        self.abort()
+                        deadline = time.monotonic() + 3.0
+                        try:
+                            while True:
+                                rem = deadline - time.monotonic()
+                                if rem <= 0:
+                                    break
+                                ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
+                                if ev in ("done", "error"):
+                                    break
+                        except Exception:  # noqa: BLE001
+                            pass
                     self._free_req(rid)
         finally:
             self._release_payload(desc)
@@ -2631,21 +2745,26 @@ class WorkerSupervisor:
             except Exception:  # noqa: BLE001
                 pass
 
+    def _is_busy(self) -> bool:
+        with self._inflight_lock:
+            return self._lock.locked() or self._inflight > 0
+
     def telemetry(self) -> dict[str, Any]:
-        # P2: multiplexed live telemetry — works EVEN during an active LLM stream without blocking!
+        # P-02/P-14: multiplexed live telemetry with accurate busy flag for both streaming & muxed ops
         if self._proc is None or self._proc.poll() is not None:
             return {**self._last_telemetry, "active_model": None, "recover_count": self.recover_count}
         try:
             data = self._worker_request_mux({"cmd": "telemetry"}, event="telemetry", timeout_s=5.0)
             data["recover_count"] = self.recover_count
             data["ipc"] = self._arena.stats_snapshot() if self._arena else None
-            data["busy"] = self._lock.locked()
+            data["busy"] = self._is_busy()
+            data["inflight"] = self._inflight
             self._last_telemetry = data
             return self._last_telemetry
         except WorkerTimeout:
             return {**self._last_telemetry, "busy": True, "stalled": True, "recover_count": self.recover_count}
         except RuntimeError:
-            return {**self._last_telemetry, "busy": self._lock.locked(), "recover_count": self.recover_count}
+            return {**self._last_telemetry, "busy": self._is_busy(), "recover_count": self.recover_count}
 
     def abort(self) -> bool:
         """N2 barge-in: ask the worker to abort its in-flight generation. Fire-and-forget
@@ -2765,22 +2884,18 @@ def create_server(
     stt_pipeline: str = "auto",
     ipc_arena_mb: float = 96.0,
 ) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
-    sup = WorkerSupervisor(
-        initial_model=model,
-        kv_dir=kv_dir,
-        embed_hef=embed_hef,
-        embed_tables=embed_tables,
-        embed_tokenizer=embed_tokenizer,
-        lora_name=lora_name,
-        stt_backend=stt_backend,
-        stt_model=stt_model,
-        stt_pipeline=stt_pipeline,
-        ipc_arena_mb=ipc_arena_mb,
-    )
+    # S-08: resolve UGEN_API_KEY inside create_server() so `ugen300 serve` and library callers honor it too
+    api_key = api_key or os.environ.get("UGEN_API_KEY") or None
+    sup_ref: list[WorkerSupervisor] = []
+
+    class _Server(ThreadingHTTPServer):
+        allow_reuse_address = (os.name != "nt")  # S-20: prevent double-bind on Windows
+        request_queue_size = 64  # R-01: larger backlog than default 5
 
     class Handler(BaseHTTPRequestHandler):
         disable_nagle_algorithm = True
         protocol_version = "HTTP/1.1"
+        timeout = 60  # R-01: prevent idle HTTP/1.1 keep-alive connections from pinning threads forever
 
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A002
             pass
@@ -2791,11 +2906,12 @@ def create_server(
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
         def _authorized(self) -> bool:
-            """API key check for /v1/* when --api-key is set (dashboard & /health stay open)."""
+            """API key check for /v1/* when --api-key / UGEN_API_KEY is set (dashboard & /health stay open)."""
             if not api_key or not self.path.startswith("/v1/"):
                 return True
             auth = self.headers.get("Authorization", "")
-            return hmac.compare_digest(auth, f"Bearer {api_key}")
+            # R-02: compare UTF-8 bytes so non-ASCII headers never raise TypeError
+            return hmac.compare_digest(auth.encode("utf-8", "replace"), f"Bearer {api_key}".encode("utf-8"))
 
         def _send_json(self, code: int, obj: Any) -> None:
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -2943,11 +3059,22 @@ def create_server(
                 self.end_headers()
                 self.wfile.write(body)
             elif self.path == "/health":
-                self._send_json(200, {"ok": True, "active_model": sup.active_model, "embedder_ready": sup.embedder_ready, "mock": is_mock()})
+                # R-03: reflect real worker liveness in /health
+                worker_alive = sup._proc is not None and sup._proc.poll() is None
+                self._send_json(200 if worker_alive else 503, {
+                    "ok": worker_alive,
+                    "worker_alive": worker_alive,
+                    "stt_ready": sup.stt_ready,
+                    "recover_count": sup.recover_count,
+                    "active_model": sup.active_model,
+                    "embedder_ready": sup.embedder_ready,
+                    "mock": is_mock(),
+                })
             elif self.path == "/v1/telemetry":
                 self._send_json(200, sup.telemetry())
             elif self.path == "/v1/kv/stats":
-                self._send_json(200, sup.telemetry().get("kv_cache", {}))
+                # R-13: zero-RPC read from cached supervisor snapshot
+                self._send_json(200, sup._last_telemetry.get("kv_cache", {}))
             elif self.path == "/v1/vision/tasks":
                 self._send_json(200, {"object": "list", "tasks": _VISION_TASKS_CATALOG, "presets": _RESTORE_PRESETS})
             elif self.path == "/v1/models":
@@ -3230,14 +3357,14 @@ def create_server(
                 return
 
             if self.path == "/v1/clock":
+                # S-01: route through the worker (which owns bench/.LOCK & _ctrl), never open a 2nd VDevice here!
                 try:
                     mhz = int(body.get("mhz", 600))
                     if mhz not in (300, 450, 600):
                         self._send_json(400, {"ok": False, "error": "mhz must be 300, 450, or 600"})
                         return
-                    dev = get_device()
-                    ok = dev.set_nnc_clock_mhz(mhz)
-                    self._send_json(200, {"ok": bool(ok), "nnc_mhz": mhz})
+                    res = sup.set_clock(mhz)
+                    self._send_json(200, {"ok": bool(res.get("ok")), "nnc_mhz": res.get("nnc_mhz", mhz)})
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"ok": False, "error": str(e)})
                 return
@@ -3445,7 +3572,25 @@ def create_server(
 
             self._send_json(404, {"error": "not found"})
 
-    server = ThreadingHTTPServer((host, port), Handler)
+    # S-20: bind the HTTP socket FIRST; if the port is already taken we fail cleanly with zero orphan workers
+    server = _Server((host, port), Handler)
+    try:
+        sup = WorkerSupervisor(
+            initial_model=model,
+            kv_dir=kv_dir,
+            embed_hef=embed_hef,
+            embed_tables=embed_tables,
+            embed_tokenizer=embed_tokenizer,
+            lora_name=lora_name,
+            stt_backend=stt_backend,
+            stt_model=stt_model,
+            stt_pipeline=stt_pipeline,
+            ipc_arena_mb=ipc_arena_mb,
+        )
+    except Exception:
+        server.server_close()
+        raise
+    sup_ref.append(sup)
     return server, sup
 
 

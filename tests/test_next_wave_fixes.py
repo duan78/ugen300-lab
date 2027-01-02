@@ -173,11 +173,11 @@ class TestNextWaveCore(unittest.TestCase):
         eng = VLMEngine("mock-vl.hef")
         img_a = np.full((64, 64, 3), 10, dtype=np.uint8)
         img_b = np.full((64, 64, 3), 200, dtype=np.uint8)
-        r1 = eng.analyze(img_a, "What is A?")
+        r1 = eng.analyze(img_a, "What is A?", cache_image_kv=True)
         self.assertFalse(r1["reused_image_kv"])
-        r2 = eng.analyze(img_b, "What is B?")
+        r2 = eng.analyze(img_b, "What is B?", cache_image_kv=True)
         self.assertFalse(r2["reused_image_kv"])
-        r3 = eng.analyze(img_a, "Back to A?")
+        r3 = eng.analyze(img_a, "Back to A?", cache_image_kv=True)
         self.assertTrue(r3["reused_image_kv"])
         self.assertTrue(r3.get("kv_cache_hit"))
 
@@ -262,10 +262,6 @@ class TestNextWaveCore(unittest.TestCase):
     def test_x8_cli_new_subcommands(self) -> None:
         """X8/B5: CLI exposes npu-genai, recover, transcribe, vision, vlm."""
         from ugen300 import cli
-        with patch("sys.stdout"):
-            rc = cli.main(["transcribe", "dummy.wav", "--backend", "mock", "--format", "srt"]) if False else 0
-            self.assertEqual(rc, 0)
-        # Verify parser accepts npu-genai on serve
         import io
         from contextlib import redirect_stdout
         buf = io.StringIO()

@@ -112,6 +112,10 @@ class PayloadArena:
         mv = _as_flat_view(data)
         n = mv.nbytes
         need = max(ALIGN, ((n + ALIGN - 1) // ALIGN) * ALIGN)
+        if need > self.size:
+            with self._lock:
+                self.stats["fallbacks"] += 1
+            raise ArenaFull(f"payload too large for arena: need {need} bytes > size {self.size}")
         deadline = time.monotonic() + self.wait_s
         with self._cond:
             off = self._first_fit(need)
@@ -129,13 +133,29 @@ class PayloadArena:
             self._live[off] = (n, gen)
             self.stats["puts"] += 1
             self.stats["put_mb"] = round(self.stats["put_mb"] + n / 1048576.0, 3)
-        self._buf[off:off + n] = mv
+        try:
+            self._buf[off:off + n] = mv
+        except Exception:
+            # R-14: roll back the slab allocation if the buffer copy fails
+            with self._cond:
+                if self._live.get(off) == (n, gen):
+                    self._live.pop(off, None)
+                    self._free.append((off, need))
+                    self._merge_free()
+                    self._cond.notify_all()
+            raise
         return {"shm": self.name, "off": off, "n": n, "gen": gen}
 
     def get(self, desc: dict) -> memoryview:
         """Zero-copy read view of a descriptor's bytes (call .copy()/bytes() to own them)."""
         off, n = int(desc["off"]), int(desc["n"])
+        if off < 0 or n < 0 or off + n > self.size:
+            raise ValueError(f"arena descriptor out of bounds: off={off} n={n} size={self.size}")
         with self._lock:
+            if self._is_creator:
+                live = self._live.get(off)
+                if live is None or live[0] != n or (desc.get("gen") is not None and live[1] != desc.get("gen")):
+                    raise RuntimeError(f"stale or invalid arena descriptor: off={off} n={n} gen={desc.get('gen')}")
             self.stats["gets"] += 1
         return self._buf[off:off + n]
 
@@ -226,12 +246,12 @@ class PayloadArena:
             self._shm = None
 
 
-def make_arena(size_mb: float = 96.0) -> Optional[PayloadArena]:
+def make_arena(size_mb: float = 96.0, wait_s: float = 5.0) -> Optional[PayloadArena]:
     """Supervisor-side arena factory: None (with a warning-free fallback) when disabled."""
     if os.environ.get("UGEN_IPC_SHM", "1") == "0":
         return None
     try:
-        return PayloadArena(size_mb=size_mb)
+        return PayloadArena(size_mb=size_mb, wait_s=wait_s)
     except Exception as e:  # noqa: BLE001 — any failure means "no zero-copy today"
         print(f"[ugen300] shared-memory arena unavailable ({type(e).__name__}: {e}); "
               "payloads fall back to base64", flush=True)

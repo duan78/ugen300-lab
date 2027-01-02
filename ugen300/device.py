@@ -45,7 +45,15 @@ _TRANSIENT_ERRORS = (
     "Received a timeout",
     "LIBUSB_FAILURE",
     "LIBUSB_ERROR_ACCESS",
+    "LIBUSB_ERROR_IO",
+    "LIBUSB_ERROR_NO_DEVICE",
+    "LIBUSB_ERROR_PIPE",
+    "LIBUSB_ERROR_BUSY",
+    "LIBUSB_ERROR_TIMEOUT",
+    "HAILO_DRIVER_OPERATION_FAILED",
     "COMMUNICATION_CLOSED",
+    "HailoCommunicationClosedException",
+    "Communication closed",
 )
 
 

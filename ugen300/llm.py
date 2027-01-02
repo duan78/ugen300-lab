@@ -771,7 +771,8 @@ class LLMEngine:
             # device context differ from the logical message list
             self._incremental_base = None
         elif clear:
-            tail = self._try_incremental(msgs) if enable_thinking is None or enable_thinking == self._enable_thinking else None
+            # S-04: never run incremental prefill when tools are supplied (HailoRT requires fresh context)
+            tail = self._try_incremental(msgs) if (not tools and (enable_thinking is None or enable_thinking == self._enable_thinking)) else None
             if tail is not None:
                 incremental = True
                 write_msgs = tail
@@ -1257,17 +1258,19 @@ class VLMEngine:
         temperature: float = 0.2,
         clear: bool = True,
         reuse_hot: bool = True,
+        cache_image_kv: bool = False,
     ) -> dict[str, Any]:
         """Analyze an RGB image. Defaults to do_sample=True (fixes Qwen2-VL empty greedy output).
 
         reuse_hot: if the image is byte-identical to the one already encoded in the live
-        context (or present in self.kv_cache from an earlier turn), answer on the cached image
-        KV without re-encoding (N3 + X1); the answer carries `reused_image_kv: True`.
+        context, answer on the hot image KV without re-encoding (N3).
+        cache_image_kv: opt-in (S-24) — when True, stores the post-turn KV context in self.kv_cache
+        for A->B->A reuse (off by default because post-turn KV includes Q1+R1 and costs save_context()).
         """
         import numpy as np
 
         if self.mock:
-            # exercise the same hot-image + multi-image KV bookkeeping as the hardware path
+            # exercise the same hot-image + opt-in multi-image KV bookkeeping as the hardware path
             h = hashlib.sha1(np.asarray(image_rgb).tobytes()).hexdigest()
             kv_key = self._image_kv_key(h)
             if reuse_hot and clear and h == self._hot_image:
@@ -1280,7 +1283,7 @@ class VLMEngine:
                         "finish_reason": "stop", "reused_image_kv": True, "hot_turn": self._hot_turns,
                     }
                 # cap reached on active image: fall through to force a fresh re-encode
-            elif reuse_hot and clear and self.kv_cache.get(kv_key) is not None:
+            elif cache_image_kv and reuse_hot and clear and self.kv_cache.get(kv_key) is not None:
                 self._hot_image, self._hot_turns = h, 1
                 return {
                     "model": self.model_name,
@@ -1289,7 +1292,8 @@ class VLMEngine:
                     "finish_reason": "stop", "reused_image_kv": True, "kv_cache_hit": True, "hot_turn": 1,
                 }
             self._hot_image, self._hot_turns = h, 0
-            self.kv_cache.put(kv_key, self.save_context())
+            if cache_image_kv:
+                self.kv_cache.put(kv_key, self.save_context())
             return {
                 "model": self.model_name,
                 "answer": f"[mock:{self.model_name}] Image analyzed: {question[:60]}",
@@ -1313,7 +1317,7 @@ class VLMEngine:
                 res["hot_turn"] = self._hot_turns
                 return res
             # cap reached on active image: fall through to force a fresh re-encode
-        elif reuse_hot and clear:
+        elif cache_image_kv and reuse_hot and clear:
             cached_blob = self.kv_cache.get(kv_key)
             if cached_blob is not None:
                 self._vlm.clear_context()
@@ -1362,7 +1366,7 @@ class VLMEngine:
         ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
         if end_status != "LOGICAL_END_OF_GENERATION":
             self._hot_image = None  # truncated/aborted/unknown: never reuse a dirty context
-        elif reuse_hot and clear:
+        elif cache_image_kv and reuse_hot and clear:
             try:
                 self.kv_cache.put(kv_key, self.save_context())
             except Exception:  # noqa: BLE001

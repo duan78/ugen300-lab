@@ -148,6 +148,17 @@ def _download(url: str, dest: Path, expected_size: int | None) -> str:
     if expected_size and done > expected_size:
         part.unlink()
         done = 0
+    elif expected_size and done == expected_size:
+        # R-12: avoid HTTP 416 when .part is already complete — hash and promote directly
+        h_done = hashlib.sha256()
+        with open(part, "rb") as f:
+            while True:
+                b = f.read(4 * 1024 * 1024)
+                if not b:
+                    break
+                h_done.update(b)
+        os.replace(part, dest)
+        return h_done.hexdigest()
     req = urllib.request.Request(url)
     if done:
         req.add_header("Range", f"bytes={done}-")

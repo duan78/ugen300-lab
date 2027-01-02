@@ -81,20 +81,23 @@ def load_audio(data: bytes, filename: str = "audio.wav", target_sr: int = 16000)
     import av
 
     with av.open(io.BytesIO(data)) as container:
+        resampler = av.AudioResampler(format="fltp", layout="mono", rate=target_sr)
         frames = []
         for frame in container.decode(audio=0):
-            arr = frame.to_ndarray()
-            if arr.dtype != np.float32:
-                arr = arr.astype(np.float32)
-            # to_ndarray for planar/interleaved layouts: collapse to mono samples
-            if arr.ndim == 2:
-                arr = arr.mean(axis=0) if arr.shape[0] < arr.shape[1] else arr.mean(axis=1)
-            frames.append(arr.reshape(-1))
+            for rframe in resampler.resample(frame):
+                arr = np.asarray(rframe.to_ndarray(), dtype=np.float32).reshape(-1)
+                if arr.size:
+                    frames.append(arr)
+        # Flush resampler tail
+        for rframe in resampler.resample(None):
+            arr = np.asarray(rframe.to_ndarray(), dtype=np.float32).reshape(-1)
+            if arr.size:
+                frames.append(arr)
         if not frames:
             raise ValueError("no audio frames decoded")
         mono = np.concatenate(frames)
-        sr = container.streams.audio[0].rate
-    return _resample(mono.astype(np.float32), int(sr), target_sr)
+    mono = np.nan_to_num(mono.astype(np.float32, copy=False), nan=0.0, posinf=1.0, neginf=-1.0)
+    return np.clip(mono, -1.0, 1.0)
 
 
 def _decode_wav(data: bytes, target_sr: int) -> np.ndarray:
@@ -143,10 +146,11 @@ class MockTranscriber:
     def __init__(self, **kw) -> None:  # noqa: ARG002
         self.backend = "mock"
 
-    def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
+    def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
         dur = len(audio) / 16000.0
-        return {"text": f"[mock-transcriber] {language} {dur:.1f}s", "backend": "mock",
-                "audio_s": round(dur, 2), "x_rt": None}
+        task_name = str(task or "transcribe").lower()
+        return {"text": f"[mock-transcriber] {language} {dur:.1f}s" + (" [translate]" if task_name == "translate" else ""),
+                "backend": "mock", "task": task_name, "audio_s": round(dur, 2), "x_rt": None}
 
 
 class FasterWhisperTranscriber:
@@ -161,14 +165,19 @@ class FasterWhisperTranscriber:
         self.model = WhisperModel(path, device="cpu", compute_type=compute_type)
         self.backend = f"faster-whisper:{Path(path).name or path}"
 
-    def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
+    def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
-        segments, _info = self.model.transcribe(audio, language=language, vad_filter=False)
-        text = " ".join(s.text for s in segments).strip()
+        task_name = "translate" if str(task or "transcribe").lower() == "translate" else "transcribe"
+        segments, _info = self.model.transcribe(audio, language=language, task=task_name, vad_filter=False)
+        seg_list = [
+            {"start_sec": round(float(s.start), 3), "end_sec": round(float(s.end), 3), "text": s.text.strip()}
+            for s in segments
+        ]
+        text = " ".join(s["text"] for s in seg_list if s["text"]).strip()
         dt = time.perf_counter() - t0
-        return {"text": text, "backend": self.backend, "audio_s": round(dur, 2),
-                "s": round(dt, 2), "x_rt": round(dur / max(1e-6, dt), 2)}
+        return {"text": text, "segments": seg_list, "task": task_name, "backend": self.backend,
+                "audio_s": round(dur, 2), "s": round(dt, 2), "x_rt": round(dur / max(1e-6, dt), 2)}
 
 
 class HybridWhisperTranscriber:
@@ -565,7 +574,11 @@ class NativeSpeech2TextTranscriber:
         from hailo_platform.genai import Speech2TextTask
 
         s2t_task = Speech2TextTask.TRANSLATE if task_name == "translate" else Speech2TextTask.TRANSCRIBE
-        pcm = np.ascontiguousarray(audio, dtype=np.float32)
+        pcm = np.nan_to_num(np.ascontiguousarray(audio, dtype=np.float32), nan=0.0, posinf=1.0, neginf=-1.0)
+        pcm = np.clip(pcm, -1.0, 1.0)
+        if pcm.size == 0:
+            return {"text": "", "segments": [], "backend": self.backend,
+                    "task": task_name, "audio_s": 0.0, "s": 0.0, "x_rt": None}
         seg_infos = self._s2t.generate_all_segments(pcm, task=s2t_task, language=language)
         segments = [
             {
@@ -603,7 +616,8 @@ def create_transcriber(backend: Optional[str] = None, **kw) -> Any:
     if backend == "ct2-decode":
         return Ct2DecodeTranscriber(**kw)
     if backend is None:
-        if kw.get("mock") or (kw.get("device") is not None and getattr(kw["device"], "mock", False)):
+        from .device import is_mock
+        if is_mock() or kw.get("mock") or (kw.get("device") is not None and getattr(kw["device"], "mock", False)):
             return MockTranscriber()
         if DEFAULT_HEF.exists():
             try:

@@ -23,23 +23,27 @@ def split_audio_smart(
     min_sec: float = 6.0,
 ) -> list[np.ndarray]:
     """Pure-NumPy silence-aware chunker: splits into <=max_sec chunks on lowest RMS pause."""
-    max_n = int(max_sec * sr)
-    min_n = int(min_sec * sr)
-    win = int(0.05 * sr)
+    if max_sec <= 0:
+        raise ValueError(f"max_sec must be > 0, got {max_sec}")
+    max_n = max(1, int(max_sec * sr))
+    min_n = max(0, min(max_n, int(min_sec * sr)))
+    win = max(1, int(0.05 * sr))
     chunks: list[np.ndarray] = []
     pos = 0
     total = len(audio)
+    if total == 0:
+        return []
     while pos < total:
         if total - pos <= max_n:
             seg = audio[pos:total]
-            if len(seg) >= int(0.15 * sr):
+            if len(seg) >= int(0.15 * sr) or not chunks:
                 chunks.append(seg)
             break
         best_cut = pos + max_n
         span_start = pos + min_n
         n_wins = (pos + max_n - win - span_start) // win + 1
         if n_wins > 0:
-            block = audio[span_start : span_start + n_wins * win].reshape(n_wins, win)
+            block = np.asarray(audio[span_start : span_start + n_wins * win], dtype=np.float32).reshape(n_wins, win)
             energies = np.mean(block * block, axis=1)
             best_i = int(np.argmin(energies))
             best_cut = span_start + best_i * win + win // 2
@@ -49,17 +53,16 @@ def split_audio_smart(
 
 
 def _norm_word(w: str) -> str:
-    """Fold case, accents, punctuation and simple trailing French plural 's' for dedup."""
+    """Fold case, accents, punctuation and simple trailing Latin plural 's' for dedup (Unicode-safe, S-09)."""
     s = unicodedata.normalize("NFKD", w.lower())
-    s = "".join(ch for ch in s if not unicodedata.combining(ch))
-    s = re.sub(r"[^a-z0-9]", "", s)
-    if len(s) > 3 and s.endswith("s") and not s.endswith("ss"):
+    s = "".join(ch for ch in s if not unicodedata.combining(ch) and ch.isalnum())
+    if len(s) > 3 and s.endswith("s") and not s.endswith("ss") and s.isascii():
         s = s[:-1]
     return s
 
 
 def _dedup_consecutive_ngrams(words: list[str], min_n: int = 3, max_n: int = 12) -> list[str]:
-    """Remove immediate fuzzy-duplicate consecutive clauses (e.g. 'les trois dernières semaines, les trois dernière semaines')."""
+    """Remove immediate fuzzy-duplicate consecutive clauses (skips empty normalized tokens, S-09)."""
     if len(words) < 2 * min_n:
         return words
     norm = [_norm_word(w) for w in words]
@@ -70,7 +73,8 @@ def _dedup_consecutive_ngrams(words: list[str], min_n: int = 3, max_n: int = 12)
     while i < L:
         skipped = False
         for n in range(min(max_n, len(out_n), L - i), min_n - 1, -1):
-            if out_n[-n:] == norm[i : i + n]:
+            cand = norm[i : i + n]
+            if all(cand) and out_n[-n:] == cand:
                 i += n
                 skipped = True
                 break
@@ -93,7 +97,8 @@ def join_windows_dedup(texts: list[str], max_words: int = 14, min_overlap: int =
         if words:
             best = 0
             for n in range(min(max_words, len(words), len(w)), min_overlap - 1, -1):
-                if words_n[-n:] == wn[:n]:
+                tail = words_n[-n:]
+                if all(tail) and tail == wn[:n]:
                     best = n
                     break
             w = w[best:]
