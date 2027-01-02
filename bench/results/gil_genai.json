@@ -2,15 +2,15 @@
   "status": "ok",
   "hailo_rt": "5.5.0",
   "model": "Llama3.2-1B-Instruct",
-  "load_s": 5.12,
-  "ticker_baseline_ticks_per_s": 13108798,
+  "load_s": 5.1,
+  "ticker_baseline_ticks_per_s": 12414202,
   "rows": [
     {
       "call": "vision run() x0.6s (CONTROL, InferModel)",
-      "wall_s": 0.612,
-      "ticker_ticks": 15506578,
-      "ticker_ticks_per_s": 25342560.4,
-      "ticker_free_ratio_pct": 193.32,
+      "wall_s": 0.607,
+      "ticker_ticks": 15177216,
+      "ticker_ticks_per_s": 25008182.7,
+      "ticker_free_ratio_pct": 201.45,
       "gil_label": "released",
       "detail": {
         "runs": 39
@@ -18,21 +18,21 @@
     },
     {
       "call": "llm.generate() full stream",
-      "wall_s": 9.786,
-      "ticker_ticks": 32122259,
-      "ticker_ticks_per_s": 3282367.9,
-      "ticker_free_ratio_pct": 25.04,
+      "wall_s": 9.763,
+      "ticker_ticks": 241161657,
+      "ticker_ticks_per_s": 24701123.1,
+      "ticker_free_ratio_pct": 198.97,
       "gil_label": "released",
       "detail": {
-        "tokens": 97
+        "tokens": 96
       }
     },
     {
       "call": "llm.save_context()",
-      "wall_s": 0.321,
-      "ticker_ticks": 8611225,
-      "ticker_ticks_per_s": 26791017.2,
-      "ticker_free_ratio_pct": 204.37,
+      "wall_s": 0.352,
+      "ticker_ticks": 9278982,
+      "ticker_ticks_per_s": 26372409.6,
+      "ticker_free_ratio_pct": 212.44,
       "gil_label": "released",
       "detail": {
         "blob_mb": 48.38
@@ -40,10 +40,10 @@
     },
     {
       "call": "llm.load_context() [wrapper: list(blob) + native]",
-      "wall_s": 0.312,
-      "ticker_ticks": 8252199,
-      "ticker_ticks_per_s": 26410713.2,
-      "ticker_free_ratio_pct": 201.47,
+      "wall_s": 0.313,
+      "ticker_ticks": 7853609,
+      "ticker_ticks_per_s": 25053877.8,
+      "ticker_free_ratio_pct": 201.82,
       "gil_label": "released",
       "detail": {
         "blob_mb": 48.38
@@ -51,10 +51,10 @@
     },
     {
       "call": "native load_context(bytes direct)",
-      "wall_s": 0.312,
-      "ticker_ticks": 8431129,
-      "ticker_ticks_per_s": 27041995.4,
-      "ticker_free_ratio_pct": 206.29,
+      "wall_s": 0.314,
+      "ticker_ticks": 8245851,
+      "ticker_ticks_per_s": 26251659.5,
+      "ticker_free_ratio_pct": 211.46,
       "gil_label": "released",
       "detail": {
         "blob_mb": 48.38
@@ -70,13 +70,13 @@
     },
     {
       "call": "llm.generate() 48 tokens (read() window)",
-      "wall_s": 5.022,
-      "ticker_ticks": 17010927,
-      "ticker_ticks_per_s": 3387502.1,
-      "ticker_free_ratio_pct": 25.84,
+      "wall_s": 4.999,
+      "ticker_ticks": 121904017,
+      "ticker_ticks_per_s": 24385814.7,
+      "ticker_free_ratio_pct": 196.43,
       "gil_label": "released",
       "detail": {
-        "worst_inter_token_gap_ms": 111.1
+        "worst_inter_token_gap_ms": 111.2
       }
     }
   ],

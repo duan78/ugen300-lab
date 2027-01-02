@@ -118,11 +118,23 @@ def _decode_wav(data: bytes, target_sr: int) -> np.ndarray:
 
 
 def _resample(x: np.ndarray, sr: int, target_sr: int) -> np.ndarray:
+    """Float32 resampling with anti-aliasing decimation for common 2x/3x ratios (O5)."""
     if sr == target_sr or len(x) == 0:
-        return x.astype(np.float32)
-    n_out = int(round(len(x) * target_sr / sr))
-    idx = np.linspace(0, len(x) - 1, n_out)
-    return np.interp(idx, np.arange(len(x)), x).astype(np.float32)
+        return x.astype(np.float32, copy=False)
+    xf = x.astype(np.float32, copy=False)
+    # Anti-aliasing boxcar decimation for exact 2x (32k->16k) and 3x (48k->16k)
+    if sr == target_sr * 2:
+        n = (len(xf) // 2) * 2
+        return xf[:n].reshape(-1, 2).mean(axis=1).astype(np.float32)
+    if sr == target_sr * 3:
+        n = (len(xf) // 3) * 3
+        return xf[:n].reshape(-1, 3).mean(axis=1).astype(np.float32)
+    n_out = int(round(len(xf) * target_sr / sr))
+    pos = np.linspace(0.0, float(len(xf) - 1), n_out, dtype=np.float32)
+    i0 = np.floor(pos).astype(np.int32)
+    i1 = np.minimum(i0 + 1, len(xf) - 1)
+    frac = pos - i0
+    return (xf[i0] * (1.0 - frac) + xf[i1] * frac).astype(np.float32)
 
 
 class MockTranscriber:
@@ -232,10 +244,13 @@ class HybridWhisperTranscriber:
         self.device.keep(im, cm)
         self.device.note_loaded_hef(hef_path)
         self._cm = cm
-        self._in_buf = np.zeros(im.input().shape, dtype=np.uint8)
-        self._out_buf = np.empty(im.output().shape, dtype=np.float32)
+        from .dma import dma_array, quantize_f32_to_u8
+        self._q_u8 = quantize_f32_to_u8
+        self._in_buf = dma_array(im.input().shape, np.uint8)
+        self._out_buf = dma_array(im.output().shape, np.float32)
         qi = im.input().quant_infos[0]
         self._in_scale, self._in_zp = float(qi.qp_scale), float(qi.qp_zp)
+        self._in_inv_scale = float(1.0 / self._in_scale)
         self._b = cm.create_bindings(
             input_buffers={im.input().name: self._in_buf},
             output_buffers={im.output().name: self._out_buf},
@@ -271,8 +286,7 @@ class HybridWhisperTranscriber:
         if self._use_ort:
             mel = self._fe(window)[:80, :1000].astype(np.float32)
             x0 = self._sess_stem.run(["x0"], {"mel": mel[None]})[0]
-            q = np.clip(np.round(x0 / self._in_scale + self._in_zp), 0, 255).astype(np.uint8)
-            np.copyto(self._in_buf, q.reshape(self._in_buf.shape))
+            self._q_u8(np.ascontiguousarray(x0, np.float32), self._in_inv_scale, self._in_zp, self._in_buf)
             self._cm.run([self._b], 10000)
             x6 = self._out_buf.reshape(1, 500, 768).copy()
             return self._sess_tail.run(["y"], {"x": x6})[0].astype(np.float32)
@@ -281,8 +295,7 @@ class HybridWhisperTranscriber:
         h = F.gelu(self._enc.conv1(mel.unsqueeze(0)))
         h = F.gelu(self._enc.conv2(h))
         x0 = (h.squeeze(0).permute(1, 0)[:500] + self._enc.embed_positions.weight[:500]).numpy()
-        q = np.clip(np.round(x0 / self._in_scale + self._in_zp), 0, 255).astype(np.uint8)
-        np.copyto(self._in_buf, q.reshape(self._in_buf.shape))
+        self._q_u8(np.ascontiguousarray(x0, np.float32), self._in_inv_scale, self._in_zp, self._in_buf)
         self._cm.run([self._b], 10000)
         x6 = self._out_buf.reshape(1, 500, 768).copy()
         ht = torch.from_numpy(x6)
@@ -313,23 +326,23 @@ class HybridWhisperTranscriber:
         return encs, speech_s
 
     def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
+        from .stt import join_windows_dedup, split_audio_smart
+
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
-        win = 10 * 16000
+        segs = split_audio_smart(audio, max_sec=10.0) or [np.zeros(160000, dtype=np.float32)]
         texts = []
         stage_s = {"stem_npu_tail": 0.0, "decode": 0.0}
-        n_windows = 0
-        for i in range(0, max(1, len(audio)), win):
-            seg = audio[i : i + win]
-            if len(seg) < win:
-                seg = np.pad(seg, (0, win - len(seg)))
-            n_windows += 1
+        for seg in segs:
+            spk = len(seg) / 16000.0
+            padded = np.pad(seg, (0, max(0, 160000 - len(seg))))[:160000]
             t1 = time.perf_counter()
-            enc_out = self._encode_window(seg)
+            enc_out = self._encode_window(padded)
             stage_s["stem_npu_tail"] += time.perf_counter() - t1
             t1 = time.perf_counter()
             if self.ct2 is not None:
-                texts.append(self.ct2.decode(enc_out, language=language))
+                budget = max(32, min(224, int(spk * 13.0) + 8))
+                texts.append(self.ct2.decode(enc_out, language=language, max_length=budget))
             else:
                 import torch
                 from transformers.modeling_outputs import BaseModelOutput
@@ -340,10 +353,10 @@ class HybridWhisperTranscriber:
                 )
                 texts.append(self.proc.batch_decode(ids, skip_special_tokens=True)[0])
             stage_s["decode"] += time.perf_counter() - t1
-        text = " ".join(t for t in texts).strip()
+        text = join_windows_dedup(texts)
         dt = time.perf_counter() - t0
         return {"text": text, "backend": self.backend, "audio_s": round(dur, 2),
-                "windows": n_windows, "s": round(dt, 2), "x_rt": round(dur / max(1e-6, dt), 2),
+                "windows": len(segs), "s": round(dt, 2), "x_rt": round(dur / max(1e-6, dt), 2),
                 "stages": {k: round(v, 3) for k, v in stage_s.items()}}
 
 
@@ -386,20 +399,21 @@ class HybridTurboEncoder:
             cm = im.configure()
             self.device.keep(im, cm)
             self.device.note_loaded_hef(hp)
-            in_buf = np.zeros(im.input().shape, dtype=np.uint8)
-            out_buf = np.empty(im.output().shape, dtype=np.float32)
+            from .dma import dma_array, quantize_f32_to_u8
+            self._q_u8 = quantize_f32_to_u8
+            in_buf = dma_array(im.input().shape, np.uint8)
+            out_buf = dma_array(im.output().shape, np.float32)
             qi = im.input().quant_infos[0]
             b = cm.create_bindings(input_buffers={im.input().name: in_buf}, output_buffers={im.output().name: out_buf})
             self.device.keep(b, in_buf, out_buf)
-            self._stages.append((cm, b, in_buf, out_buf, float(qi.qp_scale), float(qi.qp_zp)))
+            self._stages.append((cm, b, in_buf, out_buf, float(1.0 / qi.qp_scale), float(qi.qp_zp)))
         self.backend = "npu-turbo-v4:ort-int8"
 
     def _encode_window(self, window: np.ndarray) -> np.ndarray:
         mel = self._fe(window)[:128, :1000].astype(np.float32)
         h = self._sess_stem.run(["x0"], {"mel": mel[None]})[0]
-        for cm, b, in_buf, out_buf, sc, zp in self._stages:
-            q = np.clip(np.round(h / sc + zp), 0, 255).astype(np.uint8)
-            np.copyto(in_buf, q.reshape(in_buf.shape))
+        for cm, b, in_buf, out_buf, inv_sc, zp in self._stages:
+            self._q_u8(np.ascontiguousarray(h, np.float32), inv_sc, zp, in_buf)
             cm.run([b], 10000)
             h = out_buf.reshape(1, 500, 1280).copy()
         for s in self._sess_tails:
@@ -480,8 +494,98 @@ class Ct2DecodeTranscriber:
                 "s": round(dt, 2), "x_rt": None}  # x_rt computed server-side with audio_s
 
 
+def format_srt_timestamp(seconds: float) -> str:
+    ms = max(0, int(round(seconds * 1000.0)))
+    h, rem = divmod(ms, 3_600_000)
+    m, rem = divmod(rem, 60_000)
+    s, ms = divmod(rem, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+
+def format_subtitles(segments: list[dict[str, Any]], fmt: str = "srt") -> str:
+    """Format timestamped STT segments as SRT or WebVTT (F3)."""
+    sep = "." if fmt.lower() == "vtt" else ","
+    lines = ["WEBVTT", ""] if fmt.lower() == "vtt" else []
+    for i, seg in enumerate(segments, start=1):
+        st = format_srt_timestamp(float(seg.get("start_sec", 0.0))).replace(",", sep)
+        en = format_srt_timestamp(float(seg.get("end_sec", 0.0))).replace(",", sep)
+        txt = str(seg.get("text", "")).strip()
+        if fmt.lower() != "vtt":
+            lines.append(str(i))
+        lines.append(f"{st} --> {en}")
+        lines.append(txt)
+        lines.append("")
+    return "\n".join(lines).strip() + "\n"
+
+
+class NativeSpeech2TextTranscriber:
+    """F3: 100 % on-NPU Whisper via HailoRT 5.5.0 genai.Speech2Text (Tiny/Base/Small/Medium.hef).
+
+    Runs with zero CPU ORT/CT2 compute, coexists with a resident LLM on the same VDevice, and
+    returns native per-segment timestamps (SRT / WebVTT / verbose_json).
+    """
+
+    def __init__(
+        self,
+        hef_path: Optional[str | Path] = None,
+        device: Optional[UGenDevice] = None,
+        **kw,  # noqa: ARG002
+    ) -> None:
+        self.device = device or get_device()
+        self.mock = self.device.mock
+        if hef_path is None:
+            for cand in ("Whisper-Small.hef", "Whisper-Medium.hef", "Whisper-Base.hef", "Whisper-Tiny.hef"):
+                p = ROOT / "models" / "genai" / cand
+                if p.exists():
+                    hef_path = p
+                    break
+        if hef_path is None and not self.mock:
+            raise FileNotFoundError("No Whisper-*.hef found under models/genai/ for npu-genai backend")
+        self.hef_path = Path(hef_path) if hef_path is not None else Path("mock-whisper.hef")
+        self.backend = f"npu-genai:{self.hef_path.stem}"
+        if self.mock:
+            self._s2t = None
+            return
+        from hailo_platform.genai import Speech2Text
+
+        self.device.check_oom_guard(self.hef_path)
+        self._s2t = Speech2Text(self.device.vdevice, str(self.hef_path))
+        self.device.keep(self._s2t)
+        self.device.note_loaded_hef(self.hef_path)
+
+    def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
+        dur = len(audio) / 16000.0
+        t0 = time.perf_counter()
+        if self.mock:
+            segs = [{"start_sec": 0.0, "end_sec": round(dur, 2), "text": f"[mock-npu-genai] {language}"}]
+            return {"text": segs[0]["text"], "segments": segs, "backend": self.backend,
+                    "audio_s": round(dur, 2), "s": 0.0, "x_rt": None}
+        from hailo_platform.genai import Speech2TextTask
+
+        pcm = np.ascontiguousarray(audio, dtype=np.float32)
+        seg_infos = self._s2t.generate_all_segments(pcm, task=Speech2TextTask.TRANSCRIBE, language=language)
+        segments = [
+            {
+                "start_sec": round(float(s.start_sec), 3),
+                "end_sec": round(float(s.end_sec), 3),
+                "text": str(s.text).strip(),
+            }
+            for s in seg_infos
+        ]
+        text = " ".join(s["text"] for s in segments if s["text"]).strip()
+        dt = time.perf_counter() - t0
+        return {
+            "text": text,
+            "segments": segments,
+            "backend": self.backend,
+            "audio_s": round(dur, 2),
+            "s": round(dt, 3),
+            "x_rt": round(dur / max(1e-6, dt), 2),
+        }
+
+
 def create_transcriber(backend: Optional[str] = None, **kw) -> Any:
-    """Factory. backend: 'mock' | 'host' | 'npu-hybrid' | 'npu-turbo' | 'ct2-decode' | None (auto)."""
+    """Factory. backend: 'mock' | 'host' | 'npu-hybrid' | 'npu-turbo' | 'npu-genai' | 'ct2-decode' | None (auto)."""
     if backend == "mock":
         return MockTranscriber()
     if backend in ("host", "faster-whisper", "fw"):
@@ -490,6 +594,8 @@ def create_transcriber(backend: Optional[str] = None, **kw) -> Any:
         return HybridWhisperTranscriber(**kw)
     if backend == "npu-turbo":
         return HybridTurboEncoder(**kw)
+    if backend == "npu-genai":
+        return NativeSpeech2TextTranscriber(**kw)
     if backend == "ct2-decode":
         return Ct2DecodeTranscriber(**kw)
     if backend is None:

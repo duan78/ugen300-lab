@@ -88,8 +88,11 @@ class MultimodalSearch:
         self._img_out = im.output()
         qi_o = self._img_out.quant_infos[0]
         self._img_os, self._img_oz = float(qi_o.qp_scale), float(qi_o.qp_zp)
-        self._img_in_buf = np.zeros(tuple(int(d) for d in self._img_in.shape), np.uint8)
-        self._img_out_buf = np.empty(tuple(int(d) for d in self._img_out.shape), dtype=np.uint16)
+        from ugen300.dma import dma_array, dequantize, quantize_f32_to_u16
+        self._dq = dequantize
+        self._q_u16 = quantize_f32_to_u16
+        self._img_in_buf = dma_array(tuple(int(d) for d in self._img_in.shape), np.uint8)
+        self._img_out_buf = dma_array(tuple(int(d) for d in self._img_out.shape), np.uint16)
         self._img_b = self._img_cm.create_bindings(
             input_buffers={self._img_in.name: self._img_in_buf},
             output_buffers={self._img_out.name: self._img_out_buf})
@@ -103,10 +106,11 @@ class MultimodalSearch:
         self._txt_out = tm.output()
         qi_i = self._txt_in.quant_infos[0]
         self._txt_is, self._txt_iz = float(qi_i.qp_scale), float(qi_i.qp_zp)
+        self._txt_inv_is = float(1.0 / self._txt_is)
         qi_o2 = self._txt_out.quant_infos[0]
         self._txt_os, self._txt_oz = float(qi_o2.qp_scale), float(qi_o2.qp_zp)
-        self._txt_in_buf = np.zeros(tuple(int(d) for d in self._txt_in.shape), dtype=np.uint16)
-        self._txt_out_buf = np.empty(tuple(int(d) for d in self._txt_out.shape), dtype=np.uint16)
+        self._txt_in_buf = dma_array(tuple(int(d) for d in self._txt_in.shape), np.uint16)
+        self._txt_out_buf = dma_array(tuple(int(d) for d in self._txt_out.shape), np.uint16)
         self._txt_b = self._txt_cm.create_bindings(
             input_buffers={self._txt_in.name: self._txt_in_buf},
             output_buffers={self._txt_out.name: self._txt_out_buf})

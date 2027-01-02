@@ -52,14 +52,21 @@ def _read_exact(socket, n: int) -> bytes:
 
 
 def _unmask(payload: bytes, mask: bytes) -> bytes:
+    """Zero-alloc-index uint32 XOR unmasking (O4: avoids 38 MB np.arange index on 2 MB frames)."""
     if not payload:
         return payload
+    n = len(payload)
     try:
         import numpy as np
-        arr = np.frombuffer(payload, dtype=np.uint8).copy()
-        m = np.frombuffer(mask, dtype=np.uint8)
-        arr ^= m[np.arange(arr.size) & 3]
-        return arr.tobytes()
+        buf = bytearray(payload)
+        n4 = n & ~3
+        if n4:
+            m4 = np.frombuffer(mask, dtype=np.uint32)[0]
+            arr4 = np.frombuffer(buf, dtype=np.uint32, count=n4 >> 2)
+            arr4 ^= m4
+        for i in range(n4, n):
+            buf[i] ^= mask[i & 3]
+        return bytes(buf)
     except ImportError:
         return bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
 
@@ -126,7 +133,9 @@ def _write_frame(socket, opcode: int, payload: bytes) -> None:
         header += bytes([126]) + struct.pack(">H", n)
     else:
         header += bytes([127]) + struct.pack(">Q", n)
-    socket.sendall(header + payload)
+    socket.sendall(header)
+    if payload:
+        socket.sendall(payload)
 
 
 def write_close(socket, code: int = 1000) -> None:

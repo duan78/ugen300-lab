@@ -130,15 +130,28 @@ exposer `abort()` (N2). La procédure Linux ci-dessus se traduit ainsi :
    exposés dans le wheel officiel (`pyhailort.cpp` §LLMGeneratorParams) — le plan
    N2-initial se trompait, seul `abort()` manquait.
 
-## Patches du wheel reconstruit (état 2027-01-01 soir, Deep Audit Lots A+B+C — MSVC 14.29)
+## Patches du wheel reconstruit (état 2027-01-01 nuit, Deep Audit Lots A+B+C puis D+E+F+G — MSVC 14.29)
 
-Le wheel `wheelout/hailort-5.5.0-cp312-cp312-win_amd64.whl` (`450 482` o,
-`sha256=cce54c44409ecf15af562de6f58cd9d2dbafe70673a6ea4bac48401a74f5a6ac`) inclut l'ensemble
-des lots documentés dans [`docs/PYHAILORT-5.5.0-DEEP-AUDIT.md`](PYHAILORT-5.5.0-DEEP-AUDIT.md) :
+Le wheel `wheelout/hailort-5.5.0-cp312-cp312-win_amd64.whl` (`476 181` o,
+`sha256=6c7e694d870f6577d1f97d4c899462b741805f8a7f28a753910de78a80aa38d0`) inclut l'ensemble
+des lots documentés dans [`docs/PYHAILORT-5.5.0-DEEP-AUDIT.md`](PYHAILORT-5.5.0-DEEP-AUDIT.md)
+(Phase 1 = Lots A/B/C, Phase 3 §10 = Lots D/E/F/G et verdicts mesurés). Les sources patchées
+(gitignored, `_dl/hailort-550/`) sont consolidées en patch :
+[`docs/patches/pyhailort-5.5.0-ugen300.patch`](patches/pyhailort-5.5.0-ugen300.patch)
+(régénéré par `scripts/windows/make_pyhailort_patch.sh`). Chaîne de build vérifiée le 2027-01-02 :
+
+1. `tar xzf hailort-5.5.0.tar.gz` puis `patch -d hailort-5.5.0 -p1 < docs/patches/pyhailort-5.5.0-ugen300.patch` — appliqué proprement (19 fichiers, aucun rejet/offset), résultat **identique** aux sources du wheel livré ;
+2. `MSYS_NO_PATHCONV=1 cmd.exe /c scripts\windows\build_pyhailort_wheel.bat [racine sources] [python du venv de build]` — `vcvars64.bat -vcvars_ver=14.29.30133` + `pip wheel` (pybind11 `>=2.13.6,<3` épinglé dans `pyproject.toml`) ; c'est ce script qui a construit le wheel livré ;
+3. `pip install --force-reinstall --no-deps <wheel>` dans un venv **propre**, puis `bench/validate_rebuilt_wheel.py` (**10 checks**) avant de toucher `.venv`.
+
+Le wheel Lots A+B+C précédent est conservé en `_dl/hailort-550/wheels/…LOT_ABC.whl` (`cce54c44…`), celui des Lots D–G avant la liaison L5 en `…LOT_DEFG_f9fe240c.whl`.
 
 - **N2 / G3 / G1** : `abort()`, `load_context(py::buffer)` + `save_context() -> py::bytes` (LLM & VLM, zéro double-copie, `list` rejetée), GIL libéré sur `create`/`clear_context`/`save_context`/`load_context`/`generate()` (LLM + VLM) et `Speech2Text::generate_all_{text,segments}`/`create`.
 - **Lot A (Robustesse & GIL)** : `try/catch` + `SignalGuard` dans `execute_callbacks()` (**R1** — un `TypeError` callback ne déclenche plus `0xC0000409`), mutex + `is_alive` dans `CallbacksQueue` (**R2**), checks `c_style` / `strides` / `length` (**R3**), `VALIDATE_NOT_NULL` post-`release()` (**R4**), GIL + `try/catch` sur `Device::set_notification_callback` (**R5**), capsule `BufferPtr` dans `OutputVStream::recv` (**R6**), `gil_scoped_release` sur tout `device_api.cpp` / `read_all` / `abort` / `vdevice_api` / `vstream_api` / `quantization_api` (**P4**), deadline unique dans `AsyncInferJob::wait` (**L2**).
 - **Lot B (Fast-path `InferModel`)** : `DmaBufferPool` réutilisable (**P1**), `ConfiguredInferModelWrapper::run()` direct sans `Event` ni thread callback (**P2**), chemin `callback=None` direct (**P3**).
 - **Lot C (API)** : `VLM.generate_from_embeddings(...)` (**L1**), `LLMGeneratorCompletion.read_all(timeout_ms=600000)` (**L3**).
+- **Lot D (zéro-copie & SIMD, Phase 3)** : `create_dma_array(shape, dtype)` — numpy page-aligné + page-padé, `Buffer::create_shared(DMA)` encapsulé par capsule `hailort_dma_page_aligned`, accepté tel quel par `set_buffer` des `InferStream` (**P5**, NEUTRE en débit, RAM 2× → 1×) ; noyaux AVX2 `quantize_f32_to_u8/u16` + `dequantize_u8/u16_to_f32` (`out=` optionnel, fallback scalaire, bit-identiques, ×32 / ×5,5 en noyau) (**P7**) ; `save_context_buffer()` LLM + VLM — vue uint8 lecture seule zéro-copie (**P8**) ; `_set_hw_latency_measurement_flags()` / `_get_hw_latency_measurement_ms()` (**L6**) ; `run_async_for_duration()` lié mais rejeté par le firmware (**L7**) ; `VDevice.dma_map_probe()` (**P11**) ; `ConfiguredInferModel.init_cache` / `get_cache_buffers` / `update_cache_buffer` (**L5** — **sur USB** : `init_cache` et `update_cache_offset` fonctionnent, `get_cache_buffers()` est refusé par le firmware (`HAILO_COMMUNICATION_CLOSED`) et rend le modèle inutilisable, avertissement dans le wrapper).
+- **Lot E (streaming GenAI)** : `LLMGeneratorCompletion.next_token(timeout)` — status + read fusionnés, GIL libéré par tranches natives ≤ 25 ms, `abort()` sérialisé par le même mutex, drain borné ≤ 2 s (**P10** ; ne JAMAIS libérer le GIL autour d'un `read()` entier : race libhailort, §10.4).
+- **Lot F ( dureté)** : bornes NMS (**R7**), `VALIDATE_NOT_NULL` + `nogil` sur toutes les méthodes `LLMWrapper`/`VLMWrapper` (**R8**), `ActivatedApp.__enter__` → `None` sous le scheduler (**R9**), `nogil` + plafond 1 Gio sur `network_group`/`session` (**R10**), `Bindings` par réf const + `job._keep_bindings`/`_keep_model` + cache `_nms_infos` (**P9/R11**).
 
-Mesures clés : `query_performance_stats(50)` liberté GIL **20,7 % → 103,0 %** ; `scrfd_10g` (9 sorties) `async8` **195,3 → 214,0 fps (+9,6 %)** ; `R1`/`R3`/`R4`/`L1`/`L3` tous vérifiés sur métal. Validation `bench/validate_rebuilt_wheel.py` : **5/5 OK** (`_dl/wheeltest` + `.venv`).
+Mesures clés (Lots A/B/C) : `query_performance_stats(50)` liberté GIL **20,7 % → 103,0 %** ; `scrfd_10g` (9 sorties) `async8` **195,3 → 214,0 fps (+9,6 %)** ; `R1`/`R3`/`R4`/`L1`/`L3` tous vérifiés sur métal. Mesures Lots D–G : voir DEEP-AUDIT §10 (synthèse `bench/results/pyhailort_phase2.json`). Validation `bench/validate_rebuilt_wheel.py` : **10/10 OK** (`_dl/wheeltest` + `.venv`), `tests/test_pyhailort_rebuild.py` 11/11.

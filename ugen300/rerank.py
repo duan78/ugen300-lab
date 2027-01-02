@@ -16,6 +16,7 @@ from typing import Optional
 import numpy as np
 
 from .device import ROOT
+from .dma import dma_array, quantize_f32_to_u8
 
 DEFAULT_HEF = ("custom_models/_downloads/ms_marco_reranker/build/"
                "ms_marco_reranker.hef")
@@ -113,7 +114,7 @@ class NpuReranker:
             from tokenizers import Tokenizer
 
             z = np.load(tp)
-            self._w_emb = z["word_embeddings"].astype(np.float32)
+            self._w_emb = z["word_embeddings"].astype(np.float16)  # float16 halves RAM (-23.5 MB)
             self._p_emb = z["position_embeddings"].astype(np.float32)
             self._t_emb = z["token_type_embeddings"].astype(np.float32)
             self._ln_w = z["ln_weight"].astype(np.float32)
@@ -161,9 +162,9 @@ class NpuReranker:
             self._h_zp = np.float32(hz)
             self._m_q_valid = np.uint8(np.clip(np.round(0.0 / ms + mz), 0, 255))
             self._m_q_pad = np.uint8(np.clip(np.round(-30.0 / ms + mz), 0, 255))
-        self._h_buf = np.empty(tuple(int(d) for d in self.h_in.shape), buf_dt)
-        self._m_buf = np.empty(tuple(int(d) for d in self.m_in.shape), buf_dt)
-        self.out = np.empty(m.output().shape, buf_dt)
+        self._h_buf = dma_array(tuple(int(d) for d in self.h_in.shape), buf_dt)
+        self._m_buf = dma_array(tuple(int(d) for d in self.m_in.shape), buf_dt)
+        self.out = dma_array(m.output().shape, buf_dt)
         self.b = self.cm.create_bindings(
             input_buffers={self.h_in.name: self._h_buf, self.m_in.name: self._m_buf},
             output_buffers={m.output().name: self.out},
@@ -181,9 +182,9 @@ class NpuReranker:
         m_sh = tuple(int(d) for d in self.m_in.shape)
         o_sh = tuple(int(d) for d in self.m.output().shape)
         for _ in range(size - len(self._pool)):
-            hb = np.empty(h_sh, dtype=buf_dt)
-            mb = np.empty(m_sh, dtype=buf_dt)
-            ob = np.empty(o_sh, dtype=buf_dt)
+            hb = dma_array(h_sh, buf_dt)
+            mb = dma_array(m_sh, buf_dt)
+            ob = dma_array(o_sh, buf_dt)
             b = self.cm.create_bindings(
                 input_buffers={self.h_in.name: hb, self.m_in.name: mb},
                 output_buffers={self.m.output().name: ob},
@@ -193,12 +194,9 @@ class NpuReranker:
 
     def _fill_pair(self, hb: np.ndarray, mb: np.ndarray, e: np.ndarray, m1: np.ndarray) -> None:
         if self.native_u8:
-            e_q = e.astype(np.float32, copy=True)
-            e_q *= self._h_inv_s
-            e_q += self._h_zp
-            np.rint(e_q, out=e_q)
-            np.clip(e_q, 0.0, 255.0, out=e_q)
-            np.copyto(hb, e_q.astype(np.uint8, copy=False).reshape(hb.shape))
+            # P7 (DEEP-AUDIT): one AVX2 pass straight into the bound buffer (bit-identical to the
+            # 6-pass numpy path it replaces); numpy fallback on the stock binding.
+            quantize_f32_to_u8(e, self._h_inv_s, self._h_zp, hb)
             m_row = np.where(m1[:MAX_LEN] > 0.5, self._m_q_valid, self._m_q_pad)
             mb.reshape(1, MAX_LEN, HEADS, MAX_LEN)[:] = m_row[None, None, None, :]
         else:
@@ -259,7 +257,7 @@ class NpuReranker:
 
     def _embed_numpy(self, input_ids: np.ndarray, token_type_ids: np.ndarray) -> np.ndarray:
         pos = np.arange(len(input_ids), dtype=np.int64)
-        x = self._w_emb[input_ids] + self._p_emb[pos] + self._t_emb[token_type_ids]
+        x = self._w_emb[input_ids].astype(np.float32) + self._p_emb[pos] + self._t_emb[token_type_ids]
         mu = x.mean(axis=-1, keepdims=True)
         var = ((x - mu) ** 2).mean(axis=-1, keepdims=True)
         x = (x - mu) / np.sqrt(var + self._ln_eps)
@@ -360,6 +358,13 @@ class NpuReranker:
             idx, slot, job = q_jobs.popleft()
             job.wait(timeout_ms)
             if job_errors:
+                # Drain any remaining in-flight DMA jobs so pool buffers are never written after return
+                while q_jobs:
+                    _, _, pending_job = q_jobs.popleft()
+                    try:
+                        pending_job.wait(min(timeout_ms, 5000))
+                    except Exception:  # noqa: BLE001
+                        pass
                 raise RuntimeError(f"async rerank job failed: {job_errors[0]}")
             scores[idx] = round(self._read_score(self._pool[slot][3]), 4)
             done += 1

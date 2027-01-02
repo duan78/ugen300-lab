@@ -1,0 +1,123 @@
+{
+  "model": "depth_anything_v2_vits",
+  "status": "ok",
+  "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\models\\vision\\depth_anything_v2_vits.hef",
+  "dma_supported": true,
+  "float_output": false,
+  "input_shape": [
+    224,
+    224,
+    3
+  ],
+  "outputs": [
+    {
+      "name": "depth_anything_v2_vits/conv79",
+      "shape": [
+        224,
+        224,
+        1
+      ],
+      "dtype": "<class 'numpy.uint16'>",
+      "nbytes": 100352
+    }
+  ],
+  "out_total_bytes": 100352,
+  "modes": {
+    "pool": {
+      "ptr_mod_page_input": 3872,
+      "ptr_mod_page_outputs": {
+        "depth_anything_v2_vits/conv79": 1312
+      },
+      "output_fills": {
+        "depth_anything_v2_vits/conv79": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 15.824830000055954,
+        "median": 15.772699960507452,
+        "p95": 16.271800035610795,
+        "min": 15.520800021477044,
+        "max": 17.32880005147308
+      },
+      "fps_sync": 63.18279674044001,
+      "hw_latency_ms_sync": 14.3501,
+      "hw_latency_ms_sync_only": 14.3501,
+      "identical_to_pool": true,
+      "frame2_differs_from_frame1": true,
+      "fps_async": 68.95155573848045,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 60.8495,
+      "hw_latency_ms_async_only": 112.3616
+    },
+    "dma_out": {
+      "ptr_mod_page_input": 3872,
+      "ptr_mod_page_outputs": {
+        "depth_anything_v2_vits/conv79": 0
+      },
+      "output_fills": {
+        "depth_anything_v2_vits/conv79": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 15.787342502153479,
+        "median": 15.716199995949864,
+        "p95": 16.347500029951334,
+        "min": 15.486599993892014,
+        "max": 16.73629996366799
+      },
+      "fps_sync": 63.33462166421466,
+      "hw_latency_ms_sync": 45.1104,
+      "hw_latency_ms_sync_only": 14.3476,
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 68.9545439568507,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 60.852,
+      "hw_latency_ms_async_only": 112.3666
+    },
+    "dma_all": {
+      "ptr_mod_page_input": 0,
+      "ptr_mod_page_outputs": {
+        "depth_anything_v2_vits/conv79": 0
+      },
+      "output_fills": {
+        "depth_anything_v2_vits/conv79": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 15.814100999268703,
+        "median": 15.728300029877573,
+        "p95": 16.42469991929829,
+        "min": 15.513000078499317,
+        "max": 16.99379994533956
+      },
+      "fps_sync": 63.22636622924674,
+      "hw_latency_ms_sync": 51.379,
+      "hw_latency_ms_sync_only": 14.3482,
+      "fps_sync_dma_mapped": 63.215746461363,
+      "latency_ms_dma_mapped": {
+        "n": 200,
+        "mean": 15.816698502749205,
+        "median": 15.747750003356487,
+        "p95": 16.37019996996969,
+        "min": 15.499799977988005,
+        "max": 16.55539998319
+      },
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 68.9645850310902,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 54.0696,
+      "hw_latency_ms_async_only": 112.3364,
+      "fps_batch8_one_call": 68.07535567183464,
+      "hw_latency_ms_batch8_only": 63.1918
+    }
+  },
+  "dma_map_probe": {
+    "input_H2D": 0,
+    "output_D2H_conv79": 0
+  },
+  "native_oracle_fps": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)"
+}

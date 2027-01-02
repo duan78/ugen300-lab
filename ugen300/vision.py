@@ -32,12 +32,14 @@ _NP_DTYPE = {
 }
 
 
-def dequantize(arr: np.ndarray, qp_scale: float, qp_zp: float) -> np.ndarray:
-    """Vectorized affine dequantization: (x - zp) * scale (in-place on float32 copy)."""
-    out = arr.astype(np.float32, copy=True)
-    out -= np.float32(qp_zp)
-    out *= np.float32(qp_scale)
-    return out
+def dequantize(arr: np.ndarray, qp_scale: float, qp_zp: float, out: Optional[np.ndarray] = None) -> np.ndarray:
+    """Vectorized affine dequantization: (x - zp) * scale on a float32 array.
+
+    One AVX2 pass through the rebuilt pyhailort (DEEP-AUDIT P7, bit-identical to the numpy
+    3-pass path), numpy fallback on the stock binding / ``UGEN_SIMD=0``. ``out`` = optional
+    preallocated float32 buffer (skips the allocation that dominates on multi-MB outputs)."""
+    from .dma import dequantize as _fast
+    return _fast(arr, qp_scale, qp_zp, out)
 
 
 def letterbox(
@@ -56,17 +58,28 @@ def letterbox(
     if canvas is None or canvas.shape != (th, tw, 3) or canvas.dtype != np.uint8:
         canvas = np.full((th, tw, 3), pad_value, dtype=np.uint8)
     else:
-        canvas.fill(pad_value)
-    try:
-        import cv2
-        resized = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_LINEAR)
-    except ImportError:
-        ys = (np.arange(nh) * (ih / nh)).astype(np.int32)
-        xs = (np.arange(nw) * (iw / nw)).astype(np.int32)
-        resized = image[np.ix_(ys, xs)]
+        pl = (tw - nw) // 2
+        pt = (th - nh) // 2
+        # Only fill padding bands instead of zeroing/filling the whole image area
+        if pt > 0:
+            canvas[:pt, :] = pad_value
+            canvas[pt + nh :, :] = pad_value
+        if pl > 0:
+            canvas[pt : pt + nh, :pl] = pad_value
+            canvas[pt : pt + nh, pl + nw :] = pad_value
     pl = (tw - nw) // 2
     pt = (th - nh) // 2
-    canvas[pt : pt + nh, pl : pl + nw] = resized
+    try:
+        import cv2
+        cv2.resize(image, (nw, nh), dst=canvas[pt : pt + nh, pl : pl + nw], interpolation=cv2.INTER_LINEAR)
+    except (ImportError, Exception):
+        try:
+            import cv2
+            canvas[pt : pt + nh, pl : pl + nw] = cv2.resize(image, (nw, nh), interpolation=cv2.INTER_LINEAR)
+        except ImportError:
+            ys = (np.arange(nh) * (ih / nh)).astype(np.int32)
+            xs = (np.arange(nw) * (iw / nw)).astype(np.int32)
+            canvas[pt : pt + nh, pl : pl + nw] = image[np.ix_(ys, xs)]
     return canvas, scale, (pl, pt)
 
 
@@ -163,6 +176,7 @@ class VisionEngine:
         self.output_dtypes: dict[str, np.dtype] = {}
         self.output_quant: dict[str, tuple[float, float]] = {}
         self._canvas: Optional[np.ndarray] = None
+        self._f32_out: dict[str, np.ndarray] = {}
         self._pool: list[tuple[Any, dict[str, np.ndarray], dict[str, np.ndarray]]] = []
 
         t0 = time.perf_counter()
@@ -189,6 +203,16 @@ class VisionEngine:
         if ultra_performance:
             try:
                 im.set_power_mode(HailoPowerMode.ULTRA_PERFORMANCE)
+            except Exception:  # noqa: BLE001
+                pass
+        # L6 (DEEP-AUDIT): optional silicon latency counter armed before configure()
+        import os as _os
+        self._hw_lat_armed = False
+        if _os.environ.get("UGEN_HW_LATENCY", "0") == "1" and hasattr(im, "_set_hw_latency_measurement_flags"):
+            try:
+                from hailo_platform.pyhailort import _pyhailort as _ph
+                im._set_hw_latency_measurement_flags(_ph.LatencyMeasurementFlags.MEASURE)
+                self._hw_lat_armed = True
             except Exception:  # noqa: BLE001
                 pass
 
@@ -244,22 +268,56 @@ class VisionEngine:
         self.device.keep(im, cm)
         self.device.note_loaded_hef(self.hef_path)
 
+        # P5 (DEEP-AUDIT): page-aligned DMA arrays -> the rebuilt binding skips the DmaBufferPool
+        # bounce + memcpy (measured NEUTRAL on USB-bound models, 1x RAM, cleaner path); numpy
+        # buffers on the stock binding / UGEN_DMA_ARRAYS=0.
+        from .dma import dma_array
         for _ in range(self.pool_size):
-            in_bufs = {nm: np.zeros(self.input_shapes[nm], dtype=self.input_dtypes[nm]) for nm in self.input_names}
-            out_bufs = {nm: np.empty(self.output_shapes[nm], dtype=self.output_dtypes[nm]) for nm in self.output_names}
+            in_bufs = {nm: dma_array(self.input_shapes[nm], self.input_dtypes[nm]) for nm in self.input_names}
+            out_bufs = {nm: dma_array(self.output_shapes[nm], self.output_dtypes[nm]) for nm in self.output_names}
             b = cm.create_bindings(input_buffers=in_bufs, output_buffers=out_bufs)
             self.device.keep(b, in_bufs, out_bufs)
             self._pool.append((b, in_bufs, out_bufs))
 
         self.load_s = time.perf_counter() - t0
 
+    def dequantize_outputs(self, outs: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+        """Dequantize native outputs into reusable per-layer float32 buffers (zero double-copy, O2)."""
+        res: dict[str, np.ndarray] = {}
+        for nm, arr in outs.items():
+            a = np.asarray(arr)
+            if a.dtype == object:
+                continue
+            qp = self.output_quant.get(nm)
+            if qp is not None and a.dtype in (np.uint8, np.uint16):
+                buf = self._f32_out.get(nm)
+                if buf is None or buf.shape != a.shape:
+                    buf = np.empty(a.shape, dtype=np.float32)
+                    self._f32_out[nm] = buf
+                res[nm] = dequantize(a, qp[0], qp[1], out=buf)
+            elif a.dtype == np.float32:
+                res[nm] = a
+            else:
+                res[nm] = a.astype(np.float32)
+        return res
+
+    def hw_latency_ms(self) -> Optional[float]:
+        """Cumulative firmware-measured average NPU silicon latency in ms (L6), if armed."""
+        if self.mock or not getattr(self, "_hw_lat_armed", False):
+            return None
+        try:
+            return round(float(self._cm._get_hw_latency_measurement_ms()), 4)
+        except Exception:  # noqa: BLE001
+            return None
+
     def prepare_image(self, image: np.ndarray) -> np.ndarray:
-        """Letterbox image into the cached canvas matching the primary image input."""
+        """Letterbox image into the cached canvas matching the primary image input (thread-safe)."""
         nm = self.input_names[0]
         sh = self.input_shapes[nm]
         if len(sh) == 3 and sh[2] == 3:
-            self._canvas, _, _ = letterbox(image, (sh[0], sh[1]), canvas=self._canvas)
-            return self._canvas
+            with self._lock:
+                self._canvas, _, _ = letterbox(image, (sh[0], sh[1]), canvas=self._canvas)
+                return self._canvas
         return image
 
     def infer(self, inputs: np.ndarray | dict[str, np.ndarray], timeout_ms: int = 10000) -> dict[str, np.ndarray]:
@@ -269,10 +327,14 @@ class VisionEngine:
         with self._lock:
             b, in_bufs, out_bufs = self._pool[0]
             if isinstance(inputs, np.ndarray):
-                np.copyto(in_bufs[self.input_names[0]], inputs)
+                target = in_bufs[self.input_names[0]]
+                if inputs is not target:
+                    np.copyto(target, inputs)
             else:
                 for nm, arr in inputs.items():
-                    np.copyto(in_bufs[nm], arr)
+                    target = in_bufs[nm]
+                    if arr is not target:
+                        np.copyto(target, arr)
             if self.mock:
                 out_bufs["output"][:] = float(in_bufs["input"].mean()) / 255.0
                 return {nm: buf.copy() for nm, buf in out_bufs.items()}

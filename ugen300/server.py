@@ -341,7 +341,8 @@ _TASK_DEFAULT_HEF = {
     "detect": "yolov8n",
     "pose": "yolov8s_pose",
     "face": "scrfd_10g",
-    "segment": "yolo26s_sem",
+    "segment": "yolo26s_seg",
+    "instance_seg": "yolo26s_seg",
     "depth": "depth_anything_v2_vits",
     "restore": "zero_dce",
     "upscale": "spanf_x4",
@@ -351,11 +352,15 @@ _TASK_DEFAULT_HEF = {
 
 
 def _find_ocr_dict() -> str:
-    """PaddleOCR v5 charset shipped with the ASUS Traffic demo (repos/ is gitignored)."""
-    p = ROOT / "repos" / "ugen300-demos" / "Traffic" / "ppocrv5_dict.txt"
-    if p.exists():
-        return str(p)
-    raise FileNotFoundError("ppocrv5_dict.txt not found under repos/ugen300-demos/Traffic (OCR task)")
+    """PaddleOCR charset (checks bundled path first, then repos/ugen300-demos/Traffic)."""
+    for p in (
+        ROOT / "ugen300" / "data" / "ppocrv5_dict.txt",
+        ROOT / "custom_models" / "embed_tables" / "ppocrv5_dict.txt",
+        ROOT / "repos" / "ugen300-demos" / "Traffic" / "ppocrv5_dict.txt",
+    ):
+        if p.exists():
+            return str(p)
+    raise FileNotFoundError("ppocrv5_dict.txt not found (checked ugen300/data, custom_models/embed_tables, repos/ugen300-demos/Traffic)")
 
 
 def _encode_png_b64(arr) -> str:
@@ -395,7 +400,9 @@ def _encode_image_b64(arr, fmt: str = "png") -> str:
 
 
 def _dequant_outputs(eng, outs: dict) -> dict:
-    """Dequantize native outputs with the engine's per-output (scale, zp)."""
+    """Dequantize native outputs with the engine's per-output (scale, zp) — zero double-copy (O2)."""
+    if hasattr(eng, "dequantize_outputs"):
+        return eng.dequantize_outputs(outs)
     import numpy as np
 
     from .vision import dequantize
@@ -408,7 +415,7 @@ def _dequant_outputs(eng, outs: dict) -> dict:
         qp = getattr(eng, "output_quant", {}).get(nm)
         if qp is not None and a.dtype != np.float32:
             a = dequantize(a, qp[0], qp[1])
-        res[nm] = a.astype(np.float32)
+        res[nm] = a if a.dtype == np.float32 else a.astype(np.float32)
     return res
 
 
@@ -490,10 +497,11 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
             base["model"] = hef_stem
             base["dim"] = 768
             base["embedding"] = [0.0] * 768
-        elif task == "segment":
+        elif task in ("segment", "instance_seg"):
             base["classes"] = [0, 1]
             base["histogram"] = {"0": 10, "1": 20}
             base["mask_png_b64"] = "bW9jaw=="
+            base["instances"] = []
         elif task == "ocr":
             base["text_regions"] = [{"box": [1, 2, 50, 20], "text": "mock-ocr", "conf": 0.9}]
             base["text"] = "mock-ocr"
@@ -561,9 +569,10 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
             if crop_meta:
                 rec_outs = rec.infer_batch_async([c for _, c in crop_meta], depth=min(16, len(crop_meta)))
                 rec_nm = rec.output_names[0]
+                rec_qp = getattr(rec, "output_quant", {}).get(rec_nm)
                 for (box, _), rout in zip(crop_meta, rec_outs):
                     logits = np.asarray(rout[rec_nm]).reshape(-1, 18385)
-                    text, conf = ocr_ctc_decode(logits, charset)
+                    text, conf = ocr_ctc_decode(logits, charset, quant=rec_qp)
                     if not text:
                         continue
                     r = {"box": box, "text": text, "conf": round(conf, 3)}
@@ -629,9 +638,10 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         if crop_meta:
             rec_outs = rec.infer_batch_async([c for _, c in crop_meta], depth=min(16, len(crop_meta)))
             rec_nm = rec.output_names[0]
+            rec_qp = getattr(rec, "output_quant", {}).get(rec_nm)
             for (box, _), rout in zip(crop_meta, rec_outs):
                 logits = np.asarray(rout[rec_nm]).reshape(-1, 18385)
-                text, conf = ocr_ctc_decode(logits, charset)
+                text, conf = ocr_ctc_decode(logits, charset, quant=rec_qp)
                 if not text:
                     continue
                 r = {"box": box, "text": text, "conf": round(conf, 3)}
@@ -654,9 +664,9 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
     _infer_ms = round((_t2 - _t1) * 1000.0, 1)
 
     if task == "pose":
-        dq = _dequant_outputs(eng, outs)
-        persons = decode_yolov8_pose(dq, img_hw=(prep.shape[0], prep.shape[1]),
-                                     conf_thresh=score_thresh)
+        # O3: pass native uint8 tensors + quant dict so pose only dequantizes surviving cells
+        persons = decode_yolov8_pose(outs, img_hw=(prep.shape[0], prep.shape[1]),
+                                     conf_thresh=score_thresh, quant=getattr(eng, "output_quant", None))
         scale, nw, nh, pl, pt = _letterbox_params(prep.shape[:2], (ih, iw))
         for p in persons:
             p["bbox"] = _remap_box(p["bbox"], pl, pt, iw, nw, ih, nh)
@@ -687,6 +697,15 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
                 f["embedding"] = [round(float(x) / n, 4) for x in v]
         return {"task": "face", "hef": hef_stem, "faces": faces}
 
+    if task == "instance_seg":
+        from .postprocess import decode_yolo_instance_seg
+        dq = _dequant_outputs(eng, outs)
+        inst = decode_yolo_instance_seg(dq, img_hw=(prep.shape[0], prep.shape[1]), conf_thresh=score_thresh)
+        scale, nw, nh, pl, pt = _letterbox_params(prep.shape[:2], (ih, iw))
+        for d in inst:
+            d["bbox"] = _remap_box(d["bbox"], pl, pt, iw, nw, ih, nh)
+        return {"task": "instance_seg", "hef": hef_stem, "instances": inst}
+
     if task == "segment":
         dq = _dequant_outputs(eng, outs)
         cls_map, hist = semantic_argmax(dq[eng.output_names[0]])
@@ -702,38 +721,37 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         return {"task": "depth", "hef": hef_stem, "depth_png_b64": _encode_png_b64(dn * 255.0),
                 "depth_range": [round(dmin, 3), round(dmax, 3)]}
 
-    if task == "restore":
-        out_arr = np.asarray(outs[eng.output_names[0]])
-        if out_arr.dtype != np.uint8:
-            qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
-            if qp is not None:
-                from .vision import dequantize
+    if task in ("restore", "upscale"):
+        # C6/O3: avoid letterbox gray bands — tile oversized images via async8 tile_blend()!
+        from .postprocess import tile_blend
+        in_sh = eng.input_shapes[eng.input_names[0]]
+        th, tw = int(in_sh[0]), int(in_sh[1])
+        out_nm = eng.output_names[0]
+        qp = getattr(eng, "output_quant", {}).get(out_nm)
 
-                out_arr = dequantize(out_arr, qp[0], qp[1])
-        out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
+        def _post_tile(arr):
+            a = np.asarray(arr)
+            if a.dtype != np.uint8 and qp is not None:
+                from .vision import dequantize
+                a = dequantize(a, qp[0], qp[1])
+            return np.clip(a, 0, 255).astype(np.uint8)
+
+        if ih > th or iw > tw:
+            _t1 = time.perf_counter()
+            out_arr = tile_blend(
+                img,
+                tile_fn=lambda tile: _post_tile(eng.infer(tile)[out_nm]),
+                tile_hw=(th, tw),
+                overlap=16,
+                batch_tile_fn=lambda tiles: [_post_tile(r[out_nm]) for r in eng.infer_batch_async(tiles, depth=min(8, len(tiles)))],
+            )
+            _infer_ms = round((time.perf_counter() - _t1) * 1000.0, 1)
+        else:
+            out_arr = _post_tile(outs[out_nm])
         _t3 = time.perf_counter()
         fmt = str(req.get("out_format") or "png").lower()
         image_b64 = _encode_image_b64(out_arr, fmt)
-        return {"task": "restore", "hef": hef_stem, "model": hef_stem,
-                "image_b64": image_b64, "out_format": fmt,
-                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])],
-                "out_bytes": len(image_b64) * 3 // 4,
-                "stages": {"prep_ms": _prep_ms, "infer_ms": _infer_ms,
-                           "encode_ms": round((time.perf_counter() - _t3) * 1000.0, 1)}}
-
-    if task == "upscale":
-        out_arr = np.asarray(outs[eng.output_names[0]])
-        if out_arr.dtype != np.uint8:
-            qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
-            if qp is not None:
-                from .vision import dequantize
-
-                out_arr = dequantize(out_arr, qp[0], qp[1])
-        out_arr = np.clip(out_arr, 0, 255).astype(np.uint8)
-        _t3 = time.perf_counter()
-        fmt = str(req.get("out_format") or "png").lower()
-        image_b64 = _encode_image_b64(out_arr, fmt)
-        return {"task": "upscale", "hef": hef_stem, "model": hef_stem,
+        return {"task": task, "hef": hef_stem, "model": hef_stem,
                 "image_b64": image_b64, "out_format": fmt,
                 "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])],
                 "out_bytes": len(image_b64) * 3 // 4,
@@ -920,9 +938,17 @@ def _worker_main(
             transcriber = create_transcriber(real if not dev.mock else "mock", **kw)
         return transcriber
 
-    def send(obj: dict[str, Any]) -> None:
-        sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
+    send_lock = threading.Lock()
+    import concurrent.futures as _cf
+    genai_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-genai")
+
+    def send(obj: dict[str, Any], req_id: Any = None) -> None:
+        if req_id is not None:
+            obj = {"_id": req_id, **obj}
+        raw = json.dumps(obj, ensure_ascii=False) + "\n"
+        with send_lock:
+            sys.stdout.write(raw)
+            sys.stdout.flush()
 
     try:
         # Load non-GenAI infer models FIRST (creating them after GenAI fails on Hailo-10H USB)
@@ -981,10 +1007,11 @@ def _worker_main(
                 continue
 
             cmd = req.get("cmd")
+            req_id = req.get("_id")
             if cmd == "shutdown":
                 if stt_out_arena is not None:
                     stt_out_arena.close()
-                send({"event": "bye"})
+                send({"event": "bye"}, req_id)
                 os._exit(0)
             elif cmd == "abort":
                 # N2: barge-in on the in-flight chat stream (requires the rebuilt binding).
@@ -997,7 +1024,7 @@ def _worker_main(
                     if _is_hailo_fatal(e):
                         raise
                     aborted = False
-                send({"event": "aborted", "aborted": aborted})
+                send({"event": "aborted", "aborted": aborted}, req_id)
             elif cmd == "telemetry":
                 send({
                     "event": "telemetry",
@@ -1006,21 +1033,21 @@ def _worker_main(
                     "telemetry": dev.telemetry().to_dict(),
                     "kv_cache": kv.stats(),
                     "last_stats": engine.last_stats if engine else {},
-                })
+                }, req_id)
             elif cmd == "embed":
                 if embedder is None:
-                    send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"})
+                    send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"}, req_id)
                     continue
                 try:
                     inputs = req.get("input", [])
                     if isinstance(inputs, str):
                         inputs = [inputs]
                     vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
-                    send({"event": "embeddings", "data": [v.tolist() for v in vecs]})
+                    send({"event": "embeddings", "data": [v.tolist() for v in vecs]}, req_id)
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
             elif cmd == "transcribe":
                 try:
                     import base64
@@ -1176,11 +1203,11 @@ def _worker_main(
                            "model": reranker.model_name}
                     if reranker.mock:
                         res["mock"] = True
-                    send({"event": "rerank", **res})
+                    send({"event": "rerank", **res}, req_id)
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
             elif cmd == "vision_infer":
                 # V1 business tasks (detect/pose/face/segment/depth/restore/ocr/hand) via
                 # _vision_task_impl; non-GenAI engines coexist with the resident GenAI model
@@ -1193,19 +1220,19 @@ def _worker_main(
                         try:
                             d = req["img_shm"]
                             if d.get("rgb_shape"):
-                                # Z2: RGB decoded by the SUPERVISOR (no PIL in this process);
-                                # .copy() because the supervisor releases the block after the reply
-                                img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"])).copy()
+                                # Z2/O4: RGB decoded by the supervisor — zero-copy view (block
+                                # stays alive until supervisor receives our reply)
+                                img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
                             else:
                                 img_raw = bytes(arena.get(d))
                         except Exception:  # noqa: BLE001 — unreadable descriptor: fall back to b64
                             img_raw = None
                     res = _vision_task_impl(req, dev, vision_engines, img_raw=img_raw, img_arr=img_arr)
-                    send({"event": "vision", **res})
+                    send({"event": "vision", **res}, req_id)
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
             elif cmd == "vlm_analyze":
                 if engine is None or engine_type != "vlm":
                     send({"event": "error",
@@ -1218,8 +1245,8 @@ def _worker_main(
                         try:
                             d = req["img_shm"]
                             if d.get("rgb_shape"):
-                                # Z2: RGB decoded by the supervisor; copy (release after reply)
-                                img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"])).copy()
+                                # Z2/O4: zero-copy view (supervisor releases block after reply)
+                                img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
                             else:
                                 img = _decode_image_raw(bytes(arena.get(d)))
                         except Exception:  # noqa: BLE001
@@ -1252,70 +1279,75 @@ def _worker_main(
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "chat":
                 if engine is None:
-                    send({"event": "error", "error": "no LLM model loaded"})
+                    send({"event": "error", "error": "no LLM model loaded"}, req_id)
                     continue
-                try:
-                    stop = req.get("stop")
-                    if isinstance(stop, str):
-                        stop = [stop] if stop else []
-                    if req.get("json_mode"):
-                        msgs = req.get("messages") or []
-                        if not msgs:
-                            send({"event": "error", "error": "messages must be non-empty in json_mode"})
-                            continue
-                        last_user = str(msgs[-1].get("content", ""))
-                        if req.get("prefill_json", False):
-                            res = engine.generate_json_prefilled(
-                                last_user,
-                                required_keys=req.get("required_keys"),
-                                max_tokens=int(req.get("max_tokens", 192)),
-                            )
+
+                def _run_chat(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        stop = _req.get("stop")
+                        if isinstance(stop, str):
+                            stop = [stop] if stop else []
+                        if _req.get("json_mode"):
+                            msgs = _req.get("messages") or []
+                            if not msgs:
+                                send({"event": "error", "error": "messages must be non-empty in json_mode"}, _rid)
+                                return
+                            last_user = str(msgs[-1].get("content", ""))
+                            if _req.get("prefill_json", False):
+                                res = engine.generate_json_prefilled(
+                                    last_user,
+                                    required_keys=_req.get("required_keys"),
+                                    max_tokens=int(_req.get("max_tokens", 192)),
+                                )
+                            else:
+                                res = engine.generate_json(
+                                    last_user,
+                                    required_keys=_req.get("required_keys"),
+                                    max_tokens=int(_req.get("max_tokens", 192)),
+                                )
+                            content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
+                            send({"event": "chunk", "kind": "content", "delta": content}, _rid)
+                            send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res}, _rid)
                         else:
-                            res = engine.generate_json(
-                                last_user,
-                                required_keys=req.get("required_keys"),
-                                max_tokens=int(req.get("max_tokens", 192)),
-                            )
-                        content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
-                        send({"event": "chunk", "kind": "content", "delta": content})
-                        send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res})
-                    else:
-                        splitter = ThinkSplitter()
-                        stop_list = list(engine.default_stop_tokens) + list(stop or [])
-                        scrubbers = {
-                            "reasoning": StopTokenFilter(stop_list),
-                            "content": StopTokenFilter(stop_list),
-                        }
-                        for chunk in engine.stream(
-                            req["messages"],
-                            max_tokens=int(req.get("max_tokens", 256)),
-                            temperature=float(req.get("temperature", 0.2)),
-                            prefix_messages=req.get("prefix_messages"),
-                            stop=stop,
-                            seed=req.get("seed"),
-                            tools=req.get("tools"),
-                        ):
-                            for kind, text in splitter.feed(chunk):
+                            splitter = ThinkSplitter()
+                            stop_list = list(engine.default_stop_tokens) + list(stop or [])
+                            scrubbers = {
+                                "reasoning": StopTokenFilter(stop_list),
+                                "content": StopTokenFilter(stop_list),
+                            }
+                            for chunk in engine.stream(
+                                _req["messages"],
+                                max_tokens=int(_req.get("max_tokens", 256)),
+                                temperature=float(_req.get("temperature", 0.2)),
+                                prefix_messages=_req.get("prefix_messages"),
+                                stop=stop,
+                                seed=_req.get("seed"),
+                                tools=_req.get("tools"),
+                                enable_thinking=_req.get("enable_thinking"),
+                            ):
+                                for kind, text in splitter.feed(chunk):
+                                    clean = scrubbers[kind].feed(text)
+                                    if clean:
+                                        send({"event": "chunk", "kind": kind, "delta": clean}, _rid)
+                            for kind, text in splitter.flush():
                                 clean = scrubbers[kind].feed(text)
                                 if clean:
-                                    send({"event": "chunk", "kind": kind, "delta": clean})
-                        for kind, text in splitter.flush():
-                            clean = scrubbers[kind].feed(text)
-                            if clean:
-                                send({"event": "chunk", "kind": kind, "delta": clean})
-                        for kind, sc in scrubbers.items():
-                            tail = sc.flush()
-                            if tail:
-                                send({"event": "chunk", "kind": kind, "delta": tail})
-                        send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()})
-                    # response delivered over IPC: flush any deferred KV snapshot build NOW.
-                    # The worker owns the GIL, so the supervisor's HTTP close is unaffected and
-                    # the warm-up + save_context() runs in idle time between requests.
-                    engine.start_pending_build()
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+                                    send({"event": "chunk", "kind": kind, "delta": clean}, _rid)
+                            for kind, sc in scrubbers.items():
+                                tail = sc.flush()
+                                if tail:
+                                    send({"event": "chunk", "kind": kind, "delta": tail}, _rid)
+                            send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()}, _rid)
+                        engine.start_pending_build()
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                # O1 (FULL-AUDIT): run GenAI on its own single-worker executor so stdin stays free
+                # for concurrent vision_infer / embed / rerank / telemetry while LLM tokens stream.
+                genai_exec.submit(_run_chat)
             else:
                 send({"event": "error", "error": f"unknown cmd: {cmd}"})
     except BaseException as e:  # noqa: BLE001  (SystemExit/KeyboardInterrupt must not run HailoRT destructors)
@@ -1373,9 +1405,17 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
     except (ValueError, OSError):  # noqa: BLE001
         pass
 
-    def send(obj: dict[str, Any]) -> None:
-        sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
-        sys.stdout.flush()
+    send_lock = threading.Lock()
+    import concurrent.futures as _cf
+    genai_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-genai")
+
+    def send(obj: dict[str, Any], req_id: Any = None) -> None:
+        if req_id is not None:
+            obj = {"_id": req_id, **obj}
+        raw = json.dumps(obj, ensure_ascii=False) + "\n"
+        with send_lock:
+            sys.stdout.write(raw)
+            sys.stdout.flush()
 
     arena = attach_arena(ipc_shm) if ipc_shm else None  # V5 zero-copy payloads
     try:
@@ -1494,6 +1534,10 @@ class WorkerSupervisor:
         ipc_arena_mb: float = 96.0,
     ) -> None:
         self._lock = threading.Lock()
+        self._stdin_lock = threading.Lock()
+        self._mux_lock = threading.Lock()
+        self._pending: dict[int, "queue.Queue[Optional[str]]"] = {}
+        self._next_id = 0
         self.ipc_arena_mb = ipc_arena_mb
         self._arena = make_arena(ipc_arena_mb) if ipc_arena_mb > 0 else None
         self._proc: Optional[subprocess.Popen[str]] = None
@@ -1538,11 +1582,16 @@ class WorkerSupervisor:
     def _discover_models(self) -> list[dict[str, Any]]:
         dev = get_device()
         cat = dev.list_models()
-        # Only list LLM models in the LLM chat selector so users cannot crash the worker with a VLM
+        # C5 (FULL-AUDIT): include BOTH llm and vlm models so /v1/models, /v1/swap,
+        # /v1/vlm/analyze and multimodal /v1/chat/completions resolve VLMs by id.
         out = [
             {"id": item["name"], "kind": "llm", "path": str(ROOT / item["path"]), "size_mb": item["size_mb"]}
             for item in cat.get("llm", [])
         ]
+        out.extend(
+            {"id": item["name"], "kind": "vlm", "path": str(ROOT / item["path"]), "size_mb": item["size_mb"]}
+            for item in cat.get("vlm", [])
+        )
         if is_mock() and not out:
             out.append({"id": "mock-llm", "kind": "llm", "path": "mock-llm.hef", "size_mb": 0.0})
         return out
@@ -1587,13 +1636,29 @@ class WorkerSupervisor:
             pass
 
     def _pump_stdout(self, proc: subprocess.Popen[str]) -> None:
-        """Reader thread: worker stdout lines -> queue (None sentinel on EOF)."""
+        """Reader thread: worker stdout lines -> muxed _pending[req_id] or legacy _resp_q."""
         try:
             for line in proc.stdout:
-                self._resp_q.put(line)
+                routed = False
+                if '"_id"' in line:
+                    try:
+                        rid = json.loads(line).get("_id")
+                    except Exception:  # noqa: BLE001
+                        rid = None
+                    if rid is not None:
+                        with self._mux_lock:
+                            q = self._pending.get(rid)
+                        if q is not None:
+                            q.put(line)
+                            routed = True
+                if not routed:
+                    self._resp_q.put(line)
         except Exception:  # noqa: BLE001
             pass
         self._resp_q.put(None)
+        with self._mux_lock:
+            for q in self._pending.values():
+                q.put(None)
 
     def _read_line(self, timeout_s: float) -> str:
         try:
@@ -1736,16 +1801,53 @@ class WorkerSupervisor:
             self._stop_worker_unlocked()
             return self._spawn_worker_unlocked(target)
 
-    def embed(self, inputs: list[str] | str) -> list[list[float]]:
-        with self._lock:
-            self._ensure_worker_unlocked()
+    def _alloc_req(self) -> tuple[int, "queue.Queue[Optional[str]]"]:
+        with self._mux_lock:
+            self._next_id += 1
+            rid = self._next_id
+            q: "queue.Queue[Optional[str]]" = queue.Queue()
+            self._pending[rid] = q
+            return rid, q
+
+    def _free_req(self, rid: int) -> None:
+        with self._mux_lock:
+            self._pending.pop(rid, None)
+
+    def _write_stdin(self, payload: dict[str, Any]) -> None:
+        raw = json.dumps(payload, ensure_ascii=False) + "\n"
+        with self._stdin_lock:
             assert self._proc and self._proc.stdin
-            self._proc.stdin.write(json.dumps({"cmd": "embed", "input": inputs}) + "\n")
+            self._proc.stdin.write(raw)
             self._proc.stdin.flush()
-            msg = json.loads(self._read_line(timeout_s=120.0))
-            if msg.get("event") != "embeddings":
-                raise RuntimeError(msg.get("error", "embed failed"))
-            return msg["data"]
+
+    def _read_q(self, q: "queue.Queue[Optional[str]]", timeout_s: float) -> str:
+        try:
+            line = q.get(timeout=timeout_s)
+        except queue.Empty:
+            raise WorkerTimeout(
+                f"NPU worker did not answer within {timeout_s:.0f}s (stalled generation or wedged USB)"
+            )
+        if line is None:
+            raise RuntimeError(_worker_exit_cause(self._proc, self._stderr_tail))
+        return line
+
+    def _worker_request_mux(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
+        """O1: multiplexed IPC request — runs alongside an active chat_stream without waiting on _lock."""
+        if self._proc is None or self._proc.poll() is not None:
+            with self._lock:
+                self._ensure_worker_unlocked()
+        rid, q = self._alloc_req()
+        try:
+            self._write_stdin({"_id": rid, **payload})
+            msg = json.loads(self._read_q(q, timeout_s=timeout_s))
+            if msg.get("event") != event:
+                raise RuntimeError(msg.get("error", f"{event} failed"))
+            return msg
+        finally:
+            self._free_req(rid)
+
+    def embed(self, inputs: list[str] | str) -> list[list[float]]:
+        return self._worker_request_mux({"cmd": "embed", "input": inputs}, event="embeddings", timeout_s=120.0)["data"]
 
     # ---------- STT architecture ----------
 
@@ -1821,10 +1923,8 @@ class WorkerSupervisor:
     RGB_ARENA_MAX_BYTES = 32 * 1024 * 1024
 
     def _put_rgb(self, image_b64: str) -> Optional[dict[str, Any]]:
-        """Z2: decode the image in the SUPERVISOR (54 ms of PIL on a 4K frame) and put the
-        RGB array in the arena, so the NPU worker never runs PIL. The descriptor carries
-        `rgb_shape`; the worker copies the view out (the supervisor releases after the reply).
-        Returns None (caller falls back to JPEG-in-arena/base64) when PIL fails or RGB is huge.
+        """Z2/O4: decode the image in the SUPERVISOR (cv2.imdecode fast path) and put the
+        RGB array in the arena, so the NPU worker never runs PIL. Returns None on fallback.
         """
         if not image_b64 or self._arena is None or os.environ.get("UGEN_Z2", "1") == "0":
             return None  # UGEN_Z2=0: A/B switch back to JPEG-in-arena (worker-side PIL)
@@ -1833,10 +1933,21 @@ class WorkerSupervisor:
             from io import BytesIO
 
             import numpy as np
-            from PIL import Image
 
-            img = Image.open(BytesIO(base64.b64decode(image_b64))).convert("RGB")
-            arr = np.ascontiguousarray(np.asarray(img, dtype=np.uint8))
+            raw = base64.b64decode(image_b64)
+            arr = None
+            try:
+                import cv2
+                buf = np.frombuffer(raw, dtype=np.uint8)
+                bgr = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+                if bgr is not None:
+                    arr = np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
+            except Exception:  # noqa: BLE001
+                arr = None
+            if arr is None:
+                from PIL import Image
+                img = Image.open(BytesIO(raw)).convert("RGB")
+                arr = np.ascontiguousarray(np.asarray(img, dtype=np.uint8))
             if arr.nbytes > self.RGB_ARENA_MAX_BYTES:
                 return None
             desc = self._put_payload(arr)
@@ -1873,8 +1984,8 @@ class WorkerSupervisor:
         else:
             payload["image_b64"] = image_b64
         try:
-            return self._worker_request(payload, event="vision",
-                                        timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
+            return self._worker_request_mux(payload, event="vision",
+                                            timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
         finally:
             self._release_payload(desc)
 
@@ -1923,8 +2034,8 @@ class WorkerSupervisor:
 
     def rerank(self, query: str, documents: list[str], top_n: int = 0,
                timeout_s: float | None = None) -> dict[str, Any]:
-        """E6: cross-encoder rerank on the NPU (lazy ms_marco_reranker load in the worker)."""
-        return self._worker_request({
+        """E6/O1: cross-encoder rerank on the NPU (runs alongside an active chat_stream)."""
+        return self._worker_request_mux({
             "cmd": "rerank", "query": query, "documents": documents, "top_n": int(top_n),
         }, event="rerank", timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 300.0))
 
@@ -2232,14 +2343,13 @@ class WorkerSupervisor:
                 self.swap_model(target)
         with self._lock:
             self._ensure_worker_unlocked()
-            assert self._proc and self._proc.stdin
-            self._proc.stdin.write(json.dumps({"cmd": "chat", **req}) + "\n")
-            self._proc.stdin.flush()
+            rid, q = self._alloc_req()
+            self._write_stdin({"_id": rid, "cmd": "chat", **req})
             finished = False
             first = True
             try:
                 while True:
-                    line = self._read_line(GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                    line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
                     first = False
                     msg = json.loads(line)
                     if msg.get("event") == "done":
@@ -2265,7 +2375,7 @@ class WorkerSupervisor:
                             rem = deadline - time.monotonic()
                             if rem <= 0:
                                 break
-                            ev = json.loads(self._read_line(max(0.05, rem))).get("event")
+                            ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
                             if ev in ("done", "error"):
                                 drained = True
                                 break
@@ -2273,6 +2383,7 @@ class WorkerSupervisor:
                         drained = False
                     if not drained:
                         self._stop_worker_unlocked()
+                self._free_req(rid)
 
     def shutdown(self) -> None:
         with self._lock:
@@ -2634,6 +2745,9 @@ def create_server(
                 stop = body.get("stop")
                 if isinstance(stop, str):
                     stop = [stop] if stop else []
+                enable_thinking = body.get("enable_thinking")
+                if enable_thinking is None and body.get("reasoning_effort") == "none":
+                    enable_thinking = False
                 req = {
                     "model": body.get("model"),
                     "messages": body.get("messages", []),
@@ -2643,6 +2757,7 @@ def create_server(
                     "stop": stop,
                     "seed": body.get("seed"),
                     "tools": body.get("tools"),
+                    "enable_thinking": enable_thinking,
                     "json_mode": json_mode,
                     "prefill_json": bool(rf.get("prefill", True)) if isinstance(rf, dict) else False,
                     "required_keys": rf.get("required_keys") if isinstance(rf, dict) else None,

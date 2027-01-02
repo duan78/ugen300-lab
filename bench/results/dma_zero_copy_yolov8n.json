@@ -1,0 +1,121 @@
+{
+  "model": "yolov8n",
+  "status": "ok",
+  "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\models\\zoo_bench\\yolov8n.hef",
+  "dma_supported": true,
+  "float_output": false,
+  "input_shape": [
+    640,
+    640,
+    3
+  ],
+  "outputs": [
+    {
+      "name": "yolov8n/yolov8_nms_postprocess",
+      "shape": [
+        40080
+      ],
+      "dtype": "<class 'numpy.float32'>",
+      "nbytes": 160320
+    }
+  ],
+  "out_total_bytes": 160320,
+  "modes": {
+    "pool": {
+      "ptr_mod_page_input": 64,
+      "ptr_mod_page_outputs": {
+        "yolov8n/yolov8_nms_postprocess": 2976
+      },
+      "output_fills": {
+        "yolov8n/yolov8_nms_postprocess": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 15.342030996689573,
+        "median": 15.283950022421777,
+        "p95": 15.861400053836405,
+        "min": 14.893600018694997,
+        "max": 16.270300024189055
+      },
+      "fps_sync": 65.17097327764205,
+      "hw_latency_ms_sync": 2.4285,
+      "hw_latency_ms_sync_only": 2.4285,
+      "identical_to_pool": true,
+      "frame2_differs_from_frame1": false,
+      "fps_async": 220.41146854296457,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 2.5225,
+      "hw_latency_ms_async_only": 2.6232
+    },
+    "dma_out": {
+      "ptr_mod_page_input": 64,
+      "ptr_mod_page_outputs": {
+        "yolov8n/yolov8_nms_postprocess": 0
+      },
+      "output_fills": {
+        "yolov8n/yolov8_nms_postprocess": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 15.372810501139611,
+        "median": 15.312599949538708,
+        "p95": 15.873500029556453,
+        "min": 14.879100024700165,
+        "max": 16.129800002090633
+      },
+      "fps_sync": 65.04080058167719,
+      "hw_latency_ms_sync": 2.4909,
+      "hw_latency_ms_sync_only": 2.4291,
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 208.7161753134233,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 2.4902,
+      "hw_latency_ms_async_only": 2.4899
+    },
+    "dma_all": {
+      "ptr_mod_page_input": 0,
+      "ptr_mod_page_outputs": {
+        "yolov8n/yolov8_nms_postprocess": 0
+      },
+      "output_fills": {
+        "yolov8n/yolov8_nms_postprocess": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 15.35640050075017,
+        "median": 15.270999982021749,
+        "p95": 15.927799977362156,
+        "min": 14.88259993493557,
+        "max": 16.2321999669075
+      },
+      "fps_sync": 65.1118435911897,
+      "hw_latency_ms_sync": 2.4785,
+      "hw_latency_ms_sync_only": 2.4328,
+      "fps_sync_dma_mapped": 65.08839671415276,
+      "latency_ms_dma_mapped": {
+        "n": 200,
+        "mean": 15.361835000803694,
+        "median": 15.307949972338974,
+        "p95": 15.894200070761144,
+        "min": 14.863000018522143,
+        "max": 16.052599996328354
+      },
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 214.21615523214032,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 2.4811,
+      "hw_latency_ms_async_only": 2.5518,
+      "fps_batch8_one_call": 166.61643874043173,
+      "hw_latency_ms_batch8_only": 2.5777
+    }
+  },
+  "dma_map_probe": {
+    "input_H2D": 0,
+    "output_D2H_yolov8_nms_postprocess": 0
+  },
+  "native_oracle_fps": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)"
+}

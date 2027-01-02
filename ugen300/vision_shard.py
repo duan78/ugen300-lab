@@ -166,6 +166,7 @@ class ShardDispatcher:
     def infer(self, payload: dict) -> tuple[dict, int]:
         """Prefer an idle shard (non-blocking try-lock); fall back to round-robin + failover."""
         errors: list[str] = []
+        failed_idx: set[int] = set()
         n = len(self.urls)
         with self._i_lock:
             start = self._i
@@ -177,12 +178,15 @@ class ShardDispatcher:
                 try:
                     return self._post(idx, payload), idx
                 except (urllib.error.URLError, http.client.HTTPException, socket.timeout, ConnectionError, OSError) as e:
+                    failed_idx.add(idx)
                     errors.append(f"{self.urls[idx]}: {type(e).__name__}")
                 finally:
                     self._locks[idx].release()
-        # Second pass: all shards were busy (or failed); block in round-robin order
+        # Second pass: all remaining shards were busy; block in round-robin order (skip already-failed)
         for offset in range(n):
             idx = (start + offset) % n
+            if idx in failed_idx:
+                continue
             with self._locks[idx]:
                 try:
                     return self._post(idx, payload), idx

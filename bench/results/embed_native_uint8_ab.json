@@ -5,29 +5,29 @@
   "rows": [
     {
       "model": "minilm_l6_v2_fixed",
-      "float32_chunks_s": 182.3,
-      "uint8_sync_chunks_s": 145.5,
-      "uint8_async_chunks_s": 247.6,
+      "float32_chunks_s": 243.7,
+      "uint8_sync_chunks_s": 146.3,
+      "uint8_async_chunks_s": 247.3,
       "cos_vs_float32": 1.0,
-      "uint8_speedup_vs_f32": 1.36,
+      "uint8_speedup_vs_f32": 1.01,
       "float32_phase": {
         "mode": "f32",
         "model": "minilm_l6_v2_fixed",
-        "chunks_s": 182.3,
-        "phase_s": 1.2
+        "chunks_s": 243.7,
+        "phase_s": 1.1
       },
       "uint8_phase": {
         "mode": "u8",
         "model": "minilm_l6_v2_fixed",
-        "uint8_sync_chunks_s": 145.5,
-        "uint8_async_chunks_s": 247.6,
+        "uint8_sync_chunks_s": 146.3,
+        "uint8_async_chunks_s": 247.3,
         "cos_vs_float32": 1.0,
         "phase_s": 1.5
       }
     },
     {
       "model": "multilingual_e5_small",
-      "float32_chunks_s": 21.1,
+      "float32_chunks_s": 21.2,
       "uint8_sync_chunks_s": 19.0,
       "uint8_async_chunks_s": 21.2,
       "cos_vs_float32": 1.0,
@@ -35,8 +35,8 @@
       "float32_phase": {
         "mode": "f32",
         "model": "multilingual_e5_small",
-        "chunks_s": 21.1,
-        "phase_s": 5.3
+        "chunks_s": 21.2,
+        "phase_s": 5.2
       },
       "uint8_phase": {
         "mode": "u8",
@@ -44,7 +44,7 @@
         "uint8_sync_chunks_s": 19.0,
         "uint8_async_chunks_s": 21.2,
         "cos_vs_float32": 1.0,
-        "phase_s": 8.7
+        "phase_s": 8.6
       }
     }
   ]

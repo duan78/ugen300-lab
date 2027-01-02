@@ -1,0 +1,259 @@
+{
+  "model": "scrfd_10g",
+  "status": "ok",
+  "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\models\\vision\\scrfd_10g.hef",
+  "dma_supported": true,
+  "float_output": false,
+  "input_shape": [
+    640,
+    640,
+    3
+  ],
+  "outputs": [
+    {
+      "name": "scrfd_10g/conv42",
+      "shape": [
+        80,
+        80,
+        8
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 51200
+    },
+    {
+      "name": "scrfd_10g/conv41",
+      "shape": [
+        80,
+        80,
+        2
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 12800
+    },
+    {
+      "name": "scrfd_10g/conv43",
+      "shape": [
+        80,
+        80,
+        20
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 128000
+    },
+    {
+      "name": "scrfd_10g/conv50",
+      "shape": [
+        40,
+        40,
+        8
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 12800
+    },
+    {
+      "name": "scrfd_10g/conv49",
+      "shape": [
+        40,
+        40,
+        2
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 3200
+    },
+    {
+      "name": "scrfd_10g/conv51",
+      "shape": [
+        40,
+        40,
+        20
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 32000
+    },
+    {
+      "name": "scrfd_10g/conv57",
+      "shape": [
+        20,
+        20,
+        8
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 3200
+    },
+    {
+      "name": "scrfd_10g/conv56",
+      "shape": [
+        20,
+        20,
+        2
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 800
+    },
+    {
+      "name": "scrfd_10g/conv58",
+      "shape": [
+        20,
+        20,
+        20
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 8000
+    }
+  ],
+  "out_total_bytes": 252000,
+  "modes": {
+    "pool": {
+      "ptr_mod_page_input": 64,
+      "ptr_mod_page_outputs": {
+        "scrfd_10g/conv42": 0,
+        "scrfd_10g/conv41": 2064,
+        "scrfd_10g/conv43": 3504,
+        "scrfd_10g/conv50": 2592,
+        "scrfd_10g/conv49": 528,
+        "scrfd_10g/conv51": 3120,
+        "scrfd_10g/conv57": 3168,
+        "scrfd_10g/conv56": 2512,
+        "scrfd_10g/conv58": 2368
+      },
+      "output_fills": {
+        "scrfd_10g/conv42": true,
+        "scrfd_10g/conv41": true,
+        "scrfd_10g/conv43": true,
+        "scrfd_10g/conv50": true,
+        "scrfd_10g/conv49": true,
+        "scrfd_10g/conv51": true,
+        "scrfd_10g/conv57": true,
+        "scrfd_10g/conv56": true,
+        "scrfd_10g/conv58": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 18.184664501459338,
+        "median": 18.11945001827553,
+        "p95": 18.797600059770048,
+        "min": 17.68140005879104,
+        "max": 19.210699945688248
+      },
+      "fps_sync": 54.98420551099761,
+      "hw_latency_ms_sync": 7.4425,
+      "hw_latency_ms_sync_only": 7.4425,
+      "identical_to_pool": true,
+      "frame2_differs_from_frame1": true,
+      "fps_async": 226.36771941520283,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 7.8995,
+      "hw_latency_ms_async_only": 8.4194
+    },
+    "dma_out": {
+      "ptr_mod_page_input": 64,
+      "ptr_mod_page_outputs": {
+        "scrfd_10g/conv42": 0,
+        "scrfd_10g/conv41": 0,
+        "scrfd_10g/conv43": 0,
+        "scrfd_10g/conv50": 0,
+        "scrfd_10g/conv49": 0,
+        "scrfd_10g/conv51": 0,
+        "scrfd_10g/conv57": 0,
+        "scrfd_10g/conv56": 0,
+        "scrfd_10g/conv58": 0
+      },
+      "output_fills": {
+        "scrfd_10g/conv42": true,
+        "scrfd_10g/conv41": true,
+        "scrfd_10g/conv43": true,
+        "scrfd_10g/conv50": true,
+        "scrfd_10g/conv49": true,
+        "scrfd_10g/conv51": true,
+        "scrfd_10g/conv57": true,
+        "scrfd_10g/conv56": true,
+        "scrfd_10g/conv58": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 18.246610002825037,
+        "median": 18.158899969421327,
+        "p95": 19.008500035852194,
+        "min": 17.54499995149672,
+        "max": 20.006399950943887
+      },
+      "fps_sync": 54.79844351577973,
+      "hw_latency_ms_sync": 7.7548,
+      "hw_latency_ms_sync_only": 7.472,
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 232.96295329507242,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 8.0036,
+      "hw_latency_ms_async_only": 8.8204
+    },
+    "dma_all": {
+      "ptr_mod_page_input": 0,
+      "ptr_mod_page_outputs": {
+        "scrfd_10g/conv42": 0,
+        "scrfd_10g/conv41": 0,
+        "scrfd_10g/conv43": 0,
+        "scrfd_10g/conv50": 0,
+        "scrfd_10g/conv49": 0,
+        "scrfd_10g/conv51": 0,
+        "scrfd_10g/conv57": 0,
+        "scrfd_10g/conv56": 0,
+        "scrfd_10g/conv58": 0
+      },
+      "output_fills": {
+        "scrfd_10g/conv42": true,
+        "scrfd_10g/conv41": true,
+        "scrfd_10g/conv43": true,
+        "scrfd_10g/conv50": true,
+        "scrfd_10g/conv49": true,
+        "scrfd_10g/conv51": true,
+        "scrfd_10g/conv57": true,
+        "scrfd_10g/conv56": true,
+        "scrfd_10g/conv58": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 18.323387999553233,
+        "median": 18.25715001905337,
+        "p95": 18.937400076538324,
+        "min": 17.796400003135204,
+        "max": 19.36919998843223
+      },
+      "fps_sync": 54.56906509242522,
+      "hw_latency_ms_sync": 7.8927,
+      "hw_latency_ms_sync_only": 7.4592,
+      "fps_sync_dma_mapped": 54.555107327938224,
+      "latency_ms_dma_mapped": {
+        "n": 200,
+        "mean": 18.327859501587227,
+        "median": 18.251950037665665,
+        "p95": 18.966699950397015,
+        "min": 17.80729996971786,
+        "max": 19.510599900968373
+      },
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 221.97802170654273,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 7.9491,
+      "hw_latency_ms_async_only": 8.7934,
+      "fps_batch8_one_call": 160.28675298270448,
+      "hw_latency_ms_batch8_only": 7.8589
+    }
+  },
+  "dma_map_probe": {
+    "input_H2D": 0,
+    "output_D2H_conv42": 0,
+    "output_D2H_conv41": 0,
+    "output_D2H_conv43": 0,
+    "output_D2H_conv50": 0,
+    "output_D2H_conv49": 0,
+    "output_D2H_conv51": 0,
+    "output_D2H_conv57": 0,
+    "output_D2H_conv56": 0,
+    "output_D2H_conv58": 0
+  },
+  "native_oracle_fps": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)"
+}

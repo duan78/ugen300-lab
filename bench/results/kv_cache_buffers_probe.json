@@ -1,0 +1,76 @@
+{
+  "status": "ok",
+  "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\custom_models\\_downloads\\gemma4_e2b\\g00_tbt.hef",
+  "steps": [
+    {
+      "step": "_set_enable_kv_cache(True)",
+      "result": "OK",
+      "ms": 0.01
+    },
+    {
+      "step": "configure()",
+      "result": "OK",
+      "ms": 223.12
+    },
+    {
+      "step": "run #1 (zeros)",
+      "result": "OK outputs nonzero 1456",
+      "ms": 15.7
+    },
+    {
+      "step": "update_cache_offset(1)",
+      "result": "OK",
+      "ms": 7.15
+    },
+    {
+      "step": "run #2",
+      "result": "OK outputs nonzero 1456",
+      "ms": 13.33
+    },
+    {
+      "step": "init_cache(0)",
+      "result": "OK",
+      "ms": 0.88
+    },
+    {
+      "step": "update_cache_offset(1) after init_cache",
+      "result": "OK",
+      "ms": 7.05
+    },
+    {
+      "step": "run #3 after init_cache",
+      "result": "OK outputs nonzero 1456",
+      "ms": 13.2
+    },
+    {
+      "step": "get_cache_buffers()  [destructive on USB]",
+      "result": "HailoCommunicationClosedException: Communication closed failure. Check server-client connection",
+      "ms": 177.4
+    },
+    {
+      "step": "update_cache_offset(1) afterwards",
+      "result": "HailoCommunicationClosedException: Communication closed failure. Check server-client connection",
+      "ms": 3.42
+    },
+    {
+      "step": "run #4 afterwards",
+      "result": "HailoCommunicationClosedException: Communication closed failure. Check server-client connection",
+      "ms": 0.24
+    }
+  ],
+  "network_group": "g4_g00",
+  "binding_has": {
+    "update_cache_offset": true,
+    "init_cache": true,
+    "get_cache_buffers": true,
+    "update_cache_buffer": true
+  },
+  "model_poisoned_after_get_cache_buffers": true,
+  "update_cache_buffer": "not exercised: its buffer size can only come from get_cache_buffers()",
+  "verdict": {
+    "update_cache_offset": "works over USB",
+    "init_cache": "works over USB",
+    "get_cache_buffers": "rejected by fw 5.5.0 over USB (HAILO_COMMUNICATION_CLOSED) and poisons the model",
+    "kv_cache_location": "device-resident over USB: no host cache buffers to map zero-copy"
+  }
+}

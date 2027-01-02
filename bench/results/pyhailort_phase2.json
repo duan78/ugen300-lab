@@ -1,0 +1,528 @@
+{
+  "status": "ok",
+  "hailo_rt": "5.5.0",
+  "models": {
+    "depth_anything_v2_vits": {
+      "out_bytes": 100352,
+      "n_outputs": 1,
+      "modes": {
+        "pool": {
+          "fps_sync": 63.18279674044001,
+          "fps_async": 68.95155573848045,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 14.3501,
+          "hw_latency_ms_async_only": 112.3616,
+          "ptr_mod_page_input": 3872,
+          "sync_median_ms": 15.772699960507452,
+          "silicon_ms_sync": 14.3501,
+          "usb_host_ms": 1.423,
+          "usb_host_share_pct": 9.0
+        },
+        "dma_out": {
+          "fps_sync": 63.33462166421466,
+          "fps_async": 68.9545439568507,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 14.3476,
+          "hw_latency_ms_async_only": 112.3666,
+          "ptr_mod_page_input": 3872,
+          "sync_median_ms": 15.716199995949864,
+          "silicon_ms_sync": 14.3476,
+          "usb_host_ms": 1.369,
+          "usb_host_share_pct": 8.7,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": 0.36,
+          "async_vs_pool_pct": 0.0
+        },
+        "dma_all": {
+          "fps_sync": 63.22636622924674,
+          "fps_async": 68.9645850310902,
+          "identical_to_pool": true,
+          "fps_batch8_one_call": 68.07535567183464,
+          "hw_latency_ms_sync_only": 14.3482,
+          "hw_latency_ms_batch8_only": 63.1918,
+          "hw_latency_ms_async_only": 112.3364,
+          "fps_sync_dma_mapped": 63.215746461363,
+          "ptr_mod_page_input": 0,
+          "sync_median_ms": 15.728300029877573,
+          "silicon_ms_sync": 14.3482,
+          "usb_host_ms": 1.38,
+          "usb_host_share_pct": 8.8,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": 0.28,
+          "async_vs_pool_pct": 0.02
+        }
+      },
+      "l7_run_async_for_duration": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)",
+      "p11_dma_map_probe": {
+        "input_H2D": 0,
+        "output_D2H_conv79": 0
+      },
+      "p11_after_dma_map_sync_fps": 63.215746461363,
+      "p11_sync_delta_pct": -0.02
+    },
+    "scrfd_10g": {
+      "out_bytes": 252000,
+      "n_outputs": 9,
+      "modes": {
+        "pool": {
+          "fps_sync": 54.98420551099761,
+          "fps_async": 226.36771941520283,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 7.4425,
+          "hw_latency_ms_async_only": 8.4194,
+          "ptr_mod_page_input": 64,
+          "sync_median_ms": 18.11945001827553,
+          "silicon_ms_sync": 7.4425,
+          "usb_host_ms": 10.677,
+          "usb_host_share_pct": 58.9
+        },
+        "dma_out": {
+          "fps_sync": 54.79844351577973,
+          "fps_async": 232.96295329507242,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 7.472,
+          "hw_latency_ms_async_only": 8.8204,
+          "ptr_mod_page_input": 64,
+          "sync_median_ms": 18.158899969421327,
+          "silicon_ms_sync": 7.472,
+          "usb_host_ms": 10.687,
+          "usb_host_share_pct": 58.9,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": -0.22,
+          "async_vs_pool_pct": 2.91
+        },
+        "dma_all": {
+          "fps_sync": 54.56906509242522,
+          "fps_async": 221.97802170654273,
+          "identical_to_pool": true,
+          "fps_batch8_one_call": 160.28675298270448,
+          "hw_latency_ms_sync_only": 7.4592,
+          "hw_latency_ms_batch8_only": 7.8589,
+          "hw_latency_ms_async_only": 8.7934,
+          "fps_sync_dma_mapped": 54.555107327938224,
+          "ptr_mod_page_input": 0,
+          "sync_median_ms": 18.25715001905337,
+          "silicon_ms_sync": 7.4592,
+          "usb_host_ms": 10.798,
+          "usb_host_share_pct": 59.1,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": -0.75,
+          "async_vs_pool_pct": -1.94
+        }
+      },
+      "l7_run_async_for_duration": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)",
+      "p11_dma_map_probe": {
+        "input_H2D": 0,
+        "output_D2H_conv42": 0,
+        "output_D2H_conv41": 0,
+        "output_D2H_conv43": 0,
+        "output_D2H_conv50": 0,
+        "output_D2H_conv49": 0,
+        "output_D2H_conv51": 0,
+        "output_D2H_conv57": 0,
+        "output_D2H_conv56": 0,
+        "output_D2H_conv58": 0
+      },
+      "p11_after_dma_map_sync_fps": 54.555107327938224,
+      "p11_sync_delta_pct": -0.03
+    },
+    "spanf_x4": {
+      "out_bytes": 12582912,
+      "n_outputs": 1,
+      "modes": {
+        "pool": {
+          "fps_sync": 9.107943221731336,
+          "fps_async": 15.22392486681567,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 17.6246,
+          "hw_latency_ms_async_only": 18.1368,
+          "ptr_mod_page_input": 3072,
+          "sync_median_ms": 109.63324992917478,
+          "silicon_ms_sync": 17.6246,
+          "usb_host_ms": 92.009,
+          "usb_host_share_pct": 83.9
+        },
+        "dma_out": {
+          "fps_sync": 9.139904671607503,
+          "fps_async": 15.410393297727493,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 17.7356,
+          "hw_latency_ms_async_only": 18.1403,
+          "ptr_mod_page_input": 3072,
+          "sync_median_ms": 109.23739999998361,
+          "silicon_ms_sync": 17.7356,
+          "usb_host_ms": 91.502,
+          "usb_host_share_pct": 83.8,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": 0.36,
+          "async_vs_pool_pct": 1.22
+        },
+        "dma_all": {
+          "fps_sync": 9.138861653404717,
+          "fps_async": 15.32207480035662,
+          "identical_to_pool": true,
+          "fps_batch8_one_call": "unsupported: HailoRTTimeout: Received a timeout - hailort has failed because a timeout had occurred",
+          "hw_latency_ms_sync_only": 17.737,
+          "hw_latency_ms_async_only": 18.1417,
+          "fps_sync_dma_mapped": 9.130023814426869,
+          "ptr_mod_page_input": 0,
+          "sync_median_ms": 109.22639997443184,
+          "silicon_ms_sync": 17.737,
+          "usb_host_ms": 91.489,
+          "usb_host_share_pct": 83.8,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": 0.37,
+          "async_vs_pool_pct": 0.64
+        }
+      },
+      "l7_run_async_for_duration": "unsupported: HailoRTTimeout: Received a timeout - hailort has failed because a timeout had occurred",
+      "p11_dma_map_probe": {
+        "input_H2D": 0,
+        "output_D2H_depth_to_space1": 0
+      },
+      "p11_after_dma_map_sync_fps": 9.130023814426869,
+      "p11_sync_delta_pct": -0.1
+    },
+    "yolov8n": {
+      "out_bytes": 160320,
+      "n_outputs": 1,
+      "modes": {
+        "pool": {
+          "fps_sync": 65.17097327764205,
+          "fps_async": 220.41146854296457,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 2.4285,
+          "hw_latency_ms_async_only": 2.6232,
+          "ptr_mod_page_input": 64,
+          "sync_median_ms": 15.283950022421777,
+          "silicon_ms_sync": 2.4285,
+          "usb_host_ms": 12.855,
+          "usb_host_share_pct": 84.1
+        },
+        "dma_out": {
+          "fps_sync": 65.04080058167719,
+          "fps_async": 208.7161753134233,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 2.4291,
+          "hw_latency_ms_async_only": 2.4899,
+          "ptr_mod_page_input": 64,
+          "sync_median_ms": 15.312599949538708,
+          "silicon_ms_sync": 2.4291,
+          "usb_host_ms": 12.883,
+          "usb_host_share_pct": 84.1,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": -0.19,
+          "async_vs_pool_pct": -5.31
+        },
+        "dma_all": {
+          "fps_sync": 65.1118435911897,
+          "fps_async": 214.21615523214032,
+          "identical_to_pool": true,
+          "fps_batch8_one_call": 166.61643874043173,
+          "hw_latency_ms_sync_only": 2.4328,
+          "hw_latency_ms_batch8_only": 2.5777,
+          "hw_latency_ms_async_only": 2.5518,
+          "fps_sync_dma_mapped": 65.08839671415276,
+          "ptr_mod_page_input": 0,
+          "sync_median_ms": 15.270999982021749,
+          "silicon_ms_sync": 2.4328,
+          "usb_host_ms": 12.838,
+          "usb_host_share_pct": 84.1,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": 0.08,
+          "async_vs_pool_pct": -2.81
+        }
+      },
+      "l7_run_async_for_duration": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)",
+      "p11_dma_map_probe": {
+        "input_H2D": 0,
+        "output_D2H_yolov8_nms_postprocess": 0
+      },
+      "p11_after_dma_map_sync_fps": 65.08839671415276,
+      "p11_sync_delta_pct": -0.04
+    },
+    "yolov8s_pose": {
+      "out_bytes": 1402800,
+      "n_outputs": 9,
+      "modes": {
+        "pool": {
+          "fps_sync": 49.162804150911946,
+          "fps_async": 137.6035948632677,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 6.4107,
+          "hw_latency_ms_async_only": 8.0065,
+          "ptr_mod_page_input": 64,
+          "sync_median_ms": 20.2240000362508,
+          "silicon_ms_sync": 6.4107,
+          "usb_host_ms": 13.813,
+          "usb_host_share_pct": 68.3
+        },
+        "dma_out": {
+          "fps_sync": 49.08788331453526,
+          "fps_async": 138.22876017363586,
+          "identical_to_pool": true,
+          "hw_latency_ms_sync_only": 6.4302,
+          "hw_latency_ms_async_only": 8.9023,
+          "ptr_mod_page_input": 64,
+          "sync_median_ms": 20.255150040611625,
+          "silicon_ms_sync": 6.4302,
+          "usb_host_ms": 13.825,
+          "usb_host_share_pct": 68.3,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": -0.15,
+          "async_vs_pool_pct": 0.45
+        },
+        "dma_all": {
+          "fps_sync": 49.183299023229246,
+          "fps_async": 137.73132406153888,
+          "identical_to_pool": true,
+          "fps_batch8_one_call": 120.98157799361339,
+          "hw_latency_ms_sync_only": 6.408,
+          "hw_latency_ms_batch8_only": 12.4589,
+          "hw_latency_ms_async_only": 8.4757,
+          "fps_sync_dma_mapped": 49.14093295272622,
+          "ptr_mod_page_input": 0,
+          "sync_median_ms": 20.187099988106638,
+          "silicon_ms_sync": 6.408,
+          "usb_host_ms": 13.779,
+          "usb_host_share_pct": 68.3,
+          "frame2_matches_reference": true,
+          "sync_vs_pool_pct": 0.18,
+          "async_vs_pool_pct": 0.09
+        }
+      },
+      "l7_run_async_for_duration": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)",
+      "p11_dma_map_probe": {
+        "input_H2D": 0,
+        "output_D2H_conv70": 0,
+        "output_D2H_conv71": 0,
+        "output_D2H_conv72": 0,
+        "output_D2H_conv57": 0,
+        "output_D2H_conv58": 0,
+        "output_D2H_conv59": 0,
+        "output_D2H_conv43": 0,
+        "output_D2H_conv44": 0,
+        "output_D2H_conv45": 0
+      },
+      "p11_after_dma_map_sync_fps": 49.14093295272622,
+      "p11_sync_delta_pct": -0.09
+    }
+  },
+  "p6_batch8_one_call_vs_python_window": {
+    "depth_anything_v2_vits": {
+      "batch8_one_call_fps": 68.1,
+      "python_window_fps": 69.0,
+      "batch8_vs_window_pct": -1.3
+    },
+    "scrfd_10g": {
+      "batch8_one_call_fps": 160.3,
+      "python_window_fps": 222.0,
+      "batch8_vs_window_pct": -27.8
+    },
+    "spanf_x4": {
+      "batch8_one_call_fps": "unsupported: HailoRTTimeout: Received a timeout - hailort has failed because a timeout had occurred",
+      "python_window_fps": 15.3
+    },
+    "yolov8n": {
+      "batch8_one_call_fps": 166.6,
+      "python_window_fps": 214.2,
+      "batch8_vs_window_pct": -22.2
+    },
+    "yolov8s_pose": {
+      "batch8_one_call_fps": 121.0,
+      "python_window_fps": 137.7,
+      "batch8_vs_window_pct": -12.2
+    }
+  },
+  "p10_read_abort_probe": {
+    "status": "ok",
+    "model": "Llama3.2-1B-Instruct",
+    "cycles": 100,
+    "abort_after_ms": 100.0,
+    "ok_cycles": 100,
+    "failed_cycles": 0,
+    "post_storm_generate_tokens": 8,
+    "abort_to_end_ms": {
+      "n": 100,
+      "mean": 329.63599999999997,
+      "median": 315.15,
+      "p95": 418.4,
+      "min": 264.7,
+      "max": 469.1
+    },
+    "gil_free_pct_streaming": {
+      "n": 100,
+      "mean": 199.968,
+      "median": 197.35000000000002,
+      "p95": 210.1,
+      "min": 188.1,
+      "max": 224.3
+    },
+    "tokens_before_abort": {
+      "n": 100,
+      "mean": 2.14,
+      "median": 2.0,
+      "p95": 3.0,
+      "min": 2.0,
+      "max": 3.0
+    },
+    "failures": []
+  },
+  "l5_kv_cache_probe": {
+    "status": "ok",
+    "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\custom_models\\_downloads\\gemma4_e2b\\g00_tbt.hef",
+    "steps": [
+      {
+        "step": "_set_enable_kv_cache(True)",
+        "result": "OK",
+        "ms": 0.01
+      },
+      {
+        "step": "configure()",
+        "result": "OK",
+        "ms": 223.12
+      },
+      {
+        "step": "run #1 (zeros)",
+        "result": "OK outputs nonzero 1456",
+        "ms": 15.7
+      },
+      {
+        "step": "update_cache_offset(1)",
+        "result": "OK",
+        "ms": 7.15
+      },
+      {
+        "step": "run #2",
+        "result": "OK outputs nonzero 1456",
+        "ms": 13.33
+      },
+      {
+        "step": "init_cache(0)",
+        "result": "OK",
+        "ms": 0.88
+      },
+      {
+        "step": "update_cache_offset(1) after init_cache",
+        "result": "OK",
+        "ms": 7.05
+      },
+      {
+        "step": "run #3 after init_cache",
+        "result": "OK outputs nonzero 1456",
+        "ms": 13.2
+      },
+      {
+        "step": "get_cache_buffers()  [destructive on USB]",
+        "result": "HailoCommunicationClosedException: Communication closed failure. Check server-client connection",
+        "ms": 177.4
+      },
+      {
+        "step": "update_cache_offset(1) afterwards",
+        "result": "HailoCommunicationClosedException: Communication closed failure. Check server-client connection",
+        "ms": 3.42
+      },
+      {
+        "step": "run #4 afterwards",
+        "result": "HailoCommunicationClosedException: Communication closed failure. Check server-client connection",
+        "ms": 0.24
+      }
+    ],
+    "network_group": "g4_g00",
+    "binding_has": {
+      "update_cache_offset": true,
+      "init_cache": true,
+      "get_cache_buffers": true,
+      "update_cache_buffer": true
+    },
+    "model_poisoned_after_get_cache_buffers": true,
+    "update_cache_buffer": "not exercised: its buffer size can only come from get_cache_buffers()",
+    "verdict": {
+      "update_cache_offset": "works over USB",
+      "init_cache": "works over USB",
+      "get_cache_buffers": "rejected by fw 5.5.0 over USB (HAILO_COMMUNICATION_CLOSED) and poisons the model",
+      "kv_cache_location": "device-resident over USB: no host cache buffers to map zero-copy"
+    }
+  },
+  "p7_simd": {
+    "simd_active": true,
+    "dequantize_u8_lut256_alternative": {
+      "avx2_kernel_us": 11.4,
+      "numpy_lut_us": 903.1,
+      "lut_over_avx2": 79.2
+    },
+    "quantize_f32_to_u8": {
+      "embeddings_512x384": {
+        "numpy_us": 125.24,
+        "avx2_us": 9.4,
+        "bit_identical": true,
+        "speedup": 13.3
+      },
+      "rerank_128x384": {
+        "numpy_us": 33.87,
+        "avx2_us": 3.48,
+        "bit_identical": true,
+        "speedup": 9.7
+      }
+    },
+    "dequantize_to_f32": {
+      "scrfd_outputs_246KB_u8": {
+        "numpy_us": 230.84,
+        "avx2_us": 11.39,
+        "bit_identical": true,
+        "kernel_out": {
+          "numpy_us": 80.71,
+          "avx2_us": 10.74,
+          "bit_identical": true,
+          "speedup": 7.5
+        },
+        "speedup": 20.3
+      },
+      "pose_outputs_1370KB_u16": {
+        "numpy_us": 515.55,
+        "avx2_us": 362.25,
+        "bit_identical": true,
+        "kernel_out": {
+          "numpy_us": 199.92,
+          "avx2_us": 35.92,
+          "bit_identical": true,
+          "speedup": 5.6
+        },
+        "speedup": 1.4
+      }
+    }
+  },
+  "p11_2_shm_copy_cost": {
+    "spanf_x4_output_12.6MB": {
+      "copy_us": 219.66,
+      "frame_ms": 109.6,
+      "share_of_frame_pct": 0.2
+    },
+    "yolov8s_pose_outputs_1.4MB": {
+      "copy_us": 19.0,
+      "frame_ms": 20.3,
+      "share_of_frame_pct": 0.09
+    },
+    "scrfd_10g_outputs_252KB": {
+      "copy_us": 1.95,
+      "frame_ms": 18.2,
+      "share_of_frame_pct": 0.01
+    }
+  },
+  "verdicts": {
+    "P5_zero_copy_dma": "NEUTRAL on USB-bound models (sync within +-3 %, async in the noise band); outputs bit-identical; RAM 2x -> 1x (no bounce buffer)",
+    "P9_R11_bindings_lifetime": "implemented (const-ref bindings, O(1) job._keep_bindings, _nms_infos cache, job._keep_model); host-side micro-cost, invisible on ms-level frames",
+    "L6_hw_latency": "exposed (set_hw_latency_measurement_flags + _get_hw_latency_measurement_ms; the counter is a cumulative mean since configure(), so the bench isolates each phase by difference over exact frame counts): USB/host share of the sync latency = 9-84 % across the probe models",
+    "L7_run_async_for_duration": "bound, but the UGen300 firmware 5.5.0 rejects the opcode (de-serialize failure -> HAILO_RPC_FAILED): unusable as an oracle; the raw-prompt VLMGenerator::generate_from_embeddings overload is NOT bound (VLMGenerator unexposed, no ugen300 caller of any overload)",
+    "P7_simd": "implemented, bit-identical to numpy: quantize (out=) x13/10; dequantize public API (allocates) x20.3/1.4, kernel alone (out=) x7.5/5.6 (u16 is bandwidth-bound); LUT-256 alternative (numpy) = x79.2 slower than the AVX2 kernel -> rejected",
+    "P6_run_pipeline": "NOT implemented: the Python sliding window already sits at the device/USB bound (depth sweep flat 4..64); a one-call batch8 reaches -28..-1 % of the window fps (batch barrier); it never completes on spanf_x4",
+    "P11_dma_map_probe": "VDevice.dma_map accepts every buffer (status 0 on input H2D and all outputs D2H) but pre-mapping changes nothing: sync fps delta -0.10..-0.02 % -> NEUTRAL (the USB path maps on the fly)",
+    "P11_open_shared_memory": "NOT implemented: the host copy of the outputs into the SHM arena costs at most 0.20 % of a frame -> nothing to gain for a cross-process DMA-buffer design",
+    "P12_nms_to_ndarray": "NOT implemented: no consumer in the ugen300 hot path (postprocess decodes raw arrays)",
+    "P8_save_context_buffer": "implemented: read-only zero-copy view (tracemalloc peak 0.00 MB vs a 48 MB py::bytes copy), load_context accepts it",
+    "P10_next_token_nogil": "implemented as 25 ms native slices + mutex-serialised abort + bounded drain: naive GIL release raced with abort() (probe caught it 1/8), see p10_read_abort_probe",
+    "L4_LLMGenerator_streaming_prefill": "NOT implemented: LLMGenerator::write() is input staging only (prefill starts at generate(), verified 2026-01-01) -> no prefill to overlap; no consumer",
+    "L5_kv_cache_apis_on_infer_model": "bound (init_cache / get_cache_buffers / update_cache_buffer) and measured on USB: update_cache_offset = works over USB; init_cache = works over USB; get_cache_buffers = rejected by fw 5.5.0 over USB (HAILO_COMMUNICATION_CLOSED) and poisons the model; kv_cache_location = device-resident over USB: no host cache buffers to map zero-copy",
+    "R7_R8_R9_R10": "implemented: NMS decoders bounds-checked (the OOB-write template dequantize_output_buffer_nms is never called by the binding), LLM methods null-guarded (measured, status 6) + VLM (18 methods, static check), nogil RPC, enter() returns None under the scheduler, session read capped at 1 GiB"
+  }
+}

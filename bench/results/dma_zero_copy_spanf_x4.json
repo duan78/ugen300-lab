@@ -1,0 +1,122 @@
+{
+  "model": "spanf_x4",
+  "status": "ok",
+  "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\models\\vision\\spanf_x4.hef",
+  "dma_supported": true,
+  "float_output": false,
+  "input_shape": [
+    512,
+    512,
+    3
+  ],
+  "outputs": [
+    {
+      "name": "spanf_x4/depth_to_space1",
+      "shape": [
+        2048,
+        2048,
+        3
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 12582912
+    }
+  ],
+  "out_total_bytes": 12582912,
+  "modes": {
+    "pool": {
+      "ptr_mod_page_input": 3072,
+      "ptr_mod_page_outputs": {
+        "spanf_x4/depth_to_space1": 64
+      },
+      "output_fills": {
+        "spanf_x4/depth_to_space1": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 109.79123450408224,
+        "median": 109.63324992917478,
+        "p95": 111.54589999932796,
+        "min": 107.58010006975383,
+        "max": 112.15430009178817
+      },
+      "fps_sync": 9.107943221731336,
+      "hw_latency_ms_sync": 17.6246,
+      "hw_latency_ms_sync_only": 17.6246,
+      "identical_to_pool": true,
+      "frame2_differs_from_frame1": true,
+      "fps_async": 15.22392486681567,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 17.9002,
+      "hw_latency_ms_async_only": 18.1368
+    },
+    "dma_out": {
+      "ptr_mod_page_input": 3072,
+      "ptr_mod_page_outputs": {
+        "spanf_x4/depth_to_space1": 0
+      },
+      "output_fills": {
+        "spanf_x4/depth_to_space1": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 109.40721449907869,
+        "median": 109.23739999998361,
+        "p95": 111.09729995951056,
+        "min": 107.49019996728748,
+        "max": 112.4967000214383
+      },
+      "fps_sync": 9.139904671607503,
+      "hw_latency_ms_sync": 17.8445,
+      "hw_latency_ms_sync_only": 17.7356,
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 15.410393297727493,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 17.9294,
+      "hw_latency_ms_async_only": 18.1403
+    },
+    "dma_all": {
+      "ptr_mod_page_input": 0,
+      "ptr_mod_page_outputs": {
+        "spanf_x4/depth_to_space1": 0
+      },
+      "output_fills": {
+        "spanf_x4/depth_to_space1": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 109.41986299934797,
+        "median": 109.22639997443184,
+        "p95": 111.2817000830546,
+        "min": 107.75229998398572,
+        "max": 112.29429999366403
+      },
+      "fps_sync": 9.138861653404717,
+      "hw_latency_ms_sync": 17.8902,
+      "hw_latency_ms_sync_only": 17.737,
+      "fps_sync_dma_mapped": 9.130023814426869,
+      "latency_ms_dma_mapped": {
+        "n": 200,
+        "mean": 109.52589700231329,
+        "median": 109.39880000660196,
+        "p95": 111.23020004015416,
+        "min": 107.42449993267655,
+        "max": 111.76350002642721
+      },
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 15.32207480035662,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 17.9092,
+      "hw_latency_ms_async_only": 18.1417,
+      "fps_batch8_one_call": "unsupported: HailoRTTimeout: Received a timeout - hailort has failed because a timeout had occurred"
+    }
+  },
+  "dma_map_probe": {
+    "input_H2D": 0,
+    "output_D2H_depth_to_space1": 0
+  },
+  "native_oracle_fps": "unsupported: HailoRTTimeout: Received a timeout - hailort has failed because a timeout had occurred"
+}

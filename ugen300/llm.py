@@ -68,8 +68,12 @@ def _clean_text(text: str) -> str:
     return text.strip()
 
 
-def _hash_prefix(model_name: str, prefix_messages: list[dict[str, Any]]) -> str:
-    payload = json.dumps({"model": model_name, "messages": prefix_messages}, sort_keys=True, ensure_ascii=False)
+def _hash_prefix(model_name: str, prefix_messages: list[dict[str, Any]],
+                 enable_thinking: Optional[bool] = None) -> str:
+    payload_obj: dict[str, Any] = {"model": model_name, "messages": prefix_messages}
+    if enable_thinking is not None:
+        payload_obj["enable_thinking"] = bool(enable_thinking)
+    payload = json.dumps(payload_obj, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:24]
 
 
@@ -227,25 +231,34 @@ class KVCacheStore:
             self.misses += 1
         return None
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: Any, async_disk: bool = False) -> None:
+        """Store a context blob (bytes or zero-copy read-only ndarray view, P8) in RAM and optional disk."""
         with self._lock:
             self._put_mem(key, data)
         if self.disk_dir:
-            try:
-                if self.compress_disk:
-                    import zlib
-                    fp = self.disk_dir / f"{key}.kvz"
-                    tmp = fp.with_suffix(".kvz.tmp")
-                    tmp.write_bytes(zlib.compress(data, level=1))
-                else:
-                    fp = self.disk_dir / f"{key}.kv"
-                    tmp = fp.with_suffix(".kv.tmp")
-                    tmp.write_bytes(data)
-                tmp.replace(fp)
-                with self._lock:
-                    self._prune_disk()
-            except OSError:
-                pass
+            def _write_disk() -> None:
+                try:
+                    raw = bytes(data) if not isinstance(data, (bytes, bytearray, memoryview)) else data
+                    if self.compress_disk:
+                        import zlib
+                        fp = self.disk_dir / f"{key}.kvz"
+                        tmp = fp.with_suffix(".kvz.tmp")
+                        tmp.write_bytes(zlib.compress(raw, level=1))
+                    else:
+                        fp = self.disk_dir / f"{key}.kv"
+                        tmp = fp.with_suffix(".kv.tmp")
+                        tmp.write_bytes(raw)
+                    tmp.replace(fp)
+                    with self._lock:
+                        self._prune_disk()
+                except OSError:
+                    pass
+
+            if async_disk:
+                t = threading.Thread(target=_write_disk, daemon=True, name="kv-disk-write")
+                t.start()
+            else:
+                _write_disk()
 
     def _prune_disk(self) -> None:
         """Bound the disk cache: delete oldest blobs beyond max_disk_mb."""
@@ -336,13 +349,16 @@ class LLMEngine:
             t.join()
 
     def _build_snapshot_now(self, key: str, prefix_msgs: list[dict[str, Any]]) -> None:
-        """Warm-up prefill + save_context() for `key` (runs on the device; no concurrent generate)."""
+        """Warm-up prefill + save_context() for `key` (runs on the device; no concurrent generate).
+
+        C4 (FULL-AUDIT): warm ONLY the system prefix itself (matching the sync UGEN_KV_DEFER=0
+        path) — never append a synthetic "Acknowledge." user turn that pollutes every future hit.
+        """
         try:
             self.clear_context()
-            warm = prefix_msgs + [{"role": "user", "content": "Acknowledge."}]
-            for _ in self._raw_stream(warm, max_tokens=2, temperature=0.0, do_sample=False):
+            for _ in self._raw_stream(prefix_msgs, max_tokens=1, temperature=0.0, do_sample=False):
                 pass
-            self.kv_cache.put(key, self.save_context())
+            self.kv_cache.put(key, self.save_context(), async_disk=True)
             self._active_kv_key = key
             self._context_dirty = True
         except Exception:  # noqa: BLE001
@@ -433,7 +449,8 @@ class LLMEngine:
             optimize_memory_on_device=optimize_memory_on_device,
         )
         self.device.keep(self._llm)
-        self.device.note_loaded_hef(self.hef_path)
+        self.device.note_loaded_hef(self.hef_path, optimize_memory=optimize_memory_on_device)
+        self._enable_thinking: Optional[bool] = enable_thinking
         try:
             self._max_ctx = int(self._llm.max_context_capacity())
         except Exception:  # noqa: BLE001
@@ -449,6 +466,20 @@ class LLMEngine:
             except Exception:  # noqa: BLE001
                 pass
         self.load_s = time.perf_counter() - t0
+
+    def _apply_thinking(self, enable_thinking: Optional[bool]) -> None:
+        """F2: toggle Qwen3 enable_thinking on a fresh context (only when requested and changed)."""
+        if enable_thinking is None or self.mock:
+            return
+        val = bool(enable_thinking)
+        if val == self._enable_thinking:
+            return
+        if hasattr(self._llm, "set_chat_template_kwargs"):
+            try:
+                self._llm.set_chat_template_kwargs({"enable_thinking": val})
+                self._enable_thinking = val
+            except Exception:  # noqa: BLE001
+                pass
 
     @property
     def max_context(self) -> int:
@@ -492,33 +523,39 @@ class LLMEngine:
             return
         self._llm.clear_context()
 
-    def save_context(self) -> bytes:
+    def save_context(self) -> Any:
+        """Save the device KV context (zero-copy read-only uint8 view via P8 when available)."""
         if self.mock:
-            data = json.dumps({"tokens": self._mock_ctx_tokens}).encode("utf-8")
+            data: Any = json.dumps({"tokens": self._mock_ctx_tokens}).encode("utf-8")
+        elif hasattr(self._llm, "_save_context_buffer"):
+            data = self._llm._save_context_buffer()
         else:
             data = bytes(self._llm.save_context())
+        nbytes = len(data)
         if not self._resident_kv_bytes:
             # fresh context generated on-device (warm-up path): the whole cache is resident now
-            self._resident_kv_bytes = len(data)
-            self.device.note_kv_context_mb(len(data) / 1048576.0)
+            self._resident_kv_bytes = nbytes
+            self.device.note_kv_context_mb(nbytes / 1048576.0)
         return data
 
-    def load_context(self, data: bytes, key: Optional[str] = None) -> None:
+    def load_context(self, data: Any, key: Optional[str] = None) -> None:
         self._context_dirty = False  # a loaded blob IS a clean prefix boundary
         self._last_messages = None
         self._last_raw_answer = None
         self._last_end_status = None
         if self.mock:
-            self._mock_ctx_tokens = int(json.loads(data.decode("utf-8")).get("tokens", 0))
+            raw = bytes(data) if not isinstance(data, (bytes, bytearray)) else data
+            self._mock_ctx_tokens = int(json.loads(raw.decode("utf-8")).get("tokens", 0))
             self._active_kv_key = key
         else:
             self._llm.load_context(data)
             self._active_kv_key = key
-        if len(data) != self._resident_kv_bytes:
+        nbytes = len(data)
+        if nbytes != self._resident_kv_bytes:
             if self._resident_kv_bytes:
                 self.device.release_kv_context_mb(self._resident_kv_bytes / 1048576.0)
-            self._resident_kv_bytes = len(data)
-            self.device.note_kv_context_mb(len(data) / 1048576.0)
+            self._resident_kv_bytes = nbytes
+            self.device.note_kv_context_mb(nbytes / 1048576.0)
 
     def _try_incremental(self, norm: list[dict[str, Any]]) -> Optional[list[dict[str, Any]]]:
         """Messages to write if `norm` extends exactly what the device context already holds.
@@ -562,6 +599,11 @@ class LLMEngine:
             if system_prompt:
                 s += f"<|start_header_id|>system<|end_header_id|>\n\n{system_prompt}<|eot_id|>"
             s += f"<|start_header_id|>user<|end_header_id|>\n\n{user_prompt}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n"
+            return s + assistant_prefix
+        if "gemma" in n:
+            s = "<bos>"
+            user_body = f"{system_prompt}\n\n{user_prompt}" if system_prompt else user_prompt
+            s += f"<start_of_turn>user\n{user_body}<end_of_turn>\n<start_of_turn>model\n"
             return s + assistant_prefix
         # Default Qwen2/2.5/3 ChatML format
         s = ""
@@ -649,6 +691,7 @@ class LLMEngine:
         stop: Optional[list[str]] = None,
         seed: Optional[int] = None,
         tools: Optional[list[dict[str, Any]]] = None,
+        enable_thinking: Optional[bool] = None,
     ) -> Iterator[str]:
         """Stream generated text chunks.
 
@@ -678,7 +721,7 @@ class LLMEngine:
         write_msgs = msgs
         if prefix_messages:
             norm_prefix = self._normalize_messages(prefix_messages)
-            key = _hash_prefix(self.model_name, norm_prefix)
+            key = _hash_prefix(self.model_name, norm_prefix, enable_thinking=enable_thinking)
             if self._active_kv_key == key and not self._context_dirty:
                 # device context starts exactly at the prefix: safe to continue on it
                 kv_hit = True
@@ -687,12 +730,14 @@ class LLMEngine:
                 blob = self.kv_cache.get(key)
                 if blob is not None:
                     self.clear_context()
+                    self._apply_thinking(enable_thinking)
                     tl = time.perf_counter()
                     self.load_context(blob, key=key)
                     kv_load_ms = (time.perf_counter() - tl) * 1000.0
                     kv_hit = True
                 else:
                     self.clear_context()
+                    self._apply_thinking(enable_thinking)
                     warm_prompt = norm_prefix + [{"role": "user", "content": "Acknowledge."}]
                     for _ in self._raw_stream(warm_prompt, max_tokens=2, temperature=0.0, do_sample=False):
                         pass
@@ -703,7 +748,7 @@ class LLMEngine:
             # device context differ from the logical message list
             self._incremental_base = None
         elif clear:
-            tail = self._try_incremental(msgs)
+            tail = self._try_incremental(msgs) if enable_thinking is None or enable_thinking == self._enable_thinking else None
             if tail is not None:
                 incremental = True
                 write_msgs = tail
@@ -719,10 +764,11 @@ class LLMEngine:
                 # 2nd sighting: warm up, save KV snapshot, reload clean prefix, then answer.
                 # 3rd+ sighting: reload KV snapshot directly (skips full system prefill).
                 sys_prefix = [msgs[0]]
-                key = _hash_prefix(self.model_name, sys_prefix)
+                key = _hash_prefix(self.model_name, sys_prefix, enable_thinking=enable_thinking)
                 blob = self.kv_cache.get(key)
                 if blob is not None:
                     self.clear_context()
+                    self._apply_thinking(enable_thinking)
                     tl = time.perf_counter()
                     self.load_context(blob, key=key)
                     kv_load_ms = (time.perf_counter() - tl) * 1000.0
@@ -739,10 +785,12 @@ class LLMEngine:
                         # The 3rd sighting gets the same clean "hit" as before, and this request
                         # skips the ~1.6-4 s warm+save+reload that used to block it.
                         self.clear_context()
+                        self._apply_thinking(enable_thinking)
                         auto_prefix_kv = "deferred"
                         pending_build = (key, sys_prefix)
                     elif seen >= 2:
                         self.clear_context()
+                        self._apply_thinking(enable_thinking)
                         for _ in self._raw_stream(sys_prefix, max_tokens=1, temperature=0.0, do_sample=False):
                             pass
                         saved = self.save_context()
@@ -755,9 +803,11 @@ class LLMEngine:
                         write_msgs = msgs[1:]
                     else:
                         self.clear_context()
+                        self._apply_thinking(enable_thinking)
                         auto_prefix_kv = "miss"
             else:
                 self.clear_context()
+                self._apply_thinking(enable_thinking)
         # else: explicit clear=False keeps user-managed context (historical behaviour)
 
         t_start = time.perf_counter()
@@ -1009,6 +1059,7 @@ class VLMEngine:
         hef_path: str | Path,
         device: Optional[UGenDevice] = None,
         optimize_memory_on_device: bool = True,
+        kv_cache: Optional[KVCacheStore] = None,
     ) -> None:
         self.hef_path = Path(hef_path).resolve()
         self.model_name = self.hef_path.stem
@@ -1016,6 +1067,7 @@ class VLMEngine:
         self.mock = self.device.mock
         self.load_s = 0.0
         self.frame_shape = (288, 512, 3)
+        self.kv_cache = kv_cache or KVCacheStore(max_items=4, max_ram_mb=768.0)
         # N3 hot-image bookkeeping: sha1 of the frame encoded in the live context, and
         # how many follow-ups were answered on it (the context grows with each turn)
         self._hot_image: Optional[str] = None
@@ -1037,10 +1089,92 @@ class VLMEngine:
             optimize_memory_on_device=optimize_memory_on_device,
         )
         self.device.keep(self._vlm)
-        self.device.note_loaded_hef(self.hef_path)
+        self.device.note_loaded_hef(self.hef_path, optimize_memory=optimize_memory_on_device)
         sh = self._vlm.input_frame_shape()
         self.frame_shape = (int(sh[0]), int(sh[1]), int(sh[2]) if len(sh) > 2 else 3)
         self.load_s = time.perf_counter() - t0
+
+    def save_context(self) -> Any:
+        """Save VLM KV context (zero-copy read-only uint8 view via P8 when available)."""
+        if self.mock:
+            return b'{"vlm_mock": true}'
+        if hasattr(self._vlm, "_save_context_buffer"):
+            return self._vlm._save_context_buffer()
+        return bytes(self._vlm.save_context())
+
+    def load_context(self, data: Any) -> None:
+        if self.mock:
+            return
+        self._vlm.load_context(data)
+
+    def stream(
+        self,
+        image_rgb: Any,
+        question: str,
+        max_tokens: int = 128,
+        temperature: float = 0.2,
+        clear: bool = True,
+        videos: Optional[list[list[Any]]] = None,
+    ) -> Iterator[str]:
+        """F1: Token-by-token streaming from the VLM (supports optional raw frames/videos)."""
+        if self.mock:
+            self.last_stats = {"ttft_ms": 10.0, "total_ms": 20.0, "output_tokens": 4, "finish_reason": "stop"}
+            for w in f"[mock:{self.model_name}] VLM stream OK".split(" "):
+                yield w + " "
+            return
+        frames = [self._to_frame(image_rgb)] if image_rgb is not None else []
+        vids = [[self._to_frame(f) for f in v] for v in (videos or [])]
+        if clear:
+            self._vlm.clear_context()
+            self._hot_image, self._hot_turns = None, 0
+        user_content: list[dict[str, Any]] = []
+        for _ in frames:
+            user_content.append({"type": "image"})
+        for _ in vids:
+            user_content.append({"type": "video"})
+        user_content.append({"type": "text", "text": question})
+        prompt = [
+            {"role": "system", "content": "Be concise and accurate."},
+            {"role": "user", "content": user_content},
+        ]
+        t0 = time.perf_counter()
+        t_first: Optional[float] = None
+        n_tok = 0
+        end_status: Optional[str] = None
+        do_sample = temperature > 0.05
+        try:
+            kwargs: dict[str, Any] = {
+                "prompt": prompt,
+                "frames": frames,
+                "max_generated_tokens": max_tokens,
+                "temperature": float(temperature) if do_sample else None,
+                "frequency_penalty": 1.15 if do_sample else None,
+                "top_p": 0.9 if do_sample else None,
+                "top_k": 40 if do_sample else None,
+                "do_sample": do_sample,
+            }
+            if vids:
+                kwargs["videos"] = vids
+            with self._vlm.generate(**kwargs) as gen:
+                self._active_completion = gen
+                for c in gen:
+                    if t_first is None:
+                        t_first = time.perf_counter()
+                    n_tok += 1
+                    yield c
+                try:
+                    end_status = _status_name(gen.generation_status)
+                except Exception:  # noqa: BLE001
+                    end_status = None
+        finally:
+            self._active_completion = None
+            t_end = time.perf_counter()
+            self.last_stats = {
+                "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
+                "total_ms": round((t_end - t0) * 1000.0, 1),
+                "output_tokens": n_tok,
+                "finish_reason": _FINISH_REASON.get(end_status, "stop"),
+            }
 
     def _to_frame(self, image_rgb: Any) -> Any:
         import numpy as np
@@ -1138,8 +1272,8 @@ class VLMEngine:
             self._active_completion = None
         t_end = time.perf_counter()
         ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
-        if end_status is None:
-            self._hot_image = None  # unknown state: never reuse a context we could not read
+        if end_status != "LOGICAL_END_OF_GENERATION":
+            self._hot_image = None  # truncated/aborted/unknown: never reuse a dirty context
         return {
             "model": self.model_name,
             "answer": ans,
@@ -1166,6 +1300,9 @@ class VLMEngine:
                 frames=[],
                 max_generated_tokens=max_tokens,
                 temperature=float(temperature) if do_sample else None,
+                frequency_penalty=1.15 if do_sample else None,
+                top_p=0.9 if do_sample else None,
+                top_k=40 if do_sample else None,
                 do_sample=do_sample,
             ) as gen:
                 self._active_completion = gen
@@ -1179,6 +1316,8 @@ class VLMEngine:
                     end_status = None
         finally:
             self._active_completion = None
+        if end_status != "LOGICAL_END_OF_GENERATION":
+            self._hot_image = None
         t_end = time.perf_counter()
         return {
             "model": self.model_name,

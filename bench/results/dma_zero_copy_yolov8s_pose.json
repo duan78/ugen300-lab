@@ -1,0 +1,259 @@
+{
+  "model": "yolov8s_pose",
+  "status": "ok",
+  "hef": "C:\\Users\\Arnaud\\Desktop\\ugen300\\models\\vision\\yolov8s_pose.hef",
+  "dma_supported": true,
+  "float_output": false,
+  "input_shape": [
+    640,
+    640,
+    3
+  ],
+  "outputs": [
+    {
+      "name": "yolov8s_pose/conv70",
+      "shape": [
+        20,
+        20,
+        64
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 25600
+    },
+    {
+      "name": "yolov8s_pose/conv71",
+      "shape": [
+        20,
+        20,
+        1
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 400
+    },
+    {
+      "name": "yolov8s_pose/conv72",
+      "shape": [
+        20,
+        20,
+        51
+      ],
+      "dtype": "<class 'numpy.uint16'>",
+      "nbytes": 40800
+    },
+    {
+      "name": "yolov8s_pose/conv57",
+      "shape": [
+        40,
+        40,
+        64
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 102400
+    },
+    {
+      "name": "yolov8s_pose/conv58",
+      "shape": [
+        40,
+        40,
+        1
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 1600
+    },
+    {
+      "name": "yolov8s_pose/conv59",
+      "shape": [
+        40,
+        40,
+        51
+      ],
+      "dtype": "<class 'numpy.uint16'>",
+      "nbytes": 163200
+    },
+    {
+      "name": "yolov8s_pose/conv43",
+      "shape": [
+        80,
+        80,
+        64
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 409600
+    },
+    {
+      "name": "yolov8s_pose/conv44",
+      "shape": [
+        80,
+        80,
+        1
+      ],
+      "dtype": "<class 'numpy.uint8'>",
+      "nbytes": 6400
+    },
+    {
+      "name": "yolov8s_pose/conv45",
+      "shape": [
+        80,
+        80,
+        51
+      ],
+      "dtype": "<class 'numpy.uint16'>",
+      "nbytes": 652800
+    }
+  ],
+  "out_total_bytes": 1402800,
+  "modes": {
+    "pool": {
+      "ptr_mod_page_input": 64,
+      "ptr_mod_page_outputs": {
+        "yolov8s_pose/conv70": 3744,
+        "yolov8s_pose/conv71": 912,
+        "yolov8s_pose/conv72": 688,
+        "yolov8s_pose/conv57": 3744,
+        "yolov8s_pose/conv58": 3728,
+        "yolov8s_pose/conv59": 3760,
+        "yolov8s_pose/conv43": 3136,
+        "yolov8s_pose/conv44": 3152,
+        "yolov8s_pose/conv45": 1376
+      },
+      "output_fills": {
+        "yolov8s_pose/conv70": true,
+        "yolov8s_pose/conv71": true,
+        "yolov8s_pose/conv72": true,
+        "yolov8s_pose/conv57": true,
+        "yolov8s_pose/conv58": true,
+        "yolov8s_pose/conv59": true,
+        "yolov8s_pose/conv43": true,
+        "yolov8s_pose/conv44": true,
+        "yolov8s_pose/conv45": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 20.33786650048569,
+        "median": 20.2240000362508,
+        "p95": 21.009299904108047,
+        "min": 19.758100039325655,
+        "max": 21.549699944444
+      },
+      "fps_sync": 49.162804150911946,
+      "hw_latency_ms_sync": 6.4107,
+      "hw_latency_ms_sync_only": 6.4107,
+      "identical_to_pool": true,
+      "frame2_differs_from_frame1": false,
+      "fps_async": 137.6035948632677,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 7.2725,
+      "hw_latency_ms_async_only": 8.0065
+    },
+    "dma_out": {
+      "ptr_mod_page_input": 64,
+      "ptr_mod_page_outputs": {
+        "yolov8s_pose/conv70": 0,
+        "yolov8s_pose/conv71": 0,
+        "yolov8s_pose/conv72": 0,
+        "yolov8s_pose/conv57": 0,
+        "yolov8s_pose/conv58": 0,
+        "yolov8s_pose/conv59": 0,
+        "yolov8s_pose/conv43": 0,
+        "yolov8s_pose/conv44": 0,
+        "yolov8s_pose/conv45": 0
+      },
+      "output_fills": {
+        "yolov8s_pose/conv70": true,
+        "yolov8s_pose/conv71": true,
+        "yolov8s_pose/conv72": true,
+        "yolov8s_pose/conv57": true,
+        "yolov8s_pose/conv58": true,
+        "yolov8s_pose/conv59": true,
+        "yolov8s_pose/conv43": true,
+        "yolov8s_pose/conv44": true,
+        "yolov8s_pose/conv45": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 20.369500994565897,
+        "median": 20.255150040611625,
+        "p95": 21.136300056241453,
+        "min": 19.68759996816516,
+        "max": 23.185300058685243
+      },
+      "fps_sync": 49.08788331453526,
+      "hw_latency_ms_sync": 6.9874,
+      "hw_latency_ms_sync_only": 6.4302,
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 138.22876017363586,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 7.4767,
+      "hw_latency_ms_async_only": 8.9023
+    },
+    "dma_all": {
+      "ptr_mod_page_input": 0,
+      "ptr_mod_page_outputs": {
+        "yolov8s_pose/conv70": 0,
+        "yolov8s_pose/conv71": 0,
+        "yolov8s_pose/conv72": 0,
+        "yolov8s_pose/conv57": 0,
+        "yolov8s_pose/conv58": 0,
+        "yolov8s_pose/conv59": 0,
+        "yolov8s_pose/conv43": 0,
+        "yolov8s_pose/conv44": 0,
+        "yolov8s_pose/conv45": 0
+      },
+      "output_fills": {
+        "yolov8s_pose/conv70": true,
+        "yolov8s_pose/conv71": true,
+        "yolov8s_pose/conv72": true,
+        "yolov8s_pose/conv57": true,
+        "yolov8s_pose/conv58": true,
+        "yolov8s_pose/conv59": true,
+        "yolov8s_pose/conv43": true,
+        "yolov8s_pose/conv44": true,
+        "yolov8s_pose/conv45": true
+      },
+      "latency_ms": {
+        "n": 200,
+        "mean": 20.33005299861543,
+        "median": 20.187099988106638,
+        "p95": 21.091499947942793,
+        "min": 19.7395000141114,
+        "max": 22.155500017106533
+      },
+      "fps_sync": 49.183299023229246,
+      "hw_latency_ms_sync": 7.259,
+      "hw_latency_ms_sync_only": 6.408,
+      "fps_sync_dma_mapped": 49.14093295272622,
+      "latency_ms_dma_mapped": {
+        "n": 200,
+        "mean": 20.347442497732118,
+        "median": 20.24030004395172,
+        "p95": 21.08750003390014,
+        "min": 19.733999972231686,
+        "max": 21.97510004043579
+      },
+      "identical_to_pool": true,
+      "mismatch_bytes": 0,
+      "frame2_matches_reference": true,
+      "fps_async": 137.73132406153888,
+      "async_depth": 8,
+      "hw_latency_ms_after_async": 7.3281,
+      "hw_latency_ms_async_only": 8.4757,
+      "fps_batch8_one_call": 120.98157799361339,
+      "hw_latency_ms_batch8_only": 12.4589
+    }
+  },
+  "dma_map_probe": {
+    "input_H2D": 0,
+    "output_D2H_conv70": 0,
+    "output_D2H_conv71": 0,
+    "output_D2H_conv72": 0,
+    "output_D2H_conv57": 0,
+    "output_D2H_conv58": 0,
+    "output_D2H_conv59": 0,
+    "output_D2H_conv43": 0,
+    "output_D2H_conv44": 0,
+    "output_D2H_conv45": 0
+  },
+  "native_oracle_fps": "unsupported: HailoRTException: libhailort failed with error: 77 (HAILO_RPC_FAILED)"
+}

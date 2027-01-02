@@ -185,9 +185,9 @@ class UGenDevice:
     def keep(self, *objs: Any) -> None:
         self._keep.extend(objs)
 
-    def note_loaded_hef(self, hef_path: Path | str) -> None:
+    def note_loaded_hef(self, hef_path: Path | str, optimize_memory: bool = True) -> None:
         """Track software DRAM reservation as fallback when hardware ctrl is unavailable."""
-        self._hef_reserved_mb += self.estimate_hef_dram_mb(hef_path)
+        self._hef_reserved_mb += self.estimate_hef_dram_mb(hef_path, optimize_memory=optimize_memory)
         self._recompute_reserved_dram_mb()
 
     def note_kv_context_mb(self, size_mb: float) -> None:
@@ -252,12 +252,26 @@ class UGenDevice:
         overhead = HEF_DRAM_OVERHEAD_OPT_MB if optimize_memory else HEF_DRAM_OVERHEAD_STD_MB
         return round(hef_mb * multiplier + overhead, 1)
 
+    def free_dram_mb(self) -> float:
+        """Fast SoC free DRAM query for OOM guard (skips temp/clock RPCs and 50 ms sampling sleep)."""
+        if self.mock:
+            return max(0.0, 7408.2 - self._reserved_dram_mb)
+        if self._vdevice is None:
+            self.open()
+        ctrl = self._ctrl
+        if ctrl is None:
+            return max(0.0, 7408.2 - self._reserved_dram_mb)
+        try:
+            st = ctrl.query_performance_stats(1)
+            return max(0.0, (st.ram_size_total - st.ram_size_used) / 1024.0)
+        except Exception:  # noqa: BLE001
+            return max(0.0, 7408.2 - self._reserved_dram_mb)
+
     def can_fit(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB,
                 optimize_memory: bool = True) -> tuple[bool, float, float]:
         """Check whether a HEF fits safely in remaining SoC DRAM."""
-        tel = self.telemetry()
         needed = self.estimate_hef_dram_mb(hef_path, optimize_memory=optimize_memory)
-        free = tel.ram_free_mb
+        free = self.free_dram_mb()
         return (needed + margin_mb <= free), needed, free
 
     def check_oom_guard(self, hef_path: Path | str, margin_mb: float = DRAM_SAFETY_MARGIN_MB,

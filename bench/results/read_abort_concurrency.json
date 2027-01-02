@@ -1,0 +1,34 @@
+{
+  "status": "ok",
+  "model": "Llama3.2-1B-Instruct",
+  "cycles": 100,
+  "abort_after_ms": 100.0,
+  "ok_cycles": 100,
+  "failed_cycles": 0,
+  "post_storm_generate_tokens": 8,
+  "abort_to_end_ms": {
+    "n": 100,
+    "mean": 329.63599999999997,
+    "median": 315.15,
+    "p95": 418.4,
+    "min": 264.7,
+    "max": 469.1
+  },
+  "gil_free_pct_streaming": {
+    "n": 100,
+    "mean": 199.968,
+    "median": 197.35000000000002,
+    "p95": 210.1,
+    "min": 188.1,
+    "max": 224.3
+  },
+  "tokens_before_abort": {
+    "n": 100,
+    "mean": 2.14,
+    "median": 2.0,
+    "p95": 3.0,
+    "min": 2.0,
+    "max": 3.0
+  },
+  "failures": []
+}

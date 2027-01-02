@@ -1,0 +1,3074 @@
+--- a/hailort/libhailort/bindings/python/platform/hailo_platform/pyhailort/pyhailort.py
++++ b/hailort/libhailort/bindings/python/platform/hailo_platform/pyhailort/pyhailort.py
+@@ -2650,6 +2650,18 @@
+         with ExceptionWrapper():
+             self._infer_model.set_power_mode(power_mode)
+ 
++    def _set_hw_latency_measurement_flags(self, flags):
++        """
++        L6 (DEEP-AUDIT): arms the silicon-side latency counter. Call BEFORE :func:`configure`, e.g.
++        ``model._set_hw_latency_measurement_flags(_pyhailort.LatencyMeasurementFlags.MEASURE)`` and read it with
++        :func:`ConfiguredInferModel._get_hw_latency_measurement_ms`.
++
++        Args:
++            flags (_pyhailort.LatencyMeasurementFlags): NONE / MEASURE / CLEAR_AFTER_GET.
++        """
++        with ExceptionWrapper():
++            self._infer_model.set_hw_latency_measurement_flags(flags)
++
+     def _set_enable_kv_cache(self, enable_kv_cache):
+         with ExceptionWrapper():
+             self._infer_model.set_enable_kv_cache(enable_kv_cache)
+@@ -3005,6 +3017,9 @@
+         self._input_names = infer_model.input_names
+         self._output_names = infer_model.output_names
+         self._infer_model = infer_model
++        # P9 (DEEP-AUDIT): computed once - create_bindings() used to rebuild it on every call
++        # (an hef.get_output_vstream_infos() scan per frame-level object)
++        self._nms_infos = None
+ 
+     def __enter__(self):
+         return self
+@@ -3097,9 +3112,14 @@
+             :class:`HailoRTException` in case of an error.
+             :class:`HailoRTTimeout` in case the job did not finish in the given timeout.
+         """
++        # P2 (DEEP-AUDIT): direct C++ sync fast path reusing the DMA pool (zero Event,
++        # zero callback thread wakeup, zero GIL bounce). Keep Python buffer refs alive
++        # for the duration of the call.
+         with ExceptionWrapper():
+-            job = self.run_async(bindings)
+-            job.wait(timeout)
++            if len(bindings) == 1:
++                self._configured_infer_model.run(bindings[0].get(), timedelta(milliseconds=timeout))
++            else:
++                self._configured_infer_model.run_batch([b.get() for b in bindings], timedelta(milliseconds=timeout))
+ 
+     def run_async(self, bindings, callback=None):
+         """
+@@ -3132,21 +3152,29 @@
+         Raises:
+             :class:`HailoRTException` in case of an error.
+         """
+-        # keep the buffers alive until the job and the callback are completed
+-        buffers = []
+-        for b in bindings:
+-            for name in self._input_names:
+-                buffers.append(b.input(name).get_buffer())
+-            for name in self._output_names:
+-                buffers.append(b.output(name).get_buffer(None))
++        # keep the buffers alive until the job and the callback are completed.
++        # P9/R11 (DEEP-AUDIT): pin the Bindings objects themselves in O(1) (each one holds its
++        # InferStreams and their numpy buffers) instead of O(N_in + N_out) get_buffer() calls per
++        # frame, and pin the model so the callbacks queue / DMA pool outlive in-flight jobs even
++        # if the caller drops its ConfiguredInferModel reference before job.wait().
++        keep = list(bindings)
++
++        if callback is None:
++            # P3 (DEEP-AUDIT): skip Python callback wrapper & callback worker thread wakeup
++            with ExceptionWrapper():
++                cpp_job = self._configured_infer_model.run_async(
++                    [b.get() for b in bindings], None
++                )
++            job = AsyncInferJob(cpp_job)
++            job._keep_buffers = keep
++            job._keep_model = self
++            return job
+ 
+         def callback_wrapper(error_code):
+             cpp_cb_exception = ExceptionWrapper.create_exception_from_status(error_code) if error_code else None
+-            if callback:
+-                completion_info = AsyncInferCompletionInfo(cpp_cb_exception)
+-                callback(completion_info=completion_info)
+-
+-            buffers.clear()
++            completion_info = AsyncInferCompletionInfo(cpp_cb_exception)
++            callback(completion_info=completion_info)
++            keep.clear()
+ 
+         with ExceptionWrapper():
+             cpp_job = self._configured_infer_model.run_async(
+@@ -3154,6 +3182,7 @@
+             )
+ 
+         job = AsyncInferJob(cpp_job)
++        job._keep_model = self
+         return job
+ 
+     def set_scheduler_timeout(self, timeout_ms):
+@@ -3248,7 +3277,67 @@
+         with ExceptionWrapper():
+             return self._configured_infer_model.finalize_cache()
+ 
++    def _init_cache(self, read_offset):
++        """L5 (DEEP-AUDIT): sets the read offset of the hardware KV-cache (SDK entry point, undocumented).
++        Verified on the UGen300 (USB, fw 5.5.0): works, like ``_update_cache_offset``."""
++        with ExceptionWrapper():
++            return self._configured_infer_model.init_cache(read_offset)
++
++    def _get_cache_buffers(self):
++        """
++        L5 (DEEP-AUDIT): the hardware KV-cache buffers as ``{cache_id: uint8 ndarray}`` - read-only,
++        zero-copy views (a capsule keeps the hailort buffer alive) on targets that keep the KV cache in
++        host memory (PCIe).
++
++        .. warning::
++            **Do not call on the UGen300 (USB, fw 5.5.0).** Measured 2027-01-02
++            (bench/bench_kv_cache_buffers.py, Gemma4 tbt chunk): the request is answered with
++            ``HAILO_COMMUNICATION_CLOSED`` (62) and every later call on this configured model fails
++            with the same status (runs included) - the KV cache is device-resident over USB, there
++            are no host buffers to map.
++        """
++        with ExceptionWrapper():
++            return self._configured_infer_model.get_cache_buffers()
++
++    def _update_cache_buffer(self, cache_id, buffer):
++        """L5 (DEEP-AUDIT): writes a C-contiguous buffer back into cache ``cache_id`` (same size as the
++        view returned by ``_get_cache_buffers``). Not usable on the UGen300: the buffer size can only be
++        learned from ``_get_cache_buffers``, which the USB firmware rejects (see the warning there)."""
++        with ExceptionWrapper():
++            return self._configured_infer_model.update_cache_buffer(cache_id, buffer)
++
++    def _get_hw_latency_measurement_ms(self):
++        """
++        L6 (DEEP-AUDIT): average latency measured on the device (firmware/hardware counters), in ms,
++        over the frames inferred since the counter was armed (or last cleared with CLEAR_AFTER_GET).
++        Compared with the host-side sync latency it splits t_sync into t_silicon vs t_usb_bulk + t_host.
++        """
++        with ExceptionWrapper():
++            return self._configured_infer_model.get_hw_latency_measurement_ms()
++
++    def _run_async_for_duration(self, bindings, duration_ms, sleep_between_frames_ms=0):
++        """
++        L7 (DEEP-AUDIT): native throughput oracle - libhailort itself loops run_async on `bindings`
++        for `duration_ms` (no Python between frames) and reports the resulting fps.
++
++        Args:
++            bindings (:obj:`ConfiguredInferModel.Bindings`): one Bindings object (single binding).
++            duration_ms (int): how long libhailort keeps inferring.
++            sleep_between_frames_ms (int, optional): host sleep between frames, default 0.
++
++        Returns:
++            float: fps reported by libhailort.
++        """
++        with ExceptionWrapper():
++            return self._configured_infer_model.run_async_for_duration(
++                bindings[0].get(), int(duration_ms), int(sleep_between_frames_ms))
++
+     def _get_nms_infos(self):
++        if self._nms_infos is None:
++            self._nms_infos = self._build_nms_infos()
++        return self._nms_infos
++
++    def _build_nms_infos(self):
+         nms_infos = {}
+ 
+         for name in self._output_names:
+@@ -4121,11 +4210,19 @@
+         with ExceptionWrapper():
+             return self._generator_completion.generation_status()
+ 
++    def abort(self):
++        """
++        Abort the generation as soon as possible (barge-in). The completion then reports
++        ABORTED and the KV-cache stays valid for the next generate() call.
++        """
++        with ExceptionWrapper():
++            self._generator_completion.abort()
++
+     def read(self, timeout_ms=120000):
+         with ExceptionWrapper():
+             return self._generator_completion.read(timeout_ms)
+ 
+-    def read_all(self, timeout_ms):
++    def read_all(self, timeout_ms=600000):
+         """
+         Read all remaining tokens and return complete response.
+ 
+@@ -4162,6 +4259,16 @@
+         return self._get_next_token()
+ 
+     def _get_next_token(self):
++        # P10 (DEEP-AUDIT): status check + read fused in ONE native traversal (None = done), and the
++        # token wait runs with the GIL released. Stock binding: 2 traversals + GIL held in read().
++        completion = self._generator_completion
++        next_token = getattr(completion, "next_token", None)
++        if next_token is not None:
++            with ExceptionWrapper():
++                token = next_token(120000)  # = read() default timeout
++            if token is None:
++                raise StopIteration("Generation complete")
++            return token
+         if self.generation_status != _pyhailort.LLMGeneratorCompletionStatus.GENERATING:
+             raise StopIteration("Generation complete")
+         return self.read()
+@@ -4669,7 +4776,16 @@
+             - The context includes all conversation history up to this point
+         """
+         with ExceptionWrapper():
+-            return bytes(self._llm.save_context())
++            return self._llm.save_context()
++
++    def _save_context_buffer(self):
++        """
++        P8 (DEEP-AUDIT): save_context() WITHOUT the py::bytes copy - returns a read-only 1-D uint8
++        numpy view that keeps the device snapshot alive (1x RAM instead of 2x, 0 memcpy). Accepted
++        directly by :func:`load_context` (py::buffer), zlib, hashing, slicing, ``bytes(view)``.
++        """
++        with ExceptionWrapper():
++            return self._llm.save_context_buffer()
+ 
+     def load_context(self, context_data):
+         """
+@@ -4702,7 +4818,9 @@
+               ``set_chat_template_kwargs()`` changes are rejected until ``clear_context()``
+         """
+         with ExceptionWrapper():
+-            self._llm.load_context(list(context_data))
++            # G3 (PERF_PLAN): pass the bytes/bytearray as-is — the binding takes a buffer;
++            # the old list(context_data) built a 50M-element Python list (387 MB peak)
++            self._llm.load_context(context_data)
+ 
+ 
+ class VLM:
+@@ -5142,7 +5260,16 @@
+             - The context includes all conversation history up to this point
+         """
+         with ExceptionWrapper():
+-            return bytes(self._vlm.save_context())
++            return self._vlm.save_context()
++
++    def _save_context_buffer(self):
++        """
++        P8 (DEEP-AUDIT): save_context() WITHOUT the py::bytes copy - returns a read-only 1-D uint8
++        numpy view that keeps the device snapshot alive (1x RAM instead of 2x, 0 memcpy). Accepted
++        directly by :func:`load_context` (py::buffer), zlib, hashing, slicing, ``bytes(view)``.
++        """
++        with ExceptionWrapper():
++            return self._vlm.save_context_buffer()
+ 
+     def load_context(self, context_data):
+         """
+@@ -5175,7 +5302,27 @@
+               ``set_chat_template_kwargs()`` changes are rejected until ``clear_context()``
+         """
+         with ExceptionWrapper():
+-            self._vlm.load_context(list(context_data))
++            # G3 (PERF_PLAN): pass bytes/bytearray directly — binding takes py::buffer
++            # (eliminates the ~1.4 GB peak RAM list(context_data) on VLM snapshots)
++            self._vlm.load_context(context_data)
++
++    def generate_from_embeddings(self, prompt, image_embeddings=None, video_embeddings=None, temperature=None, top_p=None, top_k=None, frequency_penalty=None, max_generated_tokens=None, do_sample=None, seed=None):
++        """
++        L1 (DEEP-AUDIT): Generate from structured messages using pre-computed uint16 image/video
++        embeddings instead of raw frames (requires a model supporting raw embeddings input).
++        """
++        if not isinstance(prompt, str):
++            prompt = LLM._convert_to_json_strings(prompt, "prompt")
++        else:
++            raise HailoRTInvalidArgumentException("generate_from_embeddings expects a list of message dicts")
++        image_embeddings = [] if image_embeddings is None else list(image_embeddings)
++        video_embeddings = [] if video_embeddings is None else [list(v) for v in video_embeddings]
++        with ExceptionWrapper():
++            gen_params = self._vlm.create_generator_params()
++            LLM._fill_generator_params(gen_params, temperature, top_p, top_k, frequency_penalty, max_generated_tokens, do_sample, seed)
++            return LLMGeneratorCompletion(
++                self._vlm.generate_from_embeddings(gen_params, prompt, image_embeddings, video_embeddings)
++            )
+ 
+     def input_frame_size(self):
+         """
+--- a/hailort/libhailort/bindings/python/src/CMakeLists.txt
++++ b/hailort/libhailort/bindings/python/src/CMakeLists.txt
+@@ -29,7 +29,7 @@
+ project(pyhailort)
+ 
+ if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.9")
+-    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
++    set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
+ endif()
+ 
+ # TODO HRT-19340: Remove setup.py fallback once meta-hailo kirkstone migrates to pyproject.toml
+--- a/hailort/libhailort/bindings/python/src/bindings_common.hpp
++++ b/hailort/libhailort/bindings/python/src/bindings_common.hpp
+@@ -68,6 +68,24 @@
+     }
+ };
+ 
++// P8 (DEEP-AUDIT): read-only 1-D uint8 numpy view over a hailort Buffer WITHOUT copying it
++// (save_context: 48-180 MB snapshots used to be duplicated into a py::bytes, 2x peak RAM).
++// The capsule keeps the BufferPtr alive as long as the array (or any view of it) exists, and
++// load_context(py::buffer) (G3) accepts the view directly.
++inline py::array readonly_array_from_buffer(BufferPtr buffer)
++{
++    auto *holder = new BufferPtr(std::move(buffer));
++    py::capsule capsule(holder, "hailort_context_buffer", [](void *p) {
++        delete static_cast<BufferPtr *>(p);
++    });
++    const auto nbytes = static_cast<Py_intptr_t>((*holder)->size());
++    py::array arr(py::dtype::of<uint8_t>(), std::vector<Py_intptr_t>{nbytes}, std::vector<Py_intptr_t>{1},
++        (*holder)->data(), capsule);
++    // NPY_ARRAY_WRITEABLE (0x400) cleared: the device owns this memory, the user only reads it
++    py::detail::array_proxy(arr.ptr())->flags &= ~0x400;
++    return arr;
++}
++
+ } /* namespace hailort */
+ 
+ #endif /* _BINDINGS_COMMON_HPP_ */
+--- a/hailort/libhailort/bindings/python/src/device_api.cpp
++++ b/hailort/libhailort/bindings/python/src/device_api.cpp
+@@ -10,7 +10,9 @@
+ 
+ #include "device_api.hpp"
+ 
++#include <iostream>
+ #include <memory>
++#include <pybind11/gil.h>
+ 
+ 
+ namespace hailort
+@@ -109,7 +111,13 @@
+ 
+ void DeviceWrapper::write_memory(uint32_t address, py::bytes data, uint32_t length)
+ {
+-    auto status = device().write_memory(address, MemoryView(const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(std::string(data).c_str())), length));
++    std::string data_str(data);
++    if (length > data_str.size()) {
++        throw py::value_error("write_memory length exceeds data buffer size");
++    }
++    MemoryView data_view = MemoryView::create_const(data_str.c_str(), length);
++    py::gil_scoped_release nogil;
++    auto status = device().write_memory(address, data_view);
+     VALIDATE_STATUS(status);
+ }
+ 
+@@ -125,7 +133,11 @@
+     VALIDATE_NOT_NULL(slave_config, HAILO_INVALID_ARGUMENT);
+ 
+     std::string data_str(data);
++    if (length > data_str.size()) {
++        throw py::value_error("i2c_write length exceeds data buffer size");
++    }
+     MemoryView data_view = MemoryView::create_const(data_str.c_str(), length);
++    py::gil_scoped_release nogil;
+     auto status = device().i2c_write(*slave_config, register_address, data_view);
+     VALIDATE_STATUS(status);
+ }
+@@ -336,12 +348,26 @@
+ void DeviceWrapper::set_notification_callback(const std::function<void(uintptr_t, const hailo_notification_t&, py::object)> &callback,
+     hailo_notification_id_t notification_id, py::object opaque)
+ {
+-    // capture the opaque and move it, this is because when opaque goes out of scope it will be automatically deleted,
+-    // so capturing it ensures that it will not be deleted
++    // R5 (DEEP-AUDIT): acquire GIL and guard exceptions inside the libhailort notification thread.
++    // Wrap opaque in a shared_ptr with a GIL-acquiring deleter so destruction on another thread is safe.
++    auto op_holder = std::shared_ptr<py::object>(
++        new py::object(std::move(opaque)),
++        [](py::object *p) {
++            py::gil_scoped_acquire gil;
++            delete p;
++        });
+     hailo_status status = device().set_notification_callback(
+-        [callback, op = std::move(opaque)] (Device &device, const hailo_notification_t &notification, void* opaque) {
+-            (void)opaque;
+-            callback((uintptr_t)(&device), notification, op);
++        [callback, op_holder](Device &device, const hailo_notification_t &notification, void *opaque_ptr) {
++            (void)opaque_ptr;
++            py::gil_scoped_acquire gil;
++            try {
++                callback(reinterpret_cast<uintptr_t>(&device), notification, *op_holder);
++            } catch (py::error_already_set &e) {
++                e.restore();
++                PyErr_WriteUnraisable(nullptr);
++            } catch (const std::exception &e) {
++                std::cerr << "[pyhailort] notification callback exception: " << e.what() << std::endl;
++            }
+         }, notification_id, nullptr);
+     VALIDATE_STATUS(status);
+ }
+@@ -369,49 +395,49 @@
+     .def("is_valid", &DeviceWrapper::is_valid)
+ 
+     // Scan
+-    .def("scan", &DeviceWrapper::scan)
++    .def("scan", &DeviceWrapper::scan, py::call_guard<py::gil_scoped_release>())
+ 
+     // C'tors
+-    .def("create", &DeviceWrapper::create)
+-    .def("create_pcie", &DeviceWrapper::create_pcie)
++    .def("create", &DeviceWrapper::create, py::call_guard<py::gil_scoped_release>())
++    .def("create_pcie", &DeviceWrapper::create_pcie, py::call_guard<py::gil_scoped_release>())
+     .def("release", &DeviceWrapper::release)
+ 
+     // Controls
+-    .def("identify", &DeviceWrapper::identify)
+-    .def("core_identify", &DeviceWrapper::core_identify)
+-    .def("set_fw_logger", &DeviceWrapper::set_fw_logger)
++    .def("identify", &DeviceWrapper::identify, py::call_guard<py::gil_scoped_release>())
++    .def("core_identify", &DeviceWrapper::core_identify, py::call_guard<py::gil_scoped_release>())
++    .def("set_fw_logger", &DeviceWrapper::set_fw_logger, py::call_guard<py::gil_scoped_release>())
+     .def("read_memory", &DeviceWrapper::read_memory)
+     .def("write_memory", &DeviceWrapper::write_memory)
+-    .def("power_measurement", &DeviceWrapper::power_measurement)
+-    .def("start_power_measurement", &DeviceWrapper::start_power_measurement)
+-    .def("stop_power_measurement", &DeviceWrapper::stop_power_measurement)
+-    .def("set_power_measurement", &DeviceWrapper::set_power_measurement)
+-    .def("get_power_measurement", &DeviceWrapper::get_power_measurement)
++    .def("power_measurement", &DeviceWrapper::power_measurement, py::call_guard<py::gil_scoped_release>())
++    .def("start_power_measurement", &DeviceWrapper::start_power_measurement, py::call_guard<py::gil_scoped_release>())
++    .def("stop_power_measurement", &DeviceWrapper::stop_power_measurement, py::call_guard<py::gil_scoped_release>())
++    .def("set_power_measurement", &DeviceWrapper::set_power_measurement, py::call_guard<py::gil_scoped_release>())
++    .def("get_power_measurement", &DeviceWrapper::get_power_measurement, py::call_guard<py::gil_scoped_release>())
+     .def("read_board_config", &DeviceWrapper::read_board_config)
+     .def("write_board_config", &DeviceWrapper::write_board_config)
+     .def("i2c_write", &DeviceWrapper::i2c_write)
+     .def("i2c_read", &DeviceWrapper::i2c_read)
+-    .def("reset", &DeviceWrapper::reset)
+-    .def("wd_enable", &DeviceWrapper::wd_enable)
+-    .def("wd_disable", &DeviceWrapper::wd_disable)
+-    .def("wd_config", &DeviceWrapper::wd_config)
+-    .def("previous_system_state", &DeviceWrapper::previous_system_state)
+-    .def("get_chip_temperature", &DeviceWrapper::get_chip_temperature)
+-    .def("query_performance_stats", &DeviceWrapper::query_performance_stats, py::arg("sampling_period_ms") = 100)
+-    .def("get_current_limit", &DeviceWrapper::get_current_limit)
+-    .def("get_supported_clock_frequencies", &DeviceWrapper::get_supported_clock_frequencies)
+-    .def("set_nominal_clock_frequency", &DeviceWrapper::set_nominal_clock_frequency)
+-    .def("get_default_nominal_clock_frequency", &DeviceWrapper::get_default_nominal_clock_frequency)
+-    .def("get_nominal_clock_frequency", &DeviceWrapper::get_nominal_clock_frequency)
+-    .def("get_current_clock_frequency", &DeviceWrapper::get_current_clock_frequency)
+-    .def("get_extended_device_information", &DeviceWrapper::get_extended_device_information)
+-    .def("set_pause_frames", &DeviceWrapper::set_pause_frames)
+-    .def("test_chip_memories", &DeviceWrapper::test_chip_memories)
+-    .def("_get_health_information", &DeviceWrapper::get_health_information)
+-    .def("set_throttling_state", &DeviceWrapper::set_throttling_state)
+-    .def("get_throttling_state", &DeviceWrapper::get_throttling_state)
+-    .def("_set_overcurrent_state", &DeviceWrapper::set_overcurrent_state)
+-    .def("_get_overcurrent_state", &DeviceWrapper::get_overcurrent_state)
++    .def("reset", &DeviceWrapper::reset, py::call_guard<py::gil_scoped_release>())
++    .def("wd_enable", &DeviceWrapper::wd_enable, py::call_guard<py::gil_scoped_release>())
++    .def("wd_disable", &DeviceWrapper::wd_disable, py::call_guard<py::gil_scoped_release>())
++    .def("wd_config", &DeviceWrapper::wd_config, py::call_guard<py::gil_scoped_release>())
++    .def("previous_system_state", &DeviceWrapper::previous_system_state, py::call_guard<py::gil_scoped_release>())
++    .def("get_chip_temperature", &DeviceWrapper::get_chip_temperature, py::call_guard<py::gil_scoped_release>())
++    .def("query_performance_stats", &DeviceWrapper::query_performance_stats, py::arg("sampling_period_ms") = 100, py::call_guard<py::gil_scoped_release>())
++    .def("get_current_limit", &DeviceWrapper::get_current_limit, py::call_guard<py::gil_scoped_release>())
++    .def("get_supported_clock_frequencies", &DeviceWrapper::get_supported_clock_frequencies, py::call_guard<py::gil_scoped_release>())
++    .def("set_nominal_clock_frequency", &DeviceWrapper::set_nominal_clock_frequency, py::call_guard<py::gil_scoped_release>())
++    .def("get_default_nominal_clock_frequency", &DeviceWrapper::get_default_nominal_clock_frequency, py::call_guard<py::gil_scoped_release>())
++    .def("get_nominal_clock_frequency", &DeviceWrapper::get_nominal_clock_frequency, py::call_guard<py::gil_scoped_release>())
++    .def("get_current_clock_frequency", &DeviceWrapper::get_current_clock_frequency, py::call_guard<py::gil_scoped_release>())
++    .def("get_extended_device_information", &DeviceWrapper::get_extended_device_information, py::call_guard<py::gil_scoped_release>())
++    .def("set_pause_frames", &DeviceWrapper::set_pause_frames, py::call_guard<py::gil_scoped_release>())
++    .def("test_chip_memories", &DeviceWrapper::test_chip_memories, py::call_guard<py::gil_scoped_release>())
++    .def("_get_health_information", &DeviceWrapper::get_health_information, py::call_guard<py::gil_scoped_release>())
++    .def("set_throttling_state", &DeviceWrapper::set_throttling_state, py::call_guard<py::gil_scoped_release>())
++    .def("get_throttling_state", &DeviceWrapper::get_throttling_state, py::call_guard<py::gil_scoped_release>())
++    .def("_set_overcurrent_state", &DeviceWrapper::set_overcurrent_state, py::call_guard<py::gil_scoped_release>())
++    .def("_get_overcurrent_state", &DeviceWrapper::get_overcurrent_state, py::call_guard<py::gil_scoped_release>())
+     .def_property_readonly("device_id", &DeviceWrapper::get_dev_id)
+ 
+     .def("set_notification_callback", &DeviceWrapper::set_notification_callback)
+--- a/hailort/libhailort/bindings/python/src/infer_model_api.cpp
++++ b/hailort/libhailort/bindings/python/src/infer_model_api.cpp
+@@ -14,13 +14,20 @@
+ #include <chrono>
+ #include <condition_variable>
+ #include <cstddef>
++#include <cstdint>
+ #include <functional>
++#include <iostream>
+ #include <memory>
+ #include <mutex>
+ #include <pybind11/gil.h>           // py::gil_scoped_release
+ #include <pybind11/stl.h>           // handle std::vector
+ #include <pybind11/functional.h>    // handle std::function
+ #include <pybind11/chrono.h>        // handle std::chrono::milliseconds
++#ifndef _WIN32
++#include <unistd.h>
++#else
++#include <windows.h> // GetSystemInfo (page size) - after hailo/platform.h (NOMINMAX) and pybind11
++#endif
+ 
+ 
+ using namespace hailort;
+@@ -140,7 +147,101 @@
+ {
+     auto infer_stream = name.empty() ? m_bindings.output() : m_bindings.output(name);
+     VALIDATE_EXPECTED(infer_stream);
+-    return ConfiguredInferModelBindingsInferStreamWrapper(infer_stream.release());
++    // P5 (DEEP-AUDIT): output streams publish their zero-copy status into the shared state
++    std::string stream_name = name.empty() ? std::string() : name;
++    if (stream_name.empty() && (m_output_names.size() == 1)) {
++        stream_name = m_output_names[0];
++    }
++    return ConfiguredInferModelBindingsInferStreamWrapper(infer_stream.release(), m_dma_state, stream_name);
++}
++
++// P5 (DEEP-AUDIT) ---------------------------------------------------------------
++static size_t os_page_size()
++{
++#ifdef _WIN32
++    SYSTEM_INFO info;
++    GetSystemInfo(&info);
++    return static_cast<size_t>(info.dwPageSize);
++#else
++    const long page = sysconf(_SC_PAGESIZE);
++    return (page > 0) ? static_cast<size_t>(page) : size_t(4096);
++#endif
++}
++
++// P5 (DEEP-AUDIT): declared in infer_model_api.hpp (namespace hailort); this TU only has a
++// `using namespace hailort`, so the definition must be qualified.
++py::array hailort::create_dma_array(py::sequence shape, py::object dtype)
++{
++    const py::dtype dt = py::dtype::from_args(dtype);
++    std::vector<Py_intptr_t> dims;
++    size_t count = 1;
++    for (py::handle h : shape) {
++        const auto d = h.cast<py::ssize_t>();
++        if (d < 0) {
++            throw py::value_error("create_dma_array: negative dimension");
++        }
++        dims.push_back(static_cast<Py_intptr_t>(d));
++        count *= static_cast<size_t>(d);
++    }
++    const size_t itemsize = static_cast<size_t>(dt.itemsize());
++    const size_t nbytes = count * itemsize;
++    const size_t page = os_page_size();
++    // infer_model.hpp:94-100 - on output streams the ALLOCATED size must be page aligned too
++    const size_t aligned_bytes = std::max<size_t>(page, (nbytes + page - 1) & ~(page - 1));
++
++    auto buffer_expected = Buffer::create_shared(aligned_bytes, BufferStorageParams::create_dma());
++    VALIDATE_EXPECTED(buffer_expected);
++    auto buffer = buffer_expected.release();
++    if (0 != (reinterpret_cast<uintptr_t>(buffer->data()) % page)) {
++        throw HailoRTCustomException("create_dma_array: DMA buffer is not page aligned");
++    }
++
++    auto ctx = std::make_shared<DmaArrayContext>(DmaArrayContext{buffer, page});
++    auto *ctx_holder = new std::shared_ptr<DmaArrayContext>(std::move(ctx));
++    py::capsule capsule(ctx_holder, DMA_ARRAY_CAPSULE_NAME, [](void *p) {
++        delete static_cast<std::shared_ptr<DmaArrayContext> *>(p); // frees the DMA mapping (VirtualFree/munmap)
++    });
++
++    std::vector<Py_intptr_t> strides(dims.size());
++    Py_intptr_t stride = static_cast<Py_intptr_t>(itemsize);
++    for (size_t i = dims.size(); i-- > 0;) {
++        strides[i] = stride;
++        stride *= dims[i];
++    }
++    return py::array(dt, dims, strides, buffer->data(), capsule);
++}
++
++// Returns the DMA context when `arr` (or the root array it is a view of) is backed by a
++// create_dma_array() allocation AND the view starts on a page boundary inside the padded area.
++static DmaArrayContext *dma_context_of(py::array &arr)
++{
++    // numpy points the base of every view at the root owner of the memory, so walking the
++    // array bases lands on the capsule for any reshape/view of a create_dma_array() result.
++    py::object base = arr.base(); // borrowed reference
++    while (base && py::isinstance<py::array>(base)) {
++        py::object next = base.cast<py::array>().base();
++        if (!next) {
++            break;
++        }
++        base = std::move(next);
++    }
++    if (!base || !PyCapsule_IsValid(base.ptr(), DMA_ARRAY_CAPSULE_NAME)) {
++        return nullptr;
++    }
++    auto *holder = static_cast<std::shared_ptr<DmaArrayContext> *>(PyCapsule_GetPointer(base.ptr(), DMA_ARRAY_CAPSULE_NAME));
++    if ((holder == nullptr) || (nullptr == holder->get())) {
++        return nullptr;
++    }
++    DmaArrayContext *ctx = holder->get();
++    const auto ptr = reinterpret_cast<uintptr_t>(arr.mutable_data());
++    const auto root = reinterpret_cast<uintptr_t>(ctx->buffer->data());
++    if (ptr < root) {
++        return nullptr;
++    }
++    const size_t offset = static_cast<size_t>(ptr - root);
++    const bool page_aligned_view = (0 == (offset % ctx->page_size)) &&
++                                   ((offset + static_cast<size_t>(arr.nbytes())) <= ctx->buffer->size());
++    return page_aligned_view ? ctx : nullptr;
+ }
+ 
+ const std::string InferModelInferStreamWrapper::name() const
+@@ -221,9 +322,17 @@
+ 
+ void ConfiguredInferModelBindingsInferStreamWrapper::set_buffer(py::array buffer)
+ {
++    if (!(buffer.flags() & py::array::c_style)) {
++        throw py::value_error("Buffer must be C_CONTIGUOUS");
++    }
+     MemoryView view(buffer.mutable_data(), static_cast<size_t>(buffer.nbytes()));
+     auto status = m_infer_stream.set_buffer(view);
+     VALIDATE_STATUS(status);
++    // P5 (DEEP-AUDIT): output streams backed by a page-aligned DMA array skip the pool bounce
++    if (m_dma_state) {
++        DmaArrayContext *ctx = dma_context_of(buffer);
++        m_dma_state->set(m_name, (ctx != nullptr));
++    }
+ }
+ 
+ void ConfiguredInferModelWrapper::wait_for_async_ready(std::chrono::milliseconds timeout, uint32_t frames_count)
+@@ -233,15 +342,64 @@
+ }
+ 
+ void ConfiguredInferModelWrapper::run(
+-    ConfiguredInferModelBindingsWrapper bindings,
++    const ConfiguredInferModelBindingsWrapper &bindings,
+     std::chrono::milliseconds timeout)
+ {
+-    auto status = m_configured_infer_model.run(bindings.release(), timeout);
++    // P5 (DEEP-AUDIT): every output already lives in a page-aligned + padded DMA array -> hand
++    // the bindings to libhailort as-is (0 pool acquire, 0 set_buffer, 0 memcpy, 0 copy).
++    if (!m_should_reallocate_output_buffers || bindings.outputs_dma_aligned()) {
++        auto status = m_configured_infer_model.run(bindings.get(), timeout);
++        VALIDATE_STATUS(status);
++        return;
++    }
++    // P2 (DEEP-AUDIT): direct sync fast path reusing the DMA pool — zero Event,
++    // zero callback thread wakeup, zero GIL bounce.
++    auto b = bindings.get();
++    std::vector<void*> user_output_buffers;
++    std::vector<BufferPtr> aligned_output_buffers;
++    user_output_buffers.reserve(m_output_names.size());
++    aligned_output_buffers.reserve(m_output_names.size());
++    struct PoolGuard {
++        std::shared_ptr<DmaBufferPool> pool;
++        std::vector<BufferPtr> &bufs;
++        ~PoolGuard() {
++            for (auto &p : bufs) {
++                pool->release(std::move(p));
++            }
++        }
++    } guard{m_dma_pool, aligned_output_buffers};
++    for (const auto &name : m_output_names) {
++        auto stream = b.output(name);
++        VALIDATE_EXPECTED(stream);
++        auto buffer = stream->get_buffer();
++        VALIDATE_EXPECTED(buffer);
++        user_output_buffers.push_back(buffer->data());
++        auto buf = m_dma_pool->acquire(buffer->size());
++        aligned_output_buffers.push_back(buf);
++        auto status = stream->set_buffer(MemoryView(buf->data(), buf->size()));
++        VALIDATE_STATUS(status);
++    }
++    auto status = m_configured_infer_model.run(b, timeout);
+     VALIDATE_STATUS(status);
++    for (size_t i = 0; i < user_output_buffers.size(); i++) {
++        std::memcpy(user_output_buffers[i], aligned_output_buffers[i]->data(), aligned_output_buffers[i]->size());
++    }
++}
++
++void ConfiguredInferModelWrapper::run_batch(
++    const std::vector<ConfiguredInferModelBindingsWrapper> &user_bindings,
++    std::chrono::milliseconds timeout)
++{
++    if (user_bindings.size() == 1) {
++        run(user_bindings[0], timeout);
++        return;
++    }
++    auto job = run_async(user_bindings, nullptr);
++    job.wait(timeout);
+ }
+ 
+ AsyncInferJobWrapper ConfiguredInferModelWrapper::run_async(
+-    std::vector<ConfiguredInferModelBindingsWrapper> &user_bindings,
++    const std::vector<ConfiguredInferModelBindingsWrapper> &user_bindings,
+     AsyncInferCallBack pythonic_cb)
+ {
+     std::function<void(const AsyncInferCompletionInfo &info)> cb;
+@@ -251,20 +409,35 @@
+     VALIDATE_EXPECTED(is_callback_done_expected);
+     auto is_callback_done = is_callback_done_expected.release();
+ 
+-    if (!m_is_using_service)
++    if (!pythonic_cb)
+     {
+-        // a worker thread will handle the user callbacks
+-        // this function should register the callback and notify the thread once the callback is ready to be executed
+-        if(!m_callbacks_thread)
++        // P3 (DEEP-AUDIT): no user callback -> signal directly from completion thread (zero wakeup/GIL)
++        cb = [is_callback_done](const AsyncInferCompletionInfo &)
+         {
+-            m_callbacks_thread = std::make_shared<std::thread>(&ConfiguredInferModelWrapper::execute_callbacks, this);
++            is_callback_done->signal();
++        };
++    }
++    else if (!m_is_using_service)
++    {
++        // R2 (DEEP-AUDIT): thread-safe lazy creation under callbacks_queue->mutex;
++        // pass shared_ptr<CallbacksQueue> so the thread never dereferences `this`.
++        {
++            std::lock_guard<std::mutex> lock(m_callbacks_queue->mutex);
++            if (!m_callbacks_thread)
++            {
++                m_callbacks_thread = std::make_shared<std::thread>(
++                    &ConfiguredInferModelWrapper::execute_callbacks, m_callbacks_queue);
++            }
+         }
+ 
+         // the pythonic_cb (i.e. user-defined callback) will signal once the callback has been executed
+         auto pythonic_cb_wrapper = [pythonic_cb, is_callback_done](const int error_code)
+         {
++            struct SignalGuard {
++                EventPtr ev;
++                ~SignalGuard() { if (ev) ev->signal(); }
++            } guard{is_callback_done};
+             pythonic_cb(error_code);
+-            is_callback_done->signal();
+         };
+ 
+         // enqueue the pythonic_cb (i.e. user-defined callback) only when libhailort's
+@@ -273,8 +446,6 @@
+         {
+             {
+                 std::lock_guard<std::mutex> lock(callbacks_queue->mutex);
+-                // push the callback and the status to the queue. If the status is not HAILO_SUCCESS,
+-                // the user-defined callback will be get an indication of the failure
+                 callbacks_queue->callbacks.push(std::make_pair(pythonic_cb_wrapper, info));
+             }
+             callbacks_queue->cv.notify_one();
+@@ -282,31 +453,56 @@
+     }
+     else
+     {
+-        // the user callbacks will be called from libahilort, and this object won't have a worker thread to notify
++        // the user callbacks will be called from libhailort, and this object won't have a worker thread to notify
+         cb = [pythonic_cb, is_callback_done](const AsyncInferCompletionInfo &info)
+         {
+-            pythonic_cb(info.status);
+-            is_callback_done->signal();
++            struct SignalGuard {
++                EventPtr ev;
++                ~SignalGuard() { if (ev) ev->signal(); }
++            } guard{is_callback_done};
++            try {
++                pythonic_cb(info.status);
++            } catch (py::error_already_set &e) {
++                py::gil_scoped_acquire gil;
++                e.restore();
++                PyErr_WriteUnraisable(nullptr);
++            } catch (const std::exception &e) {
++                std::cerr << "[pyhailort] async callback exception: " << e.what() << std::endl;
++            }
+         };
+     }
+ 
++    // HW requires output buffers to be mmap-ed (TODO: HRT-15167).
++    // P5 (DEEP-AUDIT): when EVERY binding holds all its outputs in page-aligned + padded DMA
++    // arrays, the bindings go to libhailort untouched: 0 pool acquire, 0 set_buffer, 0 memcpy.
++    // P1 (DEEP-AUDIT): otherwise acquire reusable DMA buffers from m_dma_pool instead of
++    // allocating and freeing OS mappings on every frame.
++    bool zero_copy = m_should_reallocate_output_buffers;
++    if (zero_copy) {
++        for (const auto &wrapper : user_bindings) {
++            if (!wrapper.outputs_dma_aligned()) {
++                zero_copy = false;
++                break;
++            }
++        }
++    }
++
++    // SDK-side copies (shared_ptr<Impl> per stream, independent buffer binding): the bounce
++    // path rebinds the output streams of THESE copies to pool buffers, never the caller's.
+     std::vector<ConfiguredInferModel::Bindings> bindings;
+-    std::transform(user_bindings.begin(), user_bindings.end(), std::back_inserter(bindings),
+-        [](ConfiguredInferModelBindingsWrapper &wrapper) { return wrapper.release(); });
++    bindings.reserve(user_bindings.size());
++    for (const auto &wrapper : user_bindings) {
++        bindings.push_back(wrapper.get());
++    }
+ 
+-    // HW requires output buffers to be mmap-ed. Since the user buffers
+-    // are not mmap-ed, we need to allocate new (mmap-ed) buffers, pass them to
+-    // libhailort, and once the inference is done, copy the data from them
+-    // back to the user buffers. This is only necessary when the output buffer
+-    // is passed directly to the HW. If a post-processing is done in the SW, the
+-    // buffer will be copied to a valid buffer buffer during the
+-    // post-processing, making the copy in the callback unnecessary.
+-    // TODO: HRT-15167
+     AsyncInferJob job;
+-    if(m_should_reallocate_output_buffers)
++    if(m_should_reallocate_output_buffers && !zero_copy)
+     {
+         std::vector<void*> user_output_buffers;
+         std::vector<BufferPtr> aligned_output_buffers;
++        const size_t total_outs = bindings.size() * m_output_names.size();
++        user_output_buffers.reserve(total_outs);
++        aligned_output_buffers.reserve(total_outs);
+         for (auto &binding : bindings)
+         {
+             for (const auto &name : m_output_names)
+@@ -318,11 +514,7 @@
+                 VALIDATE_EXPECTED(buffer);
+ 
+                 user_output_buffers.push_back(buffer->data());
+-
+-                auto aligned_buffer = Buffer::create_shared(buffer->size(), BufferStorageParams::create_dma());
+-                VALIDATE_EXPECTED(aligned_buffer);
+-
+-                auto buf = aligned_buffer.release();
++                auto buf = m_dma_pool->acquire(buffer->size());
+                 aligned_output_buffers.push_back(buf);
+ 
+                 auto status = stream->set_buffer(MemoryView(buf->data(), buf->size()));
+@@ -330,7 +522,7 @@
+             }
+         }
+ 
+-        auto cb_wrapper_with_output_copy = [cb, user_output_buffers, aligned_output_buffers](const AsyncInferCompletionInfo &info)
++        auto cb_wrapper_with_output_copy = [cb, dma_pool = m_dma_pool, user_output_buffers, aligned_output_buffers](const AsyncInferCompletionInfo &info) mutable
+         {
+             if (HAILO_SUCCESS == info.status) {
+                 for (size_t i = 0; i < user_output_buffers.size(); i++)
+@@ -338,12 +530,20 @@
+                     std::memcpy(user_output_buffers[i], aligned_output_buffers[i]->data(), aligned_output_buffers[i]->size());
+                 }
+             }
+-
++            for (auto &p : aligned_output_buffers) {
++                dma_pool->release(std::move(p));
++            }
++            aligned_output_buffers.clear();
+             cb(info);
+         };
+ 
+         auto job_expected = m_configured_infer_model.run_async(bindings, cb_wrapper_with_output_copy);
+-        VALIDATE_EXPECTED(job_expected);
++        if (!job_expected) {
++            for (auto &p : aligned_output_buffers) {
++                m_dma_pool->release(std::move(p));
++            }
++            THROW_STATUS_ERROR(job_expected.status());
++        }
+         job = job_expected.release();
+     } else {
+         auto job_expected = m_configured_infer_model.run_async(bindings, cb);
+@@ -398,21 +598,123 @@
+     return;
+ }
+ 
+-void ConfiguredInferModelWrapper::execute_callbacks()
++// L5 (DEEP-AUDIT): the remaining KV-cache entry points of ConfiguredInferModel (the SDK declares
++// them without documentation). update_cache_offset() above is the one the multi-group runtime
++// drives; these three expose the cache buffers themselves (snapshot / restore / prefix reuse for
++// custom LLMs) without going through the deprecated ConfiguredNetworkGroup API.
++// Measured on the UGen300 (USB, fw 5.5.0): init_cache() and update_cache_offset() work;
++// get_cache_buffers() is answered with HAILO_COMMUNICATION_CLOSED and leaves every later call on
++// the model failing with the same status - the KV cache is device-resident over USB.
++void ConfiguredInferModelWrapper::init_cache(uint32_t read_offset)
++{
++    auto status = m_configured_infer_model.init_cache(read_offset);
++    VALIDATE_STATUS(status);
++}
++
++py::dict ConfiguredInferModelWrapper::get_cache_buffers()
++{
++    // no call_guard here: the returned arrays are Python objects built under the GIL; each array
++    // carries a capsule holding its BufferPtr, so the views keep the buffers alive by themselves
++    auto buffers_expected = m_configured_infer_model.get_cache_buffers();
++    VALIDATE_EXPECTED(buffers_expected);
++    py::dict out;
++    for (auto &entry : buffers_expected.value()) {
++        out[py::int_(entry.first)] = readonly_array_from_buffer(entry.second);
++    }
++    return out;
++}
++
++void ConfiguredInferModelWrapper::update_cache_buffer(uint32_t cache_id, py::buffer buffer)
++{
++    py::buffer_info info = buffer.request();  // Python C-API: must run with the GIL held
++    // C-contiguity from the strides (pybind11 2.x buffer_info has no c_contiguous flag)
++    bool c_contiguous = info.ptr != nullptr;
++    auto expected_stride = static_cast<Py_intptr_t>(info.itemsize);
++    for (auto i = info.ndim - 1; c_contiguous && i >= 0; --i) {
++        c_contiguous = info.strides[static_cast<size_t>(i)] == expected_stride;
++        expected_stride *= info.shape[static_cast<size_t>(i)];
++    }
++    if (!c_contiguous) {
++        throw py::value_error("buffer must be a C-contiguous array");
++    }
++    const auto view = MemoryView(info.ptr, static_cast<size_t>(info.size) * static_cast<size_t>(info.itemsize));
++    py::gil_scoped_release nogil;  // the SDK copies the bytes
++    auto status = m_configured_infer_model.update_cache_buffer(cache_id, view);
++    VALIDATE_STATUS(status);
++}
++
++// L6 (DEEP-AUDIT): the orphan declaration existed since 5.5.0 without a definition.
++void InferModelWrapper::set_hw_latency_measurement_flags(hailo_latency_measurement_flags_t latency)
++{
++    m_infer_model->set_hw_latency_measurement_flags(latency);
++}
++
++double ConfiguredInferModelWrapper::get_hw_latency_measurement_ms()
++{
++    auto measurement = m_configured_infer_model.get_hw_latency_measurement();
++    VALIDATE_EXPECTED(measurement);
++    return std::chrono::duration<double, std::milli>(measurement.release().avg_hw_latency).count();
++}
++
++double ConfiguredInferModelWrapper::run_async_for_duration(
++    const ConfiguredInferModelBindingsWrapper &bindings, uint32_t duration_ms, uint32_t sleep_between_frames_ms)
++{
++    // The callback fires per frame with the running fps; keep the last one. The callback never
++    // touches Python, so nothing here needs the GIL (the binding releases it).
++    struct FpsSlot
++    {
++        std::mutex mutex;
++        double last_fps = 0.0;
++        hailo_status status = HAILO_UNINITIALIZED;
++    };
++    auto slot = std::make_shared<FpsSlot>();
++    auto job_expected = m_configured_infer_model.run_async_for_duration(bindings.get(), duration_ms,
++        sleep_between_frames_ms, [slot](const AsyncInferCompletionInfo &info, uint32_t fps) {
++            std::lock_guard<std::mutex> lock(slot->mutex);
++            slot->last_fps = static_cast<double>(fps);
++            slot->status = info.status;
++        });
++    VALIDATE_EXPECTED(job_expected);
++    auto job = job_expected.release();
++    auto status = job.wait(std::chrono::milliseconds(static_cast<int64_t>(duration_ms) + 60000));
++    VALIDATE_STATUS(status);
++    std::lock_guard<std::mutex> lock(slot->mutex);
++    VALIDATE_STATUS(slot->status);
++    return slot->last_fps;
++}
++
++static void invoke_callback_safe(const AsyncInferCallBack &cb, int status)
++{
++    // R1 (DEEP-AUDIT): catch Python/C++ exceptions so a bad callback signature (e.g. TypeError
++    // on `on_done(ci)`) never escapes std::thread and triggers std::terminate() / 0xC0000409.
++    try {
++        cb(status);
++    } catch (py::error_already_set &e) {
++        py::gil_scoped_acquire gil;
++        e.restore();
++        PyErr_WriteUnraisable(nullptr);
++    } catch (const std::exception &e) {
++        std::cerr << "[pyhailort] async callback exception: " << e.what() << std::endl;
++    } catch (...) {
++        std::cerr << "[pyhailort] unknown async callback exception" << std::endl;
++    }
++}
++
++void ConfiguredInferModelWrapper::execute_callbacks(std::shared_ptr<CallbacksQueue> queue)
+ {
+     while (true)
+     {
+-        std::unique_lock<std::mutex> lock(m_callbacks_queue->mutex);
+-        auto ret = m_callbacks_queue->cv.wait_for(lock, std::chrono::minutes(1),
+-            [this](){ return !m_callbacks_queue->callbacks.empty() || !m_is_alive.load(); });
+-
+-        if (!m_is_alive.load()) {
+-            while (!m_callbacks_queue->callbacks.empty()) {
+-                auto cb_status_pair = m_callbacks_queue->callbacks.front();
+-                auto &cb = cb_status_pair.first;
+-                auto status = cb_status_pair.second;
+-                cb(status.status);
+-                m_callbacks_queue->callbacks.pop();
++        std::unique_lock<std::mutex> lock(queue->mutex);
++        auto ret = queue->cv.wait_for(lock, std::chrono::minutes(1),
++            [&queue](){ return !queue->callbacks.empty() || !queue->is_alive.load(); });
++
++        if (!queue->is_alive.load()) {
++            while (!queue->callbacks.empty()) {
++                auto cb_status_pair = queue->callbacks.front();
++                queue->callbacks.pop();
++                lock.unlock();
++                invoke_callback_safe(cb_status_pair.first, cb_status_pair.second.status);
++                lock.lock();
+             }
+             return;
+         }
+@@ -421,24 +723,26 @@
+             continue;
+         }
+ 
+-        auto cb_status_pair = m_callbacks_queue->callbacks.front();
+-
+-        m_callbacks_queue->callbacks.pop();
++        auto cb_status_pair = queue->callbacks.front();
++        queue->callbacks.pop();
+         lock.unlock(); // release the lock before calling the callback, allowing other threads to push to the queue
+ 
+-        auto &cb = cb_status_pair.first;
+-        auto status = cb_status_pair.second;
+-        cb(status.status);
++        invoke_callback_safe(cb_status_pair.first, cb_status_pair.second.status);
+     }
+ }
+ 
+ void AsyncInferJobWrapper::wait(std::chrono::milliseconds timeout)
+ {
+-    // TODO: currently waiting for 2 TIMEOUT (worst case). Fix it
++    // L2 (DEEP-AUDIT): single shared deadline instead of waiting up to 2x timeout.
++    const auto deadline = std::chrono::steady_clock::now() + timeout;
+     auto status = m_job.wait(timeout);
+     VALIDATE_STATUS(status);
+ 
+-    status = m_is_callback_done->wait(timeout);
++    const auto now = std::chrono::steady_clock::now();
++    const auto remaining = (now < deadline)
++        ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now)
++        : std::chrono::milliseconds(0);
++    status = m_is_callback_done->wait(remaining);
+     VALIDATE_STATUS(status);
+ }
+ 
+@@ -452,6 +756,8 @@
+         .def("configure", &InferModelWrapper::configure, py::call_guard<py::gil_scoped_release>())
+         .def("set_batch_size", &InferModelWrapper::set_batch_size)
+         .def("set_power_mode", &InferModelWrapper::set_power_mode)
++        // L6 (DEEP-AUDIT): was declared in the header, never defined nor bound
++        .def("set_hw_latency_measurement_flags", &InferModelWrapper::set_hw_latency_measurement_flags)
+         .def("get_input_names", &InferModelWrapper::get_input_names)
+         .def("get_output_names", &InferModelWrapper::get_output_names)
+         .def("inputs", &InferModelWrapper::inputs)
+@@ -479,6 +785,7 @@
+         // be still running while another thread is trying to execute a python callback, should be able to release the GIL.
+         .def("wait_for_async_ready", &ConfiguredInferModelWrapper::wait_for_async_ready, py::call_guard<py::gil_scoped_release>())
+         .def("run", &ConfiguredInferModelWrapper::run, py::call_guard<py::gil_scoped_release>())
++        .def("run_batch", &ConfiguredInferModelWrapper::run_batch, py::call_guard<py::gil_scoped_release>())
+         // run_async is not calling python callbacks*, so there is no need to keep the GIL while calling.
+         // Releasing the GIL before calling run_async will allow the callbacks already registered to be called.
+         // * callbacks will be called from another thread, and will acquire the GIL by themselves
+@@ -494,7 +801,21 @@
+         .def("update_cache_offset", &ConfiguredInferModelWrapper::update_cache_offset,
+             py::call_guard<py::gil_scoped_release>())
+         .def("finalize_cache", &ConfiguredInferModelWrapper::finalize_cache)
++        // L5 (DEEP-AUDIT): KV-cache buffers (read-only zero-copy views, py::buffer write-back)
++        .def("init_cache", &ConfiguredInferModelWrapper::init_cache, py::call_guard<py::gil_scoped_release>())
++        .def("get_cache_buffers", &ConfiguredInferModelWrapper::get_cache_buffers)
++        .def("update_cache_buffer", &ConfiguredInferModelWrapper::update_cache_buffer)
++        // L6/L7 (DEEP-AUDIT): silicon-only latency + native C++ throughput oracle
++        .def("get_hw_latency_measurement_ms", &ConfiguredInferModelWrapper::get_hw_latency_measurement_ms,
++            py::call_guard<py::gil_scoped_release>())
++        .def("run_async_for_duration", &ConfiguredInferModelWrapper::run_async_for_duration,
++            py::call_guard<py::gil_scoped_release>())
++        // P5 (DEEP-AUDIT): page-aligned + page-padded numpy array (zero-copy InferStream buffers).
++        // Output streams bound to it skip the DmaBufferPool bounce + memcpy entirely. Exposed both
++        // as a static method here and as a module-level function below.
++        .def_static("create_dma_array", &create_dma_array)
+         ;
++    m.def("create_dma_array", &create_dma_array);
+ }
+ 
+ void ConfiguredInferModelBindingsWrapper::bind(py::module &m)
+--- a/hailort/libhailort/bindings/python/src/infer_model_api.hpp
++++ b/hailort/libhailort/bindings/python/src/infer_model_api.hpp
+@@ -17,6 +17,7 @@
+ #include <functional>
+ #include <pybind11/numpy.h>
+ #include <thread>
++#include <unordered_map>
+ #include <vector>
+ #include <queue>
+ #include <mutex>
+@@ -39,6 +40,83 @@
+     std::mutex mutex;
+     std::condition_variable cv;
+     std::queue<AsyncInferCallBackAndStatus> callbacks;
++    std::atomic_bool is_alive{true}; // R2: lives here so the worker thread never dereferences `this`
++};
++
++// P1 (DEEP-AUDIT): reusable pool of DMA-aligned output buffers to avoid VirtualAlloc/VirtualFree
++// (or mmap/munmap) per frame when HRT-15167 forces a DMA bounce buffer.
++struct DmaBufferPool
++{
++    std::mutex mutex;
++    std::unordered_map<size_t, std::vector<BufferPtr>> free_by_size;
++
++    BufferPtr acquire(size_t size)
++    {
++        {
++            std::lock_guard<std::mutex> lock(mutex);
++            auto it = free_by_size.find(size);
++            if (it != free_by_size.end() && !it->second.empty()) {
++                BufferPtr buf = std::move(it->second.back());
++                it->second.pop_back();
++                return buf;
++            }
++        }
++        auto aligned = Buffer::create_shared(size, BufferStorageParams::create_dma());
++        VALIDATE_EXPECTED(aligned);
++        return aligned.release();
++    }
++
++    void release(BufferPtr buf)
++    {
++        if (!buf) {
++            return;
++        }
++        const size_t sz = buf->size();
++        std::lock_guard<std::mutex> lock(mutex);
++        auto &vec = free_by_size[sz];
++        if (vec.size() < 64) { // cap per-size cache to bound RSS
++            vec.push_back(std::move(buf));
++        }
++    }
++
++    void clear()
++    {
++        std::lock_guard<std::mutex> lock(mutex);
++        free_by_size.clear();
++    }
++};
++
++// P5 (DEEP-AUDIT): page-aligned + page-padded numpy array backed by a hailort DMA Buffer. The
++// capsule keeps the BufferPtr alive as long as the array (or any view of it) exists; the
++// context lets set_buffer() verify that the view really starts on a page boundary and fits
++// inside the padded allocation (infer_model.hpp:89-100 contract).
++struct DmaArrayContext
++{
++    BufferPtr buffer;
++    size_t page_size;
++};
++constexpr const char *DMA_ARRAY_CAPSULE_NAME = "hailort_dma_page_aligned";
++
++py::array create_dma_array(py::sequence shape, py::object dtype);
++
++// P5 (DEEP-AUDIT): shared between a Bindings wrapper and every stream wrapper it hands out, so
++// that set_buffer() on an output stream publishes the bindings-level verdict "ALL output
++// streams hold a zero-copy DMA array". run()/run_async() read only the atomic.
++struct BindingsDmaState
++{
++    std::unordered_map<std::string, bool> output_dma_aligned; // written under the GIL only
++    size_t output_count{0};
++    std::atomic_bool all_outputs_dma_aligned{false};
++
++    void set(const std::string &name, bool aligned)
++    {
++        output_dma_aligned[name] = aligned;
++        size_t n = 0;
++        for (const auto &kv : output_dma_aligned) {
++            n += kv.second ? 1 : 0;
++        }
++        all_outputs_dma_aligned.store((output_count > 0) && (n >= output_count));
++    }
+ };
+ 
+ class InferModelWrapper final
+@@ -72,6 +150,7 @@
+         const std::vector<std::string> &output_names, bool should_reallocate_output_buffers=true) :
+         m_configured_infer_model(std::move(configured_infer_model)),
+         m_callbacks_queue(std::make_shared<CallbacksQueue>()),
++        m_dma_pool(std::make_shared<DmaBufferPool>()),
+         m_is_alive(true),
+         m_is_using_service(is_using_service),
+         m_output_names(output_names),
+@@ -82,10 +161,11 @@
+     ConfiguredInferModelWrapper(ConfiguredInferModelWrapper &&other) :
+         m_configured_infer_model(std::move(other.m_configured_infer_model)),
+         m_callbacks_queue(std::move(other.m_callbacks_queue)),
++        m_dma_pool(std::move(other.m_dma_pool)),
+         m_callbacks_thread(std::move(other.m_callbacks_thread)),
+-		m_is_alive(true),
+-		m_is_using_service(other.m_is_using_service),
+-        m_output_names(other.m_output_names),
++        m_is_alive(true),
++        m_is_using_service(other.m_is_using_service),
++        m_output_names(std::move(other.m_output_names)),
+         m_should_reallocate_output_buffers(other.m_should_reallocate_output_buffers)
+     {
+         other.m_is_alive = false;
+@@ -95,16 +175,19 @@
+     {
+         if (m_is_alive) {
+             m_configured_infer_model.shutdown();
+-            {
++            if (m_callbacks_queue) {
+                 std::lock_guard<std::mutex> lock(m_callbacks_queue->mutex);
+-                // Under the cv mutex, so the store cannot land between the worker's predicate check and its wait
+-                m_is_alive = false;
++                m_callbacks_queue->is_alive = false;
++                m_callbacks_queue->cv.notify_all();
+             }
+-            m_callbacks_queue->cv.notify_all();
+             if (m_callbacks_thread && m_callbacks_thread->joinable())
+             {
+                 m_callbacks_thread->join();
+             }
++            if (m_dma_pool) {
++                m_dma_pool->clear();
++            }
++            m_is_alive = false;
+         }
+     }
+ 
+@@ -112,9 +195,13 @@
+     void activate();
+     void deactivate();
+     void wait_for_async_ready(std::chrono::milliseconds timeout, uint32_t frames_count = 1);
+-    void run(ConfiguredInferModelBindingsWrapper bindings, std::chrono::milliseconds timeout);
++    // P9 (DEEP-AUDIT): bindings by const reference - pybind11 no longer copy-constructs the
++    // wrapper (and its output-name vector) on every frame; the SDK Bindings copy happens only
++    // on the DmaBufferPool bounce path.
++    void run(const ConfiguredInferModelBindingsWrapper &bindings, std::chrono::milliseconds timeout);
++    void run_batch(const std::vector<ConfiguredInferModelBindingsWrapper> &bindings, std::chrono::milliseconds timeout);
+     AsyncInferJobWrapper run_async(
+-        std::vector<ConfiguredInferModelBindingsWrapper> &bindings,
++        const std::vector<ConfiguredInferModelBindingsWrapper> &bindings,
+         AsyncInferCallBack pythonic_cb);
+     void set_scheduler_timeout(const std::chrono::milliseconds &timeout);
+     void set_scheduler_threshold(uint32_t threshold);
+@@ -123,16 +210,29 @@
+     void shutdown();
+     void update_cache_offset(int32_t offset_delta_entries);
+     void finalize_cache();
++    // L5 (DEEP-AUDIT): the hardware KV-cache buffers of ConfiguredInferModel (custom multi-group
++    // LLMs, custom_models/llm_compiler/multi_group_kv.py). update_cache_offset() was already bound.
++    void init_cache(uint32_t read_offset);
++    py::dict get_cache_buffers();   // {cache_id: read-only zero-copy uint8 view}
++    void update_cache_buffer(uint32_t cache_id, py::buffer buffer);
++    // L6 (DEEP-AUDIT): pure NPU latency measured by the firmware/hardware -> lets a benchmark
++    // split t_sync into t_silicon_npu vs t_usb_bulk + t_host on every HEF.
++    double get_hw_latency_measurement_ms();
++    // L7 (DEEP-AUDIT): native C++ throughput oracle - libhailort loops run_async by itself for
++    // duration_ms and reports fps; no Python between frames. Returns the reported fps.
++    double run_async_for_duration(const ConfiguredInferModelBindingsWrapper &bindings,
++        uint32_t duration_ms, uint32_t sleep_between_frames_ms);
+ 
+     static void bind(py::module &m);
+ 
+ private:
+-    void execute_callbacks();
++    static void execute_callbacks(std::shared_ptr<CallbacksQueue> queue);
+ 
+     ConfiguredInferModel m_configured_infer_model;
+     std::shared_ptr<CallbacksQueue> m_callbacks_queue;
++    std::shared_ptr<DmaBufferPool> m_dma_pool;
+     std::shared_ptr<std::thread> m_callbacks_thread; // worker thread. Executes user defined (pythonic) callbacks
+-    std::atomic_bool m_is_alive; // Written under m_callbacks_queue->mutex once the worker runs
++    std::atomic_bool m_is_alive;
+     bool m_is_using_service;
+     std::vector<std::string> m_output_names;
+     bool m_should_reallocate_output_buffers;
+@@ -143,30 +243,45 @@
+ public:
+     ConfiguredInferModelBindingsWrapper(ConfiguredInferModel::Bindings &&bindings, std::vector<std::string> output_names) :
+         m_bindings(std::move(bindings)),
+-        m_output_names(output_names)
+-    {}
++        m_output_names(std::move(output_names)),
++        m_dma_state(std::make_shared<BindingsDmaState>())
++    {
++        m_dma_state->output_count = m_output_names.size();
++    }
+     ConfiguredInferModelBindingsInferStreamWrapper input(const std::string &name);
+     ConfiguredInferModelBindingsInferStreamWrapper output(const std::string &name);
++    const ConfiguredInferModel::Bindings &get() const { return m_bindings; }
+     ConfiguredInferModel::Bindings &&release() { return std::move(m_bindings); }
++    // P5 (DEEP-AUDIT): true when every output stream holds a page-aligned DMA array -> the
++    // caller may hand the bindings to libhailort as-is (0 pool acquire, 0 memcpy).
++    bool outputs_dma_aligned() const { return m_dma_state->all_outputs_dma_aligned.load(); }
+ 
+     static void bind(py::module &m);
+ 
+ private:
+     ConfiguredInferModel::Bindings m_bindings;
+     std::vector<std::string> m_output_names;
++    std::shared_ptr<BindingsDmaState> m_dma_state;
+ };
+ 
+ class ConfiguredInferModelBindingsInferStreamWrapper final
+ {
+ public:
+-    ConfiguredInferModelBindingsInferStreamWrapper(ConfiguredInferModel::Bindings::InferStream&& infer_stream) :
+-        m_infer_stream(std::move(infer_stream)) {}
++    // dma_state is set for OUTPUT streams only (inputs are never bounced by this binding).
++    ConfiguredInferModelBindingsInferStreamWrapper(ConfiguredInferModel::Bindings::InferStream&& infer_stream,
++        std::shared_ptr<BindingsDmaState> dma_state = nullptr, std::string name = std::string()) :
++        m_infer_stream(std::move(infer_stream)),
++        m_dma_state(std::move(dma_state)),
++        m_name(std::move(name))
++    {}
+     void set_buffer(py::array buffer);
+ 
+     static void bind(py::module &m);
+ 
+ private:
+     ConfiguredInferModel::Bindings::InferStream m_infer_stream;
++    std::shared_ptr<BindingsDmaState> m_dma_state;
++    std::string m_name;
+ };
+ 
+ class InferModelInferStreamWrapper final
+--- a/hailort/libhailort/bindings/python/src/llm_api.cpp
++++ b/hailort/libhailort/bindings/python/src/llm_api.cpp
+@@ -8,6 +8,10 @@
+  **/
+  #include "llm_api.hpp"
+  #include "bindings_common.hpp"
++ #include <pybind11/gil.h>
++#include <thread>
++#include <mutex>
++#include <atomic>
+  
+  using namespace hailort;
+ 
+@@ -20,15 +24,143 @@
+     m_completion.reset();
+ }
+ 
++// P10 (DEEP-AUDIT) ---------------------------------------------------------------------------------------------
++// Streaming used to hold the GIL during every read() (80-120 ms USB wait per token -> the interpreter
++// was only ~25 % free while generating). Releasing the GIL naively is NOT safe: a probe
++// (bench/bench_read_abort_concurrency.py) caught a non-deterministic libhailort race when abort() runs
++// WHILE a native read() is in flight (1/8: status stuck at GENERATING, reads spinning on empty tokens,
++// the LLM object unusable until respawn). The stock binding never exposed it because the GIL
++// serialised abort and read. Final design, measured green:
++//   * every logical read is served with native reads of <= 25 ms, the GIL is released for the whole
++//     loop (other Python threads run freely),
++//   * abort() takes the same mutex as the native slices, so it runs BETWEEN two slices at most 25 ms
++//     later - never inside libhailort's read (),
++//   * once abort() was requested next_token() returns None regardless of the SDK status (no spin),
++//   * an empty chunk is "nothing available yet": the loop re-checks the status and paces itself.
++namespace {
++constexpr uint32_t READ_SLICE_MS = 25;
++constexpr uint32_t ABORT_DRAIN_MS = 2000; // after abort(): keep draining until the device reports ABORTED, at most this long
++constexpr int READ_TOKEN = 0;      // a non-empty token was read
++constexpr int READ_FINISHED = 1;   // generation over / abort requested -> no token
++constexpr int READ_TIMED_OUT = 2;  // caller deadline reached with no token
++}
++
++int LLMGeneratorCompletionWrapper::read_core(uint32_t timeout, uint32_t slice_ms, std::string &token)
++{
++    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout);
++    const auto slice = std::chrono::milliseconds(slice_ms ? slice_ms : READ_SLICE_MS);
++    auto abort_deadline = std::chrono::steady_clock::time_point::max();
++    uint32_t empty_chunks = 0;
++    for (;;) {
++        const auto now = std::chrono::steady_clock::now();
++        const bool aborting = m_abort_requested.load();
++        if (aborting && (abort_deadline == std::chrono::steady_clock::time_point::max())) {
++            abort_deadline = now + std::chrono::milliseconds(ABORT_DRAIN_MS); // bounded drain after abort()
++        }
++        if (aborting && (now >= abort_deadline)) {
++            return READ_FINISHED;
++        }
++
++        hailo_status status = HAILO_SUCCESS;
++        bool have_chunk = false;
++        {
++            // abort() holds this mutex too: a native read slice and the native abort never overlap
++            std::lock_guard<std::mutex> lock(m_read_mutex);
++            auto expected = m_completion->read(slice);
++            status = expected.status();
++            if (expected) {
++                token = expected.release();
++                have_chunk = true;
++            }
++        }
++
++        // status only while no native abort is in flight (try-lock: otherwise assume GENERATING)
++        bool generating = true;
++        {
++            std::unique_lock<std::mutex> lock(m_read_mutex, std::try_to_lock);
++            if (lock.owns_lock()) {
++                generating = (m_completion->generation_status() == genai::LLMGeneratorCompletion::Status::GENERATING);
++            }
++        }
++        // C1 (FULL-AUDIT): deliver a real token we just read BEFORE returning on !generating —
++        // reading the final token flips generation_status() out of GENERATING immediately.
++        if (have_chunk && !token.empty()) {
++            return READ_TOKEN; // real token (final token & flushed ones during abort drain)
++        }
++        if (!generating) {
++            return READ_FINISHED; // end of generation, or the device confirmed the abort
++        }
++        if (have_chunk) {
++            // empty chunk = nothing available yet; never spin on the device
++            if ((++empty_chunks > 10000) || (!aborting && (std::chrono::steady_clock::now() >= deadline))) {
++                return READ_TIMED_OUT;
++            }
++            std::this_thread::sleep_for(std::chrono::milliseconds(1));
++            continue;
++        }
++        if (HAILO_TIMEOUT == status) {
++            if (!aborting && (std::chrono::steady_clock::now() >= deadline)) {
++                return READ_TIMED_OUT;
++            }
++            continue; // no token within this slice: the GIL stays released, just loop
++        }
++        if (HAILO_STREAM_ABORT == status) {
++            return READ_FINISHED;
++        }
++        THROW_STATUS_ERROR(status);
++    }
++}
++
+ std::string LLMGeneratorCompletionWrapper::read(uint32_t timeout)
+ {
+-    auto expected = m_completion->read(std::chrono::milliseconds(timeout));
+-    VALIDATE_EXPECTED(expected);
+-    return expected.release();
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    // the binding releases the GIL (call_guard) for the whole sliced loop
++    std::string token;
++    const int result = read_core(timeout, READ_SLICE_MS, token);
++    if (READ_TIMED_OUT == result) {
++        THROW_STATUS_ERROR(HAILO_TIMEOUT);
++    }
++    return token; // "" once the generation is over
++}
++
++std::string LLMGeneratorCompletionWrapper::read_sliced(uint32_t timeout, uint32_t slice_ms)
++{
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    std::string token;
++    const int result = read_core(timeout, slice_ms, token); // GIL released by the binding
++    if (READ_TIMED_OUT == result) {
++        THROW_STATUS_ERROR(HAILO_TIMEOUT);
++    }
++    return token;
++}
++
++py::object LLMGeneratorCompletionWrapper::next_token(uint32_t timeout)
++{
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    // status check + read fused into ONE pybind traversal (the Python iterator used to pay two)
++    std::string token;
++    int result = READ_FINISHED;
++    {
++        // returns a py::object, so no call_guard here (the object must be built WITH the GIL):
++        // the status query and the sliced loop run under an explicit release instead
++        py::gil_scoped_release nogil;
++        // after an abort() read_core() only drains (bounded) until the device reports the end
++        if (m_completion->generation_status() == genai::LLMGeneratorCompletion::Status::GENERATING) {
++            result = read_core(timeout, READ_SLICE_MS, token);
++        }
++    }
++    if (READ_TOKEN != result) {
++        if (READ_TIMED_OUT == result) {
++            THROW_STATUS_ERROR(HAILO_TIMEOUT);
++        }
++        return py::none();
++    }
++    return py::str(token);
+ }
+ 
+ std::string LLMGeneratorCompletionWrapper::read_all(uint32_t timeout)
+ {
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
+     auto expected = m_completion->read_all(std::chrono::milliseconds(timeout));
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+@@ -36,15 +168,29 @@
+ 
+ genai::LLMGeneratorCompletion::Status LLMGeneratorCompletionWrapper::generation_status() const
+ {
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
+     return m_completion->generation_status();
+ }
+ 
++void LLMGeneratorCompletionWrapper::abort()
++{
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    // Requested first (so a reader ends even while we wait for its slice), then executed between
++    // two native slices - never inside one.
++    m_abort_requested.store(true);
++    std::lock_guard<std::mutex> lock(m_read_mutex);
++    VALIDATE_STATUS(m_completion->abort());
++}
++
+ void LLMGeneratorCompletionWrapper::bind(py::module &m)
+ {
+     py::class_<LLMGeneratorCompletionWrapper, std::shared_ptr<LLMGeneratorCompletionWrapper>>(m, "LLMGeneratorCompletionWrapper")
+-        .def("read", &LLMGeneratorCompletionWrapper::read)
+-        .def("read_all", &LLMGeneratorCompletionWrapper::read_all)
++        .def("read", &LLMGeneratorCompletionWrapper::read, py::call_guard<py::gil_scoped_release>())
++        .def("next_token", &LLMGeneratorCompletionWrapper::next_token) // GIL released explicitly inside (py::object return)
++        .def("read_sliced", &LLMGeneratorCompletionWrapper::read_sliced, py::call_guard<py::gil_scoped_release>())
++        .def("read_all", &LLMGeneratorCompletionWrapper::read_all, py::call_guard<py::gil_scoped_release>())
+         .def("generation_status", &LLMGeneratorCompletionWrapper::generation_status)
++        .def("abort", &LLMGeneratorCompletionWrapper::abort, py::call_guard<py::gil_scoped_release>())
+         .def("release", &LLMGeneratorCompletionWrapper::release);
+ }
+ 
+@@ -66,7 +212,11 @@
+ 
+ genai::LLMGeneratorParams LLMWrapper::create_generator_params()
+ {
+-    auto params = m_llm->create_generator_params();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto params = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->create_generator_params();
++    }();
+     VALIDATE_EXPECTED(params);
+     return params.release();
+ }
+@@ -74,115 +224,213 @@
+ std::shared_ptr<LLMGeneratorCompletionWrapper> LLMWrapper::generate(const genai::LLMGeneratorParams &params,
+     const std::string &prompt)
+ {
+-    auto generator = m_llm->create_generator(params);
+-    VALIDATE_EXPECTED(generator);
+-    VALIDATE_STATUS(generator->write(prompt));
+-    auto completion = generator->generate();
+-    VALIDATE_EXPECTED(completion);
+-    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(completion.release());
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected_completion = [&]() -> Expected<genai::LLMGeneratorCompletion> {
++        py::gil_scoped_release nogil;
++        auto generator = m_llm->create_generator(params);
++        if (!generator) {
++            return make_unexpected(generator.status());
++        }
++        auto status = generator->write(prompt);
++        if (HAILO_SUCCESS != status) {
++            return make_unexpected(status);
++        }
++        return generator->generate();
++    }();
++    VALIDATE_EXPECTED(expected_completion);
++    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(expected_completion.release());
+     return std::make_shared<LLMGeneratorCompletionWrapper>(std::move(completion_ptr));
+ }
+ 
+ std::shared_ptr<LLMGeneratorCompletionWrapper> LLMWrapper::generate(const genai::LLMGeneratorParams &params,
+     const std::vector<std::string> &prompt_json_strings)
+ {
+-    auto completion = m_llm->generate(params, prompt_json_strings);
+-    VALIDATE_EXPECTED(completion);
+-    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(completion.release());
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected_completion = [&]() {
++        py::gil_scoped_release nogil;
++        return m_llm->generate(params, prompt_json_strings);
++    }();
++    VALIDATE_EXPECTED(expected_completion);
++    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(expected_completion.release());
+     return std::make_shared<LLMGeneratorCompletionWrapper>(std::move(completion_ptr));
+ }
+ 
+ std::shared_ptr<LLMGeneratorCompletionWrapper> LLMWrapper::generate(const genai::LLMGeneratorParams &params,
+     const std::vector<std::string> &prompt_json_strings, const std::vector<std::string> &tools_json_strings)
+ {
+-    auto completion = m_llm->generate(params, prompt_json_strings, tools_json_strings);
+-    VALIDATE_EXPECTED(completion);
+-    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(completion.release());
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected_completion = [&]() {
++        py::gil_scoped_release nogil;
++        return m_llm->generate(params, prompt_json_strings, tools_json_strings);
++    }();
++    VALIDATE_EXPECTED(expected_completion);
++    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(expected_completion.release());
+     return std::make_shared<LLMGeneratorCompletionWrapper>(std::move(completion_ptr));
+ }
+ 
+ std::vector<int> LLMWrapper::tokenize(const std::string &prompt)
+ {
+-    auto expected = m_llm->tokenize(prompt);
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->tokenize(prompt);
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ size_t LLMWrapper::get_context_usage_size()
+ {
+-    auto count = m_llm->get_context_usage_size();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto count = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->get_context_usage_size();
++    }();
+     VALIDATE_EXPECTED(count);
+     return count.release();
+ }
+ 
+ size_t LLMWrapper::max_context_capacity()
+ {
+-    auto capacity = m_llm->max_context_capacity();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto capacity = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->max_context_capacity();
++    }();
+     VALIDATE_EXPECTED(capacity);
+     return capacity.release();
+ }
+ 
+ void LLMWrapper::clear_context()
+ {
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION);
+     VALIDATE_STATUS(m_llm->clear_context());
+ }
+ 
+ std::string LLMWrapper::get_generation_recovery_sequence()
+ {
+-    auto expected = m_llm->get_generation_recovery_sequence();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->get_generation_recovery_sequence();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ void LLMWrapper::set_generation_recovery_sequence(const std::string &sequence)
+ {
+-    VALIDATE_STATUS(m_llm->set_generation_recovery_sequence(sequence));
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        status = m_llm->set_generation_recovery_sequence(sequence);
++    }
++    VALIDATE_STATUS(status);
+ }
+ 
+ std::string LLMWrapper::prompt_template()
+ {
+-    auto expected = m_llm->prompt_template();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->prompt_template();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ void LLMWrapper::set_stop_tokens(const std::vector<std::string> &stop_tokens)
+ {
+-    VALIDATE_STATUS(m_llm->set_stop_tokens(stop_tokens));
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        status = m_llm->set_stop_tokens(stop_tokens);
++    }
++    VALIDATE_STATUS(status);
+ }
+ 
+ std::vector<std::string> LLMWrapper::get_stop_tokens()
+ {
+-    auto expected = m_llm->get_stop_tokens();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->get_stop_tokens();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ void LLMWrapper::set_chat_template_kwargs(const std::string &chat_template_kwargs)
+ {
+-    VALIDATE_STATUS(m_llm->set_chat_template_kwargs(chat_template_kwargs));
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        status = m_llm->set_chat_template_kwargs(chat_template_kwargs);
++    }
++    VALIDATE_STATUS(status);
+ }
+ 
+ std::string LLMWrapper::get_chat_template_kwargs()
+ {
+-    auto expected = m_llm->get_chat_template_kwargs();
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_llm->get_chat_template_kwargs();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+-std::vector<uint8_t> LLMWrapper::save_context()
+-{
+-    auto expected = m_llm->save_context();
+-    VALIDATE_EXPECTED(expected);
+-    auto buffer = expected.release();
+-    // TODO (HRT-19106): Avoid copying the data to the Python side
+-    return std::vector<uint8_t>(buffer->data(), buffer->data() + buffer->size());
+-}
+-
+-void LLMWrapper::load_context(const std::vector<uint8_t> &context)
++py::bytes LLMWrapper::save_context()
+ {
+-    MemoryView context_view(const_cast<uint8_t*>(context.data()), context.size());
+-    VALIDATE_STATUS(m_llm->load_context(context_view));
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION);
++    BufferPtr buffer;
++    {
++        // G1 (PERF_PLAN): the USB transfer (0.7-0.9 s measured, ticker at 7%) runs with the
++        // GIL released; py::bytes is built directly from BufferPtr AFTER re-acquiring the GIL
++        // (eliminates the intermediate std::vector<uint8_t> copy & peak RAM spike).
++        py::gil_scoped_release nogil;
++        auto expected = m_llm->save_context();
++        VALIDATE_EXPECTED(expected);
++        buffer = expected.release();
++    }
++    return py::bytes(reinterpret_cast<const char*>(buffer->data()), buffer->size());
++}
++
++py::array LLMWrapper::save_context_buffer()
++{
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION);
++    BufferPtr buffer;
++    {
++        // P8 (DEEP-AUDIT): same transfer, but the snapshot is NOT copied into a py::bytes:
++        // a read-only numpy view keeps the BufferPtr alive (1x RAM instead of 2x, 0 memcpy).
++        py::gil_scoped_release nogil;
++        auto expected = m_llm->save_context();
++        VALIDATE_EXPECTED(expected);
++        buffer = expected.release();
++    }
++    return readonly_array_from_buffer(std::move(buffer));
++}
++
++void LLMWrapper::load_context(py::buffer context)
++{
++    VALIDATE_NOT_NULL(m_llm, HAILO_INVALID_OPERATION);
++    // G3 (PERF_PLAN): zero-conversion path — the wrapper's list(blob) (50.7M ints, 387 MB
++    // peak) is gone; we take the bytes buffer pointer directly and release the GIL for the
++    // USB load (0.9 s measured).
++    py::buffer_info info = context.request(false);
++    if (info.ndim > 1 || (info.ndim == 1 && info.strides[0] != info.itemsize)) {
++        throw py::value_error("context buffer must be 1-D C-contiguous");
++    }
++    const size_t nbytes = static_cast<size_t>(info.size) * static_cast<size_t>(info.itemsize);
++    MemoryView context_view(static_cast<uint8_t*>(info.ptr), nbytes);
++    {
++        py::gil_scoped_release nogil;
++        VALIDATE_STATUS(m_llm->load_context(context_view));
++    }
+ }
+ 
+ void LLMWrapper::release()
+@@ -193,14 +441,14 @@
+ void LLMWrapper::bind(py::module &m)
+ {
+     py::class_<LLMWrapper, std::shared_ptr<LLMWrapper>>(m, "LLMWrapper")
+-        .def("create", &LLMWrapper::create)
++        .def("create", &LLMWrapper::create, py::call_guard<py::gil_scoped_release>())
+         .def("release", &LLMWrapper::release)
+         .def("create_generator_params", &LLMWrapper::create_generator_params)
+         .def("generate", static_cast<std::shared_ptr<LLMGeneratorCompletionWrapper>(LLMWrapper::*)(const genai::LLMGeneratorParams&, const std::string&)>(&LLMWrapper::generate))
+         .def("generate", static_cast<std::shared_ptr<LLMGeneratorCompletionWrapper>(LLMWrapper::*)(const genai::LLMGeneratorParams&, const std::vector<std::string>&)>(&LLMWrapper::generate))
+         .def("generate", static_cast<std::shared_ptr<LLMGeneratorCompletionWrapper>(LLMWrapper::*)(const genai::LLMGeneratorParams&, const std::vector<std::string>&, const std::vector<std::string>&)>(&LLMWrapper::generate))
+         .def("tokenize", &LLMWrapper::tokenize)
+-        .def("clear_context", &LLMWrapper::clear_context)
++        .def("clear_context", &LLMWrapper::clear_context, py::call_guard<py::gil_scoped_release>())
+         .def("get_context_usage_size", &LLMWrapper::get_context_usage_size)
+         .def("max_context_capacity", &LLMWrapper::max_context_capacity)
+         .def("get_generation_recovery_sequence", &LLMWrapper::get_generation_recovery_sequence)
+@@ -211,6 +459,7 @@
+         .def("set_chat_template_kwargs", &LLMWrapper::set_chat_template_kwargs)
+         .def("get_chat_template_kwargs", &LLMWrapper::get_chat_template_kwargs)
+         .def("save_context", &LLMWrapper::save_context)
++        .def("save_context_buffer", &LLMWrapper::save_context_buffer)
+         .def("load_context", &LLMWrapper::load_context)
+         ;
+ }
+\ No newline at end of file
+--- a/hailort/libhailort/bindings/python/src/llm_api.hpp
++++ b/hailort/libhailort/bindings/python/src/llm_api.hpp
+@@ -12,6 +12,8 @@
+  
+  #include "hailo/hailort.h"
+  #include "hailo/genai/llm/llm.hpp"
++ #include <atomic>
++ #include <mutex>
+  
+  #include "vdevice_api.hpp"
+  
+@@ -28,11 +30,24 @@
+     std::string read(uint32_t timeout);
+     std::string read_all(uint32_t timeout);
+     genai::LLMGeneratorCompletion::Status generation_status() const;
++    void abort();
++    // P10 (DEEP-AUDIT): status check + read fused into ONE pybind traversal (str, or None when
++    // the generation is over) - the Python iterator used to pay 2 traversals + 2 ExceptionWrapper
++    // per token.
++    py::object next_token(uint32_t timeout);
++    // P10: the same read with an explicit native slice length (probe / tuning)
++    std::string read_sliced(uint32_t timeout, uint32_t slice_ms);
+  
+     static void bind(py::module &m);
+  
+ private:
++    // P10: one logical read = native reads of <= slice_ms under a released GIL. Returns
++    // READ_TOKEN / READ_FINISHED / READ_TIMED_OUT (see llm_api.cpp).
++    int read_core(uint32_t timeout, uint32_t slice_ms, std::string &token);
++
+     std::unique_ptr<genai::LLMGeneratorCompletion> m_completion;
++    std::mutex m_read_mutex;                 // native read slices and abort() never overlap
++    std::atomic_bool m_abort_requested{false};
+ };
+  
+ 
+@@ -59,8 +74,9 @@
+     std::vector<std::string> get_stop_tokens();
+     void set_chat_template_kwargs(const std::string &chat_template_kwargs);
+     std::string get_chat_template_kwargs();
+-    std::vector<uint8_t> save_context();
+-    void load_context(const std::vector<uint8_t> &context);
++    py::bytes save_context();
++    py::array save_context_buffer(); // P8: zero-copy read-only uint8 view of the snapshot
++    void load_context(py::buffer context);
+ 
+     static void bind(py::module &m);
+ 
+--- a/hailort/libhailort/bindings/python/src/network_group_api.cpp
++++ b/hailort/libhailort/bindings/python/src/network_group_api.cpp
+@@ -18,15 +18,15 @@
+         .def("is_scheduled", &ConfiguredNetworkGroupWrapper::is_scheduled)
+         .def("get_name", &ConfiguredNetworkGroupWrapper::get_name)
+         .def("get_default_streams_interface", &ConfiguredNetworkGroupWrapper::get_default_streams_interface)
+-        .def("activate", &ConfiguredNetworkGroupWrapper::activate)
+-        .def("wait_for_activation", &ConfiguredNetworkGroupWrapper::wait_for_activation)
+-        .def("InputVStreams", &ConfiguredNetworkGroupWrapper::InputVStreams)
+-        .def("OutputVStreams", &ConfiguredNetworkGroupWrapper::OutputVStreams)
+-        .def("set_scheduler_timeout", &ConfiguredNetworkGroupWrapper::set_scheduler_timeout)
+-        .def("set_scheduler_threshold", &ConfiguredNetworkGroupWrapper::set_scheduler_threshold)
+-        .def("set_scheduler_priority", &ConfiguredNetworkGroupWrapper::set_scheduler_priority)
+-        .def("init_cache", &ConfiguredNetworkGroupWrapper::init_cache)
+-        .def("update_cache_offset", &ConfiguredNetworkGroupWrapper::update_cache_offset)
++        .def("activate", &ConfiguredNetworkGroupWrapper::activate, py::call_guard<py::gil_scoped_release>())
++        .def("wait_for_activation", &ConfiguredNetworkGroupWrapper::wait_for_activation, py::call_guard<py::gil_scoped_release>())
++        .def("InputVStreams", &ConfiguredNetworkGroupWrapper::InputVStreams, py::call_guard<py::gil_scoped_release>())
++        .def("OutputVStreams", &ConfiguredNetworkGroupWrapper::OutputVStreams, py::call_guard<py::gil_scoped_release>())
++        .def("set_scheduler_timeout", &ConfiguredNetworkGroupWrapper::set_scheduler_timeout, py::call_guard<py::gil_scoped_release>())
++        .def("set_scheduler_threshold", &ConfiguredNetworkGroupWrapper::set_scheduler_threshold, py::call_guard<py::gil_scoped_release>())
++        .def("set_scheduler_priority", &ConfiguredNetworkGroupWrapper::set_scheduler_priority, py::call_guard<py::gil_scoped_release>())
++        .def("init_cache", &ConfiguredNetworkGroupWrapper::init_cache, py::call_guard<py::gil_scoped_release>())
++        .def("update_cache_offset", &ConfiguredNetworkGroupWrapper::update_cache_offset, py::call_guard<py::gil_scoped_release>())
+         .def("get_cache_ids", &ConfiguredNetworkGroupWrapper::get_cache_ids)
+         .def("read_cache_buffer", &ConfiguredNetworkGroupWrapper::read_cache_buffer)
+         .def("write_cache_buffer", &ConfiguredNetworkGroupWrapper::write_cache_buffer)
+@@ -50,15 +50,24 @@
+         m_net_group(net_group), m_network_group_params(network_group_params)
+     {}
+ 
+-const ActivatedNetworkGroup& ActivatedAppContextManagerWrapper::enter()
++py::object ActivatedAppContextManagerWrapper::enter()
+ {
+-    auto activated = m_net_group.activate(m_network_group_params);
++    // R9 (DEEP-AUDIT): under the HailoRT scheduler activate() returns HAILO_NOT_IMPLEMENTED and the
++    // unique_ptr stays null - the stock code dereferenced it (UB / native crash). Return None
++    // instead; the Python wrapper already routes scheduled groups to EmptyContextManager.
++    auto activated = [&]() {
++        py::gil_scoped_release nogil; // R10: activation talks to the device
++        return m_net_group.activate(m_network_group_params);
++    }();
+     if (activated.status() != HAILO_NOT_IMPLEMENTED) {
+         VALIDATE_EXPECTED(activated);
+         m_activated_net_group = activated.release();
+     }
+ 
+-    return std::ref(*m_activated_net_group);
++    if (!m_activated_net_group) {
++        return py::none();
++    }
++    return py::cast(m_activated_net_group.get(), py::return_value_policy::reference);
+ }
+ 
+ void ActivatedAppContextManagerWrapper::exit()
+@@ -69,7 +78,7 @@
+ void ActivatedAppContextManagerWrapper::bind(py::module &m)
+ {
+     py::class_<ActivatedAppContextManagerWrapper>(m, "ActivatedApp")
+-    .def("__enter__", &ActivatedAppContextManagerWrapper::enter, py::return_value_policy::reference)
++    .def("__enter__", &ActivatedAppContextManagerWrapper::enter)
+     .def("__exit__",  [&](ActivatedAppContextManagerWrapper &self, py::args) { self.exit(); })
+     ;
+ 
+--- a/hailort/libhailort/bindings/python/src/network_group_api.hpp
++++ b/hailort/libhailort/bindings/python/src/network_group_api.hpp
+@@ -27,7 +27,7 @@
+     ActivatedAppContextManagerWrapper(ConfiguredNetworkGroup &net_group,
+         const hailo_activate_network_group_params_t &network_group_params);
+ 
+-    const ActivatedNetworkGroup& enter();
++    py::object enter(); // R9: None when activation is not implemented (scheduler)
+     void exit();
+     static void bind(py::module &m);
+ private:
+@@ -143,16 +143,30 @@
+ 
+     py::bytes read_cache_buffer(uint32_t cache_id)
+     {
+-        auto buffer = get().read_cache_buffer(cache_id);
+-        VALIDATE_EXPECTED(buffer);
+-        return py::bytes(buffer->as_pointer<char>(), buffer->size());
+-    }
+-
+-    void write_cache_buffer(uint32_t cache_id, py::bytes buffer)
+-    {
+-        auto buffer_str = std::string(buffer);
+-        auto buffer_view = MemoryView::create_const(buffer_str.data(), buffer_str.size());
+-        auto status = get().write_cache_buffer(cache_id, buffer_view);
++        // C2 (FULL-AUDIT): release GIL only for the SDK call; construct py::bytes under GIL.
++        auto expected = [&]() {
++            py::gil_scoped_release nogil;
++            return get().read_cache_buffer(cache_id);
++        }();
++        VALIDATE_EXPECTED(expected);
++        auto buffer = expected.release();
++        return py::bytes(buffer.as_pointer<char>(), buffer.size());
++    }
++
++    void write_cache_buffer(uint32_t cache_id, py::buffer buffer)
++    {
++        // C2 (FULL-AUDIT): zero-copy py::buffer read under GIL, release GIL for SDK write.
++        py::buffer_info info = buffer.request(false);
++        if (info.ndim > 1 || (info.ndim == 1 && info.strides[0] != info.itemsize)) {
++            throw py::value_error("cache buffer must be 1-D C-contiguous");
++        }
++        const size_t nbytes = static_cast<size_t>(info.size) * static_cast<size_t>(info.itemsize);
++        auto buffer_view = MemoryView::create_const(info.ptr, nbytes);
++        hailo_status status;
++        {
++            py::gil_scoped_release nogil;
++            status = get().write_cache_buffer(cache_id, buffer_view);
++        }
+         VALIDATE_STATUS(status);
+     }
+ 
+--- a/hailort/libhailort/bindings/python/src/pyhailort.cpp
++++ b/hailort/libhailort/bindings/python/src/pyhailort.cpp
+@@ -91,16 +91,39 @@
+     }
+ }
+ 
++// R7 (DEEP-AUDIT): the NMS decoders used to trust the u16 count read from a (possibly
++// uninitialised / truncated) buffer and walk past its end. Every read is now bounds-checked
++// against the array's nbytes; a corrupt count raises instead of reading out of bounds.
++static uint8_t *validate_nms_src(py::array &src_buffer, const char *fn)
++{
++    if (!(src_buffer.flags() & py::array::c_style)) {
++        throw py::value_error(std::string(fn) + ": buffer must be C_CONTIGUOUS");
++    }
++    if (static_cast<size_t>(src_buffer.nbytes()) < sizeof(uint16_t)) {
++        throw py::value_error(std::string(fn) + ": buffer smaller than the u16 detection count");
++    }
++    return static_cast<uint8_t*>(src_buffer.mutable_data());
++}
++
++static void check_nms_bounds(size_t offset, size_t len, size_t nbytes, const char *fn)
++{
++    if ((offset > nbytes) || (len > nbytes - offset)) {
++        throw py::value_error(std::string(fn) + ": detection count/mask size exceeds the buffer (corrupt NMS output?)");
++    }
++}
++
+ std::vector<hailo_detection_t> convert_nms_by_score_buffer_to_detections(py::array src_buffer)
+ {
++    const size_t nbytes = static_cast<size_t>(src_buffer.nbytes());
++    uint8_t *src_ptr = validate_nms_src(src_buffer, "convert_nms_by_score_buffer_to_detections");
+     std::vector<hailo_detection_t> detections;
+-    uint8_t *src_ptr = static_cast<uint8_t*>(src_buffer.mutable_data());
+-    uint16_t detections_count = *(uint16_t*)src_ptr;
++    uint16_t detections_count = *reinterpret_cast<uint16_t*>(src_ptr);
+     detections.reserve(detections_count);
+ 
+     size_t buffer_offset = sizeof(uint16_t);
+     for (size_t i = 0; i < detections_count; i++) {
+-        hailo_detection_t detection = *(hailo_detection_t*)(src_ptr + buffer_offset);
++        check_nms_bounds(buffer_offset, sizeof(hailo_detection_t), nbytes, "convert_nms_by_score_buffer_to_detections");
++        hailo_detection_t detection = *reinterpret_cast<hailo_detection_t*>(src_ptr + buffer_offset);
+         buffer_offset += sizeof(hailo_detection_t);
+         detections.emplace_back(std::move(detection));
+     }
+@@ -109,15 +132,19 @@
+ 
+ std::vector<hailo_detection_with_byte_mask_t> convert_nms_with_byte_mask_buffer_to_detections(py::array src_buffer)
+ {
++    const size_t nbytes = static_cast<size_t>(src_buffer.nbytes());
++    uint8_t *src_ptr = validate_nms_src(src_buffer, "convert_nms_with_byte_mask_buffer_to_detections");
+     std::vector<hailo_detection_with_byte_mask_t> detections;
+-    uint8_t *src_ptr = static_cast<uint8_t*>(src_buffer.mutable_data());
+-    uint16_t detections_count = *(uint16_t*)src_ptr;
++    uint16_t detections_count = *reinterpret_cast<uint16_t*>(src_ptr);
+     detections.reserve(detections_count);
+ 
+     size_t buffer_offset = sizeof(uint16_t);
+     for (size_t i = 0; i < detections_count; i++) {
+-        detections.emplace_back(*(hailo_detection_with_byte_mask_t*)(src_ptr + buffer_offset));
+-        buffer_offset += sizeof(hailo_detection_with_byte_mask_t) + detections.back().mask_size;
++        check_nms_bounds(buffer_offset, sizeof(hailo_detection_with_byte_mask_t), nbytes, "convert_nms_with_byte_mask_buffer_to_detections");
++        detections.emplace_back(*reinterpret_cast<hailo_detection_with_byte_mask_t*>(src_ptr + buffer_offset));
++        const size_t mask_size = detections.back().mask_size;
++        check_nms_bounds(buffer_offset + sizeof(hailo_detection_with_byte_mask_t), mask_size, nbytes, "convert_nms_with_byte_mask_buffer_to_detections");
++        buffer_offset += sizeof(hailo_detection_with_byte_mask_t) + mask_size;
+     }
+     return detections;
+ }
+@@ -153,6 +180,23 @@
+     m.def("dequantize_output_buffer", &QuantizationBindings::dequantize_output_buffer);
+     m.def("quantize_input_buffer", &QuantizationBindings::quantize_input_buffer);
+     m.def("is_qp_valid", &QuantizationBindings::is_qp_valid);
++    // P7 (DEEP-AUDIT): one-pass AVX2 affine quantize/dequantize; `out` optional (preallocated dst)
++    m.def("quantize_f32_to_u8", [](py::array src, float32_t inv_scale, float32_t zp) {
++        return QuantizationBindings::quantize_f32_to_u8(src, inv_scale, zp, py::none()); });
++    m.def("quantize_f32_to_u8", [](py::array src, float32_t inv_scale, float32_t zp, py::array out) {
++        return QuantizationBindings::quantize_f32_to_u8(src, inv_scale, zp, out); });
++    m.def("quantize_f32_to_u16", [](py::array src, float32_t inv_scale, float32_t zp) {
++        return QuantizationBindings::quantize_f32_to_u16(src, inv_scale, zp, py::none()); });
++    m.def("quantize_f32_to_u16", [](py::array src, float32_t inv_scale, float32_t zp, py::array out) {
++        return QuantizationBindings::quantize_f32_to_u16(src, inv_scale, zp, out); });
++    m.def("dequantize_u8_to_f32", [](py::array src, float32_t scale, float32_t zp) {
++        return QuantizationBindings::dequantize_u8_to_f32(src, scale, zp, py::none()); });
++    m.def("dequantize_u8_to_f32", [](py::array src, float32_t scale, float32_t zp, py::array out) {
++        return QuantizationBindings::dequantize_u8_to_f32(src, scale, zp, out); });
++    m.def("dequantize_u16_to_f32", [](py::array src, float32_t scale, float32_t zp) {
++        return QuantizationBindings::dequantize_u16_to_f32(src, scale, zp, py::none()); });
++    m.def("dequantize_u16_to_f32", [](py::array src, float32_t scale, float32_t zp, py::array out) {
++        return QuantizationBindings::dequantize_u16_to_f32(src, scale, zp, out); });
+ 
+     m.def("get_format_data_bytes", &HailoRTCommon::get_format_data_bytes);
+     m.def("get_dtype", &HailoRTBindingsCommon::get_dtype);
+--- a/hailort/libhailort/bindings/python/src/quantization_api.cpp
++++ b/hailort/libhailort/bindings/python/src/quantization_api.cpp
+@@ -13,6 +13,9 @@
+ #include "bindings_common.hpp"
+ 
+ #include <iostream>
++#include <cmath>
++#include <limits>
++#include <pybind11/gil.h>
+ 
+ namespace hailort
+ {
+@@ -131,9 +134,21 @@
+     }
+ }
+ 
++static void validate_quant_array(const py::array &arr, const char *name)
++{
++    if (!(arr.flags() & py::array::c_style)) {
++        throw py::value_error(std::string(name) + " must be C_CONTIGUOUS");
++    }
++}
++
+ void QuantizationBindings::dequantize_output_buffer_in_place(py::array dst_buffer, const hailo_format_type_t &src_dtype,
+     const hailo_format_type_t &dst_dtype, uint32_t shape_size, const hailo_quant_info_t &quant_info)
+ {
++    validate_quant_array(dst_buffer, "dst_buffer");
++    if (static_cast<size_t>(shape_size) > static_cast<size_t>(dst_buffer.size())) {
++        throw py::value_error("shape_size exceeds dst_buffer size");
++    }
++    py::gil_scoped_release nogil;
+     switch (src_dtype) {
+         case HAILO_FORMAT_TYPE_UINT8:
+             QuantizationBindings::dequantize_output_buffer_from_uint8_in_place(dst_buffer, dst_dtype, shape_size, quant_info);
+@@ -154,6 +169,13 @@
+ void QuantizationBindings::dequantize_output_buffer(py::array src_buffer, py::array dst_buffer, const hailo_format_type_t &src_dtype,
+     const hailo_format_type_t &dst_dtype, uint32_t shape_size, const hailo_quant_info_t &quant_info)
+ {
++    validate_quant_array(src_buffer, "src_buffer");
++    validate_quant_array(dst_buffer, "dst_buffer");
++    if (static_cast<size_t>(shape_size) > static_cast<size_t>(src_buffer.size()) ||
++        static_cast<size_t>(shape_size) > static_cast<size_t>(dst_buffer.size())) {
++        throw py::value_error("shape_size exceeds buffer size");
++    }
++    py::gil_scoped_release nogil;
+     switch (src_dtype) {
+         case HAILO_FORMAT_TYPE_UINT8:
+             QuantizationBindings::dequantize_output_buffer_from_uint8(src_buffer, dst_buffer, dst_dtype, shape_size, quant_info);
+@@ -228,6 +250,13 @@
+ void QuantizationBindings::quantize_input_buffer(py::array src_buffer, py::array dst_buffer, const hailo_format_type_t &src_dtype,
+     const hailo_format_type_t &dst_dtype, uint32_t shape_size, const hailo_quant_info_t &quant_info)
+ {
++    validate_quant_array(src_buffer, "src_buffer");
++    validate_quant_array(dst_buffer, "dst_buffer");
++    if (static_cast<size_t>(shape_size) > static_cast<size_t>(src_buffer.size()) ||
++        static_cast<size_t>(shape_size) > static_cast<size_t>(dst_buffer.size())) {
++        throw py::value_error("shape_size exceeds buffer size");
++    }
++    py::gil_scoped_release nogil;
+     switch (src_dtype) {
+         case HAILO_FORMAT_TYPE_UINT8:
+             QuantizationBindings::quantize_input_buffer_from_uint8(src_buffer, dst_buffer, dst_dtype, shape_size, quant_info);
+@@ -250,4 +279,274 @@
+     return Quantization::is_qp_valid(quant_info);
+ }
+ 
++// P7 (DEEP-AUDIT) ---------------------------------------------------------------------
++// One-pass affine quantize / dequantize. The numpy path in ugen300 does 6-7 passes over the
++// tensor plus temporaries; here: 1 read pass + 1 write pass, 0 allocation when `out` is given.
++#if defined(_M_X64) || defined(__x86_64__)
++#define UGEN_SIMD_X86 1
++#if defined(_MSC_VER)
++#include <intrin.h>
++#else
++#include <cpuid.h>
++#endif
++#include <immintrin.h>
++#if defined(__GNUC__) || defined(__clang__)
++#define UGEN_AVX2_TARGET __attribute__((target("avx2")))
++#else
++#define UGEN_AVX2_TARGET
++#endif
++#endif
++
++namespace {
++
++bool cpu_has_avx2()
++{
++#if defined(UGEN_SIMD_X86)
++#if defined(__GNUC__) || defined(__clang__)
++    // C3 (FULL-AUDIT): avoids GCC target-specific _xgetbv() mismatch without -mxsave
++    return __builtin_cpu_supports("avx2");
++#else
++    static const bool has = []() {
++        unsigned int regs[4] = {0, 0, 0, 0};
++        __cpuid(reinterpret_cast<int *>(regs), 1);
++        const bool osxsave = (regs[2] & (1u << 27)) != 0;
++        const bool avx = (regs[2] & (1u << 28)) != 0;
++        if (!osxsave || !avx) {
++            return false;
++        }
++        if ((_xgetbv(0) & 0x06) != 0x06) { // XMM + YMM state enabled by the OS
++            return false;
++        }
++        __cpuidex(reinterpret_cast<int *>(regs), 7, 0);
++        return (regs[1] & (1u << 5)) != 0;
++    }();
++    return has;
++#endif
++#else
++    return false;
++#endif
++}
++
++template <typename DstT>
++inline DstT quantize_scalar(float32_t x, float32_t inv_scale, float32_t zp)
++{
++    // same two roundings as numpy (x *= inv; x += zp) then rint (round-half-even, like cvtps)
++    const float32_t q = std::nearbyint((x * inv_scale) + zp);
++    constexpr float32_t lo = 0.0f;
++    constexpr float32_t hi = static_cast<float32_t>(std::numeric_limits<DstT>::max());
++    return static_cast<DstT>(q < lo ? lo : (q > hi ? hi : q));
++}
++
++template <typename DstT>
++void quantize_f32_scalar(const float32_t *src, DstT *dst, size_t n, float32_t inv_scale, float32_t zp)
++{
++    for (size_t i = 0; i < n; i++) {
++        dst[i] = quantize_scalar<DstT>(src[i], inv_scale, zp);
++    }
++}
++
++inline float32_t dequantize_scalar_u8(uint8_t x, float32_t scale, float32_t zp)
++{
++    return (static_cast<float32_t>(x) - zp) * scale; // same two roundings as numpy (-= then *=)
++}
++
++inline float32_t dequantize_scalar_u16(uint16_t x, float32_t scale, float32_t zp)
++{
++    return (static_cast<float32_t>(x) - zp) * scale;
++}
++
++void dequantize_u8_scalar(const uint8_t *src, float32_t *dst, size_t n, float32_t scale, float32_t zp)
++{
++    for (size_t i = 0; i < n; i++) {
++        dst[i] = dequantize_scalar_u8(src[i], scale, zp);
++    }
++}
++
++void dequantize_u16_scalar(const uint16_t *src, float32_t *dst, size_t n, float32_t scale, float32_t zp)
++{
++    for (size_t i = 0; i < n; i++) {
++        dst[i] = dequantize_scalar_u16(src[i], scale, zp);
++    }
++}
++
++#if defined(UGEN_SIMD_X86)
++// 16 floats -> 16 packed integers in the low lane (saturating, round-half-even)
++UGEN_AVX2_TARGET inline __m128i quantize_16_f32(const float32_t *src, float32_t inv_scale, float32_t zp)
++{
++    const __m256 vinv = _mm256_set1_ps(inv_scale);
++    const __m256 vzp = _mm256_set1_ps(zp);
++    const __m256 a = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src), vinv), vzp);       // no FMA: 2 roundings
++    const __m256 b = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src + 8), vinv), vzp);
++    const __m256i ia = _mm256_cvtps_epi32(a);   // MXCSR round-to-nearest-even == np.rint
++    const __m256i ib = _mm256_cvtps_epi32(b);
++    const __m256i p16 = _mm256_packs_epi32(ia, ib);      // dwords: [a0-3 | b0-3 | a0-3 | b0-3] [a4-7 | b4-7 | ...]
++    const __m256i p8 = _mm256_packus_epi16(p16, p16);   // bytes grouped the same way, u8-saturated
++    // dword order a0-3, a4-7, b0-3, b4-7 == 16 consecutive outputs in the low lane
++    return _mm256_castsi256_si128(_mm256_permutevar8x32_epi32(p8, _mm256_setr_epi32(0, 4, 1, 5, 0, 0, 0, 0)));
++}
++
++UGEN_AVX2_TARGET void quantize_f32_u8_avx2(const float32_t *src, uint8_t *dst, size_t n, float32_t inv_scale, float32_t zp)
++{
++    size_t i = 0;
++    for (; (i + 16) <= n; i += 16) {
++        _mm_storeu_si128(reinterpret_cast<__m128i *>(dst + i), quantize_16_f32(src + i, inv_scale, zp));
++    }
++    for (; i < n; i++) {
++        dst[i] = quantize_scalar<uint8_t>(src[i], inv_scale, zp);
++    }
++}
++
++UGEN_AVX2_TARGET void quantize_f32_u16_avx2(const float32_t *src, uint16_t *dst, size_t n, float32_t inv_scale, float32_t zp)
++{
++    const __m256 vinv = _mm256_set1_ps(inv_scale);
++    const __m256 vzp = _mm256_set1_ps(zp);
++    size_t i = 0;
++    for (; (i + 8) <= n; i += 8) {
++        const __m256 a = _mm256_add_ps(_mm256_mul_ps(_mm256_loadu_ps(src + i), vinv), vzp);
++        const __m256i p16 = _mm256_packus_epi32(_mm256_cvtps_epi32(a), _mm256_cvtps_epi32(a)); // u16 saturate
++        // 64-bit chunks: [a0-3 | a0-3 | a4-7 | a4-7] -> low lane = 8 consecutive u16
++        const __m256i ordered = _mm256_permute4x64_epi64(p16, _MM_SHUFFLE(0, 0, 2, 0));
++        _mm_storeu_si128(reinterpret_cast<__m128i *>(dst + i), _mm256_castsi256_si128(ordered));
++    }
++    for (; i < n; i++) {
++        dst[i] = quantize_scalar<uint16_t>(src[i], inv_scale, zp);
++    }
++}
++
++UGEN_AVX2_TARGET void dequantize_u8_f32_avx2(const uint8_t *src, float32_t *dst, size_t n, float32_t scale, float32_t zp)
++{
++    const __m256 vscale = _mm256_set1_ps(scale);
++    const __m256 vzp = _mm256_set1_ps(zp);
++    size_t i = 0;
++    for (; (i + 8) <= n; i += 8) {
++        const __m256i x = _mm256_cvtepu8_epi32(_mm_loadl_epi64(reinterpret_cast<const __m128i *>(src + i)));
++        const __m256 f = _mm256_sub_ps(_mm256_cvtepi32_ps(x), vzp);
++        _mm256_storeu_ps(dst + i, _mm256_mul_ps(f, vscale));
++    }
++    for (; i < n; i++) {
++        dst[i] = dequantize_scalar_u8(src[i], scale, zp);
++    }
++}
++
++UGEN_AVX2_TARGET void dequantize_u16_f32_avx2(const uint16_t *src, float32_t *dst, size_t n, float32_t scale, float32_t zp)
++{
++    const __m256 vscale = _mm256_set1_ps(scale);
++    const __m256 vzp = _mm256_set1_ps(zp);
++    size_t i = 0;
++    for (; (i + 8) <= n; i += 8) {
++        const __m256i x = _mm256_cvtepu16_epi32(_mm_loadu_si128(reinterpret_cast<const __m128i *>(src + i)));
++        const __m256 f = _mm256_sub_ps(_mm256_cvtepi32_ps(x), vzp);
++        _mm256_storeu_ps(dst + i, _mm256_mul_ps(f, vscale));
++    }
++    for (; i < n; i++) {
++        dst[i] = dequantize_scalar_u16(src[i], scale, zp);
++    }
++}
++#endif // UGEN_SIMD_X86
++
++void require_c_f32(const py::array &arr, const char *name)
++{
++    if (!((arr.flags() & py::array::c_style) && (arr.dtype().kind() == 'f') && (arr.dtype().itemsize() == 4))) {
++        throw py::value_error(std::string(name) + " must be a C-contiguous float32 array");
++    }
++}
++
++void require_c_int_out(py::array &arr, const char *name, char kind)
++{
++    if (!arr.writeable() || !(arr.flags() & py::array::c_style) || (arr.dtype().kind() != kind)) {
++        throw py::value_error(std::string(name) + " must be a writable C-contiguous array of the expected integer type");
++    }
++}
++
++py::array make_or_check_out(py::object out, py::array src, py::dtype dt)
++{
++    if (out.is_none()) {
++        return py::array(dt, std::vector<Py_intptr_t>(src.shape(), src.shape() + src.ndim()), nullptr);
++    }
++    py::array arr = out.cast<py::array>();
++    if (!arr.writeable() || !(arr.flags() & py::array::c_style) || !arr.dtype().is(dt) ||
++        (static_cast<size_t>(arr.size()) < static_cast<size_t>(src.size()))) {
++        throw py::value_error("out must be a writable C-contiguous array with the expected dtype and >= src.size() elements");
++    }
++    return arr;
++}
++
++} // namespace
++
++py::array QuantizationBindings::quantize_f32_to_u8(py::array src_f32, float32_t inv_scale, float32_t zp, py::object out)
++{
++    require_c_f32(src_f32, "src_f32");
++    py::array dst = make_or_check_out(out, src_f32, py::dtype::of<uint8_t>());
++    const auto *src = static_cast<const float32_t *>(src_f32.data());
++    auto *d = static_cast<uint8_t *>(dst.mutable_data());
++    const size_t n = static_cast<size_t>(src_f32.size());
++    py::gil_scoped_release nogil;
++#if defined(UGEN_SIMD_X86)
++    if (cpu_has_avx2()) {
++        quantize_f32_u8_avx2(src, d, n, inv_scale, zp);
++        return dst;
++    }
++#endif
++    quantize_f32_scalar(src, d, n, inv_scale, zp);
++    return dst;
++}
++
++py::array QuantizationBindings::quantize_f32_to_u16(py::array src_f32, float32_t inv_scale, float32_t zp, py::object out)
++{
++    require_c_f32(src_f32, "src_f32");
++    py::array dst = make_or_check_out(out, src_f32, py::dtype::of<uint16_t>());
++    const auto *src = static_cast<const float32_t *>(src_f32.data());
++    auto *d = static_cast<uint16_t *>(dst.mutable_data());
++    const size_t n = static_cast<size_t>(src_f32.size());
++    py::gil_scoped_release nogil;
++#if defined(UGEN_SIMD_X86)
++    if (cpu_has_avx2()) {
++        quantize_f32_u16_avx2(src, d, n, inv_scale, zp);
++        return dst;
++    }
++#endif
++    quantize_f32_scalar(src, d, n, inv_scale, zp);
++    return dst;
++}
++
++py::array QuantizationBindings::dequantize_u8_to_f32(py::array src_u8, float32_t scale, float32_t zp, py::object out)
++{
++    if (!((src_u8.flags() & py::array::c_style) && (src_u8.dtype().kind() == 'u') && (src_u8.dtype().itemsize() == 1))) {
++        throw py::value_error("src_u8 must be a C-contiguous uint8 array");
++    }
++    py::array dst = make_or_check_out(out, src_u8, py::dtype::of<float32_t>());
++    const auto *src = static_cast<const uint8_t *>(src_u8.data());
++    auto *d = static_cast<float32_t *>(dst.mutable_data());
++    const size_t n = static_cast<size_t>(src_u8.size());
++    py::gil_scoped_release nogil;
++#if defined(UGEN_SIMD_X86)
++    if (cpu_has_avx2()) {
++        dequantize_u8_f32_avx2(src, d, n, scale, zp);
++        return dst;
++    }
++#endif
++    dequantize_u8_scalar(src, d, n, scale, zp);
++    return dst;
++}
++
++py::array QuantizationBindings::dequantize_u16_to_f32(py::array src_u16, float32_t scale, float32_t zp, py::object out)
++{
++    if (!((src_u16.flags() & py::array::c_style) && (src_u16.dtype().kind() == 'u') && (src_u16.dtype().itemsize() == 2))) {
++        throw py::value_error("src_u16 must be a C-contiguous uint16 array");
++    }
++    py::array dst = make_or_check_out(out, src_u16, py::dtype::of<float32_t>());
++    const auto *src = static_cast<const uint16_t *>(src_u16.data());
++    auto *d = static_cast<float32_t *>(dst.mutable_data());
++    const size_t n = static_cast<size_t>(src_u16.size());
++    py::gil_scoped_release nogil;
++#if defined(UGEN_SIMD_X86)
++    if (cpu_has_avx2()) {
++        dequantize_u16_f32_avx2(src, d, n, scale, zp);
++        return dst;
++    }
++#endif
++    dequantize_u16_scalar(src, d, n, scale, zp);
++    return dst;
++}
++
+ } /* namespace hailort */
+--- a/hailort/libhailort/bindings/python/src/quantization_api.hpp
++++ b/hailort/libhailort/bindings/python/src/quantization_api.hpp
+@@ -31,6 +31,17 @@
+     static void dequantize_output_buffer(py::array src_buffer, py::array dst_buffer, const hailo_format_type_t &src_dtype,
+         const hailo_format_type_t &dst_dtype, uint32_t shape_size, const hailo_quant_info_t &quant_info);
+     static bool is_qp_valid(const hailo_quant_info_t &quant_info);
++
++    // P7 (DEEP-AUDIT): one-pass affine quantize / dequantize primitives (AVX2 with runtime
++    // dispatch, scalar fallback elsewhere), nogil, optional preallocated `out`.
++    //   quantize:   dst = saturate_u8/u16(rint(x * inv_scale + zp))   - two roundings like the
++    //               numpy `*=` / `+=` / rint / clip path -> bit-identical values
++    //   dequantize: dst = (x - zp) * scale
++    static py::array quantize_f32_to_u8(py::array src_f32, float32_t inv_scale, float32_t zp, py::object out);
++    static py::array quantize_f32_to_u16(py::array src_f32, float32_t inv_scale, float32_t zp, py::object out);
++    static py::array dequantize_u8_to_f32(py::array src_u8, float32_t scale, float32_t zp, py::object out);
++    static py::array dequantize_u16_to_f32(py::array src_u16, float32_t scale, float32_t zp, py::object out);
++
+ private:
+     static void dequantize_output_buffer_from_uint8(py::array src_buffer, py::array dst_buffer,
+         const hailo_format_type_t &dst_dtype, uint32_t shape_size, const hailo_quant_info_t &quant_info);
+--- a/hailort/libhailort/bindings/python/src/session_api.cpp
++++ b/hailort/libhailort/bindings/python/src/session_api.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "session_api.hpp"
+ #include "bindings_common.hpp"
++#include <pybind11/gil.h> // R10: gil_scoped_release on socket round trips
+ #include "hailo/hailort.h"
+ #include "hailo/hailo_session.hpp"
+ 
+@@ -25,26 +26,43 @@
+ 
+ void SessionWrapper::write(const py::bytes &input_data)
+ {
+-    // First we send the buffer's size. Then the buffer itself.
+-	uint64_t size_to_write = py::len(input_data);
+-    auto status = m_session->write(reinterpret_cast<const uint8_t*>(&size_to_write), sizeof(size_to_write));
+-    VALIDATE_STATUS(status);
+-
+-    py::buffer_info info(py::buffer(input_data).request());
+-    status = m_session->write(reinterpret_cast<uint8_t*>(info.ptr), info.size);
++    // C2 (FULL-AUDIT): request Python buffer info WITH the GIL held, then release only for I/O.
++    py::buffer_info info(py::buffer(input_data).request(false));
++    uint64_t size_to_write = static_cast<uint64_t>(info.size) * static_cast<uint64_t>(info.itemsize);
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil;
++        status = m_session->write(reinterpret_cast<const uint8_t*>(&size_to_write), sizeof(size_to_write));
++        if (HAILO_SUCCESS == status) {
++            status = m_session->write(reinterpret_cast<const uint8_t*>(info.ptr), static_cast<size_t>(size_to_write));
++        }
++    }
+     VALIDATE_STATUS(status);
+ }
+ 
+ py::bytes SessionWrapper::read()
+ {
+-	uint64_t size_to_read;
+-	auto status = m_session->read(reinterpret_cast<uint8_t*>(&size_to_read), sizeof(size_to_read));
+-    VALIDATE_STATUS(status);
+-
+-    auto buffer = Buffer::create(size_to_read, BufferStorageParams::create_dma());
+-    VALIDATE_EXPECTED(buffer);
+-
+-    status = m_session->read(const_cast<uint8_t*>(reinterpret_cast<const uint8_t*>(buffer->data())), buffer->size());
++    // R10/C2 (FULL-AUDIT): release the GIL ONLY around the blocking I/O and allocation;
++    // build py::bytes AFTER re-acquiring the GIL (no double gil_scoped_release).
++    uint64_t size_to_read = 0;
++    hailo_status status;
++    BufferPtr buffer;
++    {
++        py::gil_scoped_release nogil;
++        status = m_session->read(reinterpret_cast<uint8_t*>(&size_to_read), sizeof(size_to_read));
++        VALIDATE_STATUS(status);
++
++        constexpr uint64_t MAX_SESSION_READ_BYTES = 1ull << 30; // 1 GiB
++        if (size_to_read > MAX_SESSION_READ_BYTES) {
++            throw HailoRTCustomException("Session.read: size prefix " + std::to_string(size_to_read) +
++                " exceeds the 1 GiB cap (corrupt stream?)");
++        }
++
++        auto buffer_expected = Buffer::create_shared(size_to_read, BufferStorageParams::create_dma());
++        VALIDATE_EXPECTED(buffer_expected);
++        buffer = buffer_expected.release();
++        status = m_session->read(buffer->data(), buffer->size());
++    }
+     VALIDATE_STATUS(status);
+ 
+     return py::bytes(buffer->as_pointer<char>(), buffer->size());
+@@ -57,11 +75,12 @@
+ 
+ void SessionWrapper::bind(py::module &m)
+ {
++    // R10/C2 (FULL-AUDIT): write/read release the GIL internally around libhailort I/O only.
+     py::class_<SessionWrapper, SessionWrapperPtr>(m, "Session")
+-        .def("connect", &SessionWrapper::connect)
++        .def("connect", &SessionWrapper::connect, py::call_guard<py::gil_scoped_release>())
+         .def("write", &SessionWrapper::write)
+         .def("read", &SessionWrapper::read)
+-        .def("close", &SessionWrapper::close)
++        .def("close", &SessionWrapper::close, py::call_guard<py::gil_scoped_release>())
+         ;
+ }
+ 
+@@ -88,7 +107,7 @@
+ {
+     py::class_<SessionListenerWrapper, SessionListenerWrapperPtr>(m, "SessionListener")
+         .def("create", &SessionListenerWrapper::create)
+-        .def("accept", &SessionListenerWrapper::accept)
++        .def("accept", &SessionListenerWrapper::accept, py::call_guard<py::gil_scoped_release>())
+         ;
+ }
+ 
+--- a/hailort/libhailort/bindings/python/src/speech2text_api.cpp
++++ b/hailort/libhailort/bindings/python/src/speech2text_api.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "speech2text_api.hpp"
+ #include "bindings_common.hpp"
++#include <pybind11/gil.h>
+ 
+ using namespace hailort;
+ 
+@@ -30,20 +31,24 @@
+ std::string Speech2TextWrapper::generate_all_text(py::array audio_data,
+     const genai::Speech2TextGeneratorParams &generator_params, uint32_t timeout_ms)
+ {
++    VALIDATE_NOT_NULL(m_speech2text, HAILO_INVALID_OPERATION);
+     // Convert numpy array to MemoryView
+     auto buffer_info = audio_data.request();
+     if (buffer_info.ndim != 1) {
+         throw std::invalid_argument("Audio data must be 1-dimensional");
+     }
+ 
+-    // Ensure the data is contiguous
+-    if (!py::array_t<float32_t>::check_(audio_data)) {
+-        throw std::invalid_argument("Audio data must be float32 type");
++    // Ensure the data is float32 and C-contiguous (R3, DEEP-AUDIT)
++    if (!py::array_t<float32_t>::check_(audio_data) || !(audio_data.flags() & py::array::c_style)) {
++        throw std::invalid_argument("Audio data must be C-contiguous float32");
+     }
+ 
+     auto audio_buffer = hailort::MemoryView(audio_data.mutable_data(), static_cast<size_t>(audio_data.nbytes()));
+ 
+-    auto expected_result = m_speech2text->generate_all_text(audio_buffer, generator_params, std::chrono::milliseconds(timeout_ms));
++    auto expected_result = [&]() {
++        py::gil_scoped_release nogil;
++        return m_speech2text->generate_all_text(audio_buffer, generator_params, std::chrono::milliseconds(timeout_ms));
++    }();
+     VALIDATE_EXPECTED(expected_result);
+     return expected_result.release();
+ }
+@@ -51,21 +56,25 @@
+ std::vector<genai::Speech2Text::SegmentInfo> Speech2TextWrapper::generate_all_segments(
+     py::array audio_data, const genai::Speech2TextGeneratorParams &generator_params, uint32_t timeout_ms)
+ {
++    VALIDATE_NOT_NULL(m_speech2text, HAILO_INVALID_OPERATION);
+     // Convert numpy array to MemoryView
+     auto buffer_info = audio_data.request();
+     if (buffer_info.ndim != 1) {
+         throw std::invalid_argument("Audio data must be 1-dimensional");
+     }
+ 
+-    // Ensure the data is contiguous
+-    if (!py::array_t<float32_t>::check_(audio_data)) {
+-        throw std::invalid_argument("Audio data must be float32 type");
++    // Ensure the data is float32 and C-contiguous (R3, DEEP-AUDIT)
++    if (!py::array_t<float32_t>::check_(audio_data) || !(audio_data.flags() & py::array::c_style)) {
++        throw std::invalid_argument("Audio data must be C-contiguous float32");
+     }
+ 
+     auto audio_buffer = hailort::MemoryView(audio_data.mutable_data(), static_cast<size_t>(audio_data.nbytes()));
+ 
+-    auto expected_result = m_speech2text->generate_all_segments(audio_buffer, generator_params,
+-        std::chrono::milliseconds(timeout_ms));
++    auto expected_result = [&]() {
++        py::gil_scoped_release nogil;
++        return m_speech2text->generate_all_segments(audio_buffer, generator_params,
++            std::chrono::milliseconds(timeout_ms));
++    }();
+     VALIDATE_EXPECTED(expected_result);
+     return expected_result.release();
+ }
+@@ -126,7 +135,7 @@
+ 
+     // Bind Speech2TextWrapper
+     py::class_<Speech2TextWrapper, std::shared_ptr<Speech2TextWrapper>>(m, "Speech2Text")
+-        .def_static("create", &Speech2TextWrapper::create)
++        .def_static("create", &Speech2TextWrapper::create, py::call_guard<py::gil_scoped_release>())
+         .def("generate_all_text", &Speech2TextWrapper::generate_all_text)
+         .def("generate_all_segments", &Speech2TextWrapper::generate_all_segments)
+         .def("tokenize", &Speech2TextWrapper::tokenize)
+--- a/hailort/libhailort/bindings/python/src/vdevice_api.hpp
++++ b/hailort/libhailort/bindings/python/src/vdevice_api.hpp
+@@ -21,6 +21,7 @@
+ 
+ #include <iostream>
+ #include <memory>
++#include <tuple>
+ #include <pybind11/pybind11.h>
+ #include <pybind11/numpy.h>
+ #include <pybind11/detail/common.h>
+@@ -98,7 +99,10 @@
+         })
+ #endif
+     {
+-        auto vdevice_expected = VDevice::create_shared(params);
++        auto vdevice_expected = [&]() -> Expected<std::shared_ptr<VDevice>> {
++            py::gil_scoped_release nogil;
++            return VDevice::create_shared(params);
++        }();
+         VALIDATE_EXPECTED(vdevice_expected);
+ 
+         m_vdevice = vdevice_expected.release();
+@@ -116,7 +120,10 @@
+     py::list configure(const HefWrapper &hef,
+         const NetworkGroupsParamsMap &configure_params={})
+     {
+-        auto network_groups = m_vdevice->configure(*hef.hef_ptr(), configure_params);
++        auto network_groups = [&]() -> Expected<ConfiguredNetworkGroupVector> {
++            py::gil_scoped_release nogil;
++            return m_vdevice->configure(*hef.hef_ptr(), configure_params);
++        }();
+         VALIDATE_EXPECTED(network_groups);
+ 
+         py::list results;
+@@ -141,6 +148,50 @@
+     InferModelWrapper create_infer_model_from_file(const std::string &hef_path, const std::string &network_name);
+     InferModelWrapper create_infer_model_from_buffer(const py::bytes &buffer, const std::string &network_name);
+ 
++    // P11 (DEEP-AUDIT): vdevice.hpp recommends pre-mapping reused async buffers. The status is
++    // returned as an int (not thrown) so a probe can tell HAILO_NOT_IMPLEMENTED from a real
++    // failure. 0 = HAILO_SUCCESS. direction: 0 = H2D (inputs), 1 = D2H (outputs), 2 = BOTH.
++    int dma_map_probe(py::array buffer, int direction)
++    {
++        const nogil_shared_ptr<VDevice> vdevice(m_vdevice);
++        VALIDATE_NOT_NULL(vdevice.get(), HAILO_INVALID_OPERATION);
++        py::buffer_info info = py::buffer(buffer).request(false);
++        const size_t nbytes = static_cast<size_t>(info.size) * static_cast<size_t>(info.itemsize);
++        const auto dir = static_cast<hailo_dma_buffer_direction_t>(direction);
++        hailo_status status;
++        {
++            py::gil_scoped_release nogil;
++            status = vdevice->dma_map(info.ptr, nbytes, dir);
++        }
++        if (HAILO_SUCCESS == status) {
++            m_dma_mapped.emplace_back(info.ptr, nbytes, dir);
++        }
++        return static_cast<int>(status);
++    }
++
++    int dma_unmap_probe(py::array buffer, int direction)
++    {
++        const nogil_shared_ptr<VDevice> vdevice(m_vdevice);
++        VALIDATE_NOT_NULL(vdevice.get(), HAILO_INVALID_OPERATION);
++        py::buffer_info info = py::buffer(buffer).request(false);
++        const size_t nbytes = static_cast<size_t>(info.size) * static_cast<size_t>(info.itemsize);
++        const auto dir = static_cast<hailo_dma_buffer_direction_t>(direction);
++        hailo_status status;
++        {
++            py::gil_scoped_release nogil;
++            status = vdevice->dma_unmap(info.ptr, nbytes, dir);
++        }
++        if (HAILO_SUCCESS == status) {
++            for (auto it = m_dma_mapped.begin(); it != m_dma_mapped.end(); ++it) {
++                if ((std::get<0>(*it) == info.ptr) && (std::get<1>(*it) == nbytes) && (std::get<2>(*it) == dir)) {
++                    m_dma_mapped.erase(it);
++                    break;
++                }
++            }
++        }
++        return static_cast<int>(status);
++    }
++
+     static void bind(py::module &m)
+     {
+         py::class_<VDeviceWrapper, VDeviceWrapperPtr>(m, "VDevice")
+@@ -153,11 +204,14 @@
+             .def("release", &VDeviceWrapper::release)
+             .def("create_infer_model_from_file", &VDeviceWrapper::create_infer_model_from_file)
+             .def("create_infer_model_from_buffer", &VDeviceWrapper::create_infer_model_from_buffer)
++            .def("dma_map_probe", &VDeviceWrapper::dma_map_probe)
++            .def("dma_unmap_probe", &VDeviceWrapper::dma_unmap_probe)
+             ;
+     }
+ 
+ private:
+     std::shared_ptr<VDevice> m_vdevice;
++    std::vector<std::tuple<void *, size_t, hailo_dma_buffer_direction_t>> m_dma_mapped;
+ 
+     // Keeping the network groups object alive.
+     // The ConfiguredNetworkGroupWrapper holds a weak_ptr to the ConfiguredNetworkGroup since it is released by the
+--- a/hailort/libhailort/bindings/python/src/vlm_api.cpp
++++ b/hailort/libhailort/bindings/python/src/vlm_api.cpp
+@@ -9,6 +9,7 @@
+ 
+ #include "vlm_api.hpp"
+ #include "bindings_common.hpp"
++#include <pybind11/gil.h>
+ 
+ using namespace hailort;
+ namespace py = pybind11;
+@@ -18,6 +19,9 @@
+     std::vector<MemoryView> views;
+     views.reserve(arrays.size());
+     for (auto &arr : arrays) {
++        if (!(arr.flags() & py::array::c_style)) {
++            throw py::value_error("VLM input frame/embedding array must be C_CONTIGUOUS");
++        }
+         views.emplace_back(MemoryView(arr.mutable_data(), static_cast<size_t>(arr.nbytes())));
+     }
+     return views;
+@@ -39,7 +43,11 @@
+ 
+ genai::LLMGeneratorParams VLMWrapper::create_generator_params()
+ {
+-    auto params = m_vlm->create_generator_params();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto params = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->create_generator_params();
++    }();
+     VALIDATE_EXPECTED(params);
+     return params.release();
+ }
+@@ -48,119 +56,227 @@
+     const std::vector<std::string> &messages_json_strings, std::vector<py::array> &input_frames,
+     std::vector<std::vector<py::array>> &input_videos)
+ {
+-    auto generator = m_vlm->create_generator(params);
+-    VALIDATE_EXPECTED(generator);
+-
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
+     std::vector<std::vector<MemoryView>> input_videos_views;
+     input_videos_views.reserve(input_videos.size());
+     for (auto &video : input_videos) {
+         input_videos_views.emplace_back(arrays_to_memory_views(video));
+     }
+-    auto completion = generator->generate(messages_json_strings, arrays_to_memory_views(input_frames), input_videos_views);
+-    VALIDATE_EXPECTED(completion);
+-    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(completion.release());
++    std::vector<MemoryView> input_frames_views = arrays_to_memory_views(input_frames);
++    auto expected_completion = [&]() -> Expected<genai::LLMGeneratorCompletion> {
++        py::gil_scoped_release nogil;
++        auto generator = m_vlm->create_generator(params);
++        if (!generator) {
++            return make_unexpected(generator.status());
++        }
++        return generator->generate(messages_json_strings, input_frames_views, input_videos_views);
++    }();
++    VALIDATE_EXPECTED(expected_completion);
++    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(expected_completion.release());
+     return std::make_shared<LLMGeneratorCompletionWrapper>(std::move(completion_ptr));
+ }
+ 
+ std::shared_ptr<LLMGeneratorCompletionWrapper> VLMWrapper::generate(const genai::LLMGeneratorParams &params,
+     const std::string &prompt, std::vector<py::array> &input_frames, std::vector<std::vector<py::array>> &input_videos)
+ {
+-    auto generator = m_vlm->create_generator(params);
+-    VALIDATE_EXPECTED(generator);
+-
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
+     std::vector<std::vector<MemoryView>> input_videos_views;
+     input_videos_views.reserve(input_videos.size());
+     for (auto &video : input_videos) {
+         input_videos_views.emplace_back(arrays_to_memory_views(video));
+     }
+-    auto completion = generator->generate(prompt, arrays_to_memory_views(input_frames), input_videos_views);
+-    VALIDATE_EXPECTED(completion);
+-    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(completion.release());
++    std::vector<MemoryView> input_frames_views = arrays_to_memory_views(input_frames);
++    auto expected_completion = [&]() -> Expected<genai::LLMGeneratorCompletion> {
++        py::gil_scoped_release nogil;
++        auto generator = m_vlm->create_generator(params);
++        if (!generator) {
++            return make_unexpected(generator.status());
++        }
++        return generator->generate(prompt, input_frames_views, input_videos_views);
++    }();
++    VALIDATE_EXPECTED(expected_completion);
++    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(expected_completion.release());
++    return std::make_shared<LLMGeneratorCompletionWrapper>(std::move(completion_ptr));
++}
++
++std::shared_ptr<LLMGeneratorCompletionWrapper> VLMWrapper::generate_from_embeddings(const genai::LLMGeneratorParams &params,
++    const std::vector<std::string> &messages_json_strings, std::vector<py::array> &image_embeddings,
++    std::vector<std::vector<py::array>> &video_embeddings)
++{
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
++    std::vector<std::vector<MemoryView>> video_emb_views;
++    video_emb_views.reserve(video_embeddings.size());
++    for (auto &video : video_embeddings) {
++        video_emb_views.emplace_back(arrays_to_memory_views(video));
++    }
++    std::vector<MemoryView> image_emb_views = arrays_to_memory_views(image_embeddings);
++    auto expected_completion = [&]() -> Expected<genai::LLMGeneratorCompletion> {
++        py::gil_scoped_release nogil;
++        return m_vlm->generate_from_embeddings(params, messages_json_strings, image_emb_views, video_emb_views);
++    }();
++    VALIDATE_EXPECTED(expected_completion);
++    auto completion_ptr = std::make_unique<genai::LLMGeneratorCompletion>(expected_completion.release());
+     return std::make_shared<LLMGeneratorCompletionWrapper>(std::move(completion_ptr));
+ }
+ 
+ std::vector<int> VLMWrapper::tokenize(const std::string &prompt)
+ {
+-    auto expected = m_vlm->tokenize(prompt);
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->tokenize(prompt);
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ size_t VLMWrapper::get_context_usage_size()
+ {
+-    auto count = m_vlm->get_context_usage_size();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto count = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->get_context_usage_size();
++    }();
+     VALIDATE_EXPECTED(count);
+     return count.release();
+ }
+ 
+ size_t VLMWrapper::max_context_capacity()
+ {
+-    auto capacity = m_vlm->max_context_capacity();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto capacity = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->max_context_capacity();
++    }();
+     VALIDATE_EXPECTED(capacity);
+     return capacity.release();
+ }
+ 
+ void VLMWrapper::clear_context()
+ {
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
+     VALIDATE_STATUS(m_vlm->clear_context());
+ }
+ 
+ std::string VLMWrapper::get_generation_recovery_sequence()
+ {
+-    auto expected = m_vlm->get_generation_recovery_sequence();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->get_generation_recovery_sequence();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ void VLMWrapper::set_generation_recovery_sequence(const std::string &sequence)
+ {
+-    VALIDATE_STATUS(m_vlm->set_generation_recovery_sequence(sequence));
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        status = m_vlm->set_generation_recovery_sequence(sequence);
++    }
++    VALIDATE_STATUS(status);
+ }
+ 
+ std::string VLMWrapper::prompt_template()
+ {
+-    auto expected = m_vlm->prompt_template();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->prompt_template();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ void VLMWrapper::set_stop_tokens(const std::vector<std::string> &stop_tokens)
+ {
+-    VALIDATE_STATUS(m_vlm->set_stop_tokens(stop_tokens));
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        status = m_vlm->set_stop_tokens(stop_tokens);
++    }
++    VALIDATE_STATUS(status);
+ }
+ 
+ std::vector<std::string> VLMWrapper::get_stop_tokens()
+ {
+-    auto expected = m_vlm->get_stop_tokens();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->get_stop_tokens();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+ void VLMWrapper::set_chat_template_kwargs(const std::string &chat_template_kwargs)
+ {
+-    VALIDATE_STATUS(m_vlm->set_chat_template_kwargs(chat_template_kwargs));
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    hailo_status status;
++    {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        status = m_vlm->set_chat_template_kwargs(chat_template_kwargs);
++    }
++    VALIDATE_STATUS(status);
+ }
+ 
+ std::string VLMWrapper::get_chat_template_kwargs()
+ {
+-    auto expected = m_vlm->get_chat_template_kwargs();
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION); // R8
++    auto expected = [&]() {
++        py::gil_scoped_release nogil; // R8: RPC without the GIL
++        return m_vlm->get_chat_template_kwargs();
++    }();
+     VALIDATE_EXPECTED(expected);
+     return expected.release();
+ }
+ 
+-std::vector<uint8_t> VLMWrapper::save_context()
++py::bytes VLMWrapper::save_context()
+ {
+-    auto expected = m_vlm->save_context();
+-    VALIDATE_EXPECTED(expected);
+-    auto buffer = expected.release();
+-    // TODO (HRT-19106): Avoid copying the data to the Python side
+-    return std::vector<uint8_t>(buffer->data(), buffer->data() + buffer->size());
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
++    BufferPtr buffer;
++    {
++        // G1/G3 (PERF_PLAN): port LLMWrapper fast path to VLM (~180 MB snapshots).
++        py::gil_scoped_release nogil;
++        auto expected = m_vlm->save_context();
++        VALIDATE_EXPECTED(expected);
++        buffer = expected.release();
++    }
++    return py::bytes(reinterpret_cast<const char*>(buffer->data()), buffer->size());
++}
++
++py::array VLMWrapper::save_context_buffer()
++{
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
++    BufferPtr buffer;
++    {
++        // P8 (DEEP-AUDIT): no py::bytes copy of the ~180 MB snapshot - a read-only numpy view
++        // keeps the BufferPtr alive (1x RAM instead of 2x, 0 memcpy).
++        py::gil_scoped_release nogil;
++        auto expected = m_vlm->save_context();
++        VALIDATE_EXPECTED(expected);
++        buffer = expected.release();
++    }
++    return readonly_array_from_buffer(std::move(buffer));
+ }
+ 
+-void VLMWrapper::load_context(const std::vector<uint8_t> &context)
++void VLMWrapper::load_context(py::buffer context)
+ {
+-    MemoryView context_view(const_cast<uint8_t*>(context.data()), context.size());
+-    VALIDATE_STATUS(m_vlm->load_context(context_view));
++    VALIDATE_NOT_NULL(m_vlm, HAILO_INVALID_OPERATION);
++    py::buffer_info info = context.request(false);
++    if (info.ndim > 1 || (info.ndim == 1 && info.strides[0] != info.itemsize)) {
++        throw py::value_error("context buffer must be 1-D C-contiguous");
++    }
++    const size_t nbytes = static_cast<size_t>(info.size) * static_cast<size_t>(info.itemsize);
++    MemoryView context_view(static_cast<uint8_t*>(info.ptr), nbytes);
++    {
++        py::gil_scoped_release nogil;
++        VALIDATE_STATUS(m_vlm->load_context(context_view));
++    }
+ }
+ 
+ uint32_t VLMWrapper::input_frame_size() const
+@@ -192,15 +308,16 @@
+ void VLMWrapper::bind(py::module &m)
+ {
+     py::class_<VLMWrapper, std::shared_ptr<VLMWrapper>>(m, "VLMWrapper")
+-        .def("create", &VLMWrapper::create)
++        .def("create", &VLMWrapper::create, py::call_guard<py::gil_scoped_release>())
+         .def("release", &VLMWrapper::release)
+         .def("create_generator_params", &VLMWrapper::create_generator_params)
+         .def("generate", static_cast<std::shared_ptr<LLMGeneratorCompletionWrapper>(VLMWrapper::*)(const genai::LLMGeneratorParams&,
+             const std::vector<std::string>&, std::vector<py::array>&, std::vector<std::vector<py::array>>&)>(&VLMWrapper::generate))
+         .def("generate", static_cast<std::shared_ptr<LLMGeneratorCompletionWrapper>(VLMWrapper::*)(const genai::LLMGeneratorParams&,
+             const std::string&, std::vector<py::array>&, std::vector<std::vector<py::array>>&)>(&VLMWrapper::generate))
++        .def("generate_from_embeddings", &VLMWrapper::generate_from_embeddings)
+         .def("tokenize", &VLMWrapper::tokenize)
+-        .def("clear_context", &VLMWrapper::clear_context)
++        .def("clear_context", &VLMWrapper::clear_context, py::call_guard<py::gil_scoped_release>())
+         .def("get_generation_recovery_sequence", &VLMWrapper::get_generation_recovery_sequence)
+         .def("set_generation_recovery_sequence", &VLMWrapper::set_generation_recovery_sequence)
+         .def("prompt_template", &VLMWrapper::prompt_template)
+@@ -209,6 +326,7 @@
+         .def("set_chat_template_kwargs", &VLMWrapper::set_chat_template_kwargs)
+         .def("get_chat_template_kwargs", &VLMWrapper::get_chat_template_kwargs)
+         .def("save_context", &VLMWrapper::save_context)
++        .def("save_context_buffer", &VLMWrapper::save_context_buffer)
+         .def("load_context", &VLMWrapper::load_context)
+         .def("input_frame_size", &VLMWrapper::input_frame_size)
+         .def("input_frame_shape", &VLMWrapper::input_frame_shape)
+--- a/hailort/libhailort/bindings/python/src/vlm_api.hpp
++++ b/hailort/libhailort/bindings/python/src/vlm_api.hpp
+@@ -38,6 +38,11 @@
+     std::shared_ptr<LLMGeneratorCompletionWrapper> generate(const genai::LLMGeneratorParams &params,
+         const std::string &prompt, std::vector<py::array> &input_frames, std::vector<std::vector<py::array>> &input_videos);
+ 
++    // L1 (DEEP-AUDIT): expose VLM::generate_from_embeddings from SDK 5.5.0
++    std::shared_ptr<LLMGeneratorCompletionWrapper> generate_from_embeddings(const genai::LLMGeneratorParams &params,
++        const std::vector<std::string> &messages_json_strings,
++        std::vector<py::array> &image_embeddings, std::vector<std::vector<py::array>> &video_embeddings);
++
+     // Misc controls
+     std::vector<int> tokenize(const std::string &prompt);
+     size_t get_context_usage_size();
+@@ -50,8 +55,9 @@
+     std::vector<std::string> get_stop_tokens();
+     void set_chat_template_kwargs(const std::string &chat_template_kwargs);
+     std::string get_chat_template_kwargs();
+-    std::vector<uint8_t> save_context();
+-    void load_context(const std::vector<uint8_t> &context);
++    py::bytes save_context();
++    py::array save_context_buffer(); // P8: zero-copy read-only uint8 view of the snapshot
++    void load_context(py::buffer context);
+ 
+     // Input frame metadata
+     uint32_t input_frame_size() const;
+--- a/hailort/libhailort/bindings/python/src/vstream_api.cpp
++++ b/hailort/libhailort/bindings/python/src/vstream_api.cpp
+@@ -13,6 +13,7 @@
+ #include "network_group_api.hpp"
+ 
+ #include <iostream>
++#include <pybind11/gil.h>
+ 
+ 
+ namespace hailort
+@@ -23,12 +24,17 @@
+     py::class_<InputVStream, std::shared_ptr<InputVStream>>(m, "InputVStream")
+     .def("send", [](InputVStream &self, py::array data)
+     {
+-        hailo_status status = self.write(
+-            MemoryView(const_cast<void*>(reinterpret_cast<const void*>(data.data())), data.nbytes()));
++        if (!(data.flags() & py::array::c_style)) {
++            throw py::value_error("InputVStream buffer must be C_CONTIGUOUS");
++        }
++        MemoryView view(const_cast<void*>(reinterpret_cast<const void*>(data.data())), data.nbytes());
++        py::gil_scoped_release nogil;
++        hailo_status status = self.write(view);
+         VALIDATE_STATUS(status);
+     })
+     .def("flush", [](InputVStream &self)
+     {
++        py::gil_scoped_release nogil;
+         hailo_status status = self.flush();
+         VALIDATE_STATUS(status);
+     })
+@@ -152,20 +158,22 @@
+     py::class_<OutputVStream, std::shared_ptr<OutputVStream>>(m, "OutputVStream")
+     .def("recv", [](OutputVStream &self)
+     {
+-        auto buffer = Buffer::create(self.get_frame_size());
+-        VALIDATE_STATUS(buffer.status());
+-
+-        hailo_status status = self.read(MemoryView(buffer->data(), buffer->size()));
++        auto buffer_exp = Buffer::create_shared(self.get_frame_size());
++        VALIDATE_EXPECTED(buffer_exp);
++        auto buffer = buffer_exp.release();
++
++        hailo_status status;
++        {
++            py::gil_scoped_release nogil;
++            status = self.read(MemoryView(buffer->data(), buffer->size()));
++        }
+         VALIDATE_STATUS(status);
+ 
+-        // Note: The ownership of the buffer is transferred to Python wrapped as a py::array.
+-        //       When the py::array isn't referenced anymore in Python and is destructed, the py::capsule's dtor
+-        //       is called too (and it deletes the raw buffer)
+-        auto unmanaged_addr_exp = buffer->release();
+-        VALIDATE_EXPECTED(unmanaged_addr_exp);
+-        const auto unmanaged_addr = unmanaged_addr_exp.release();
+-        return py::array(get_dtype(self), get_shape(self), unmanaged_addr,
+-            py::capsule(unmanaged_addr, [](void *p) { delete reinterpret_cast<uint8_t*>(p); }));
++        // R6 (DEEP-AUDIT): keep BufferPtr alive in the capsule so hailort::Buffer's own
++        // deleter runs instead of mismatched scalar `delete` on an array allocation.
++        auto *holder = new BufferPtr(buffer);
++        return py::array(get_dtype(self), get_shape(self), buffer->data(),
++            py::capsule(holder, [](void *p) { delete reinterpret_cast<BufferPtr*>(p); }));
+     })
+     .def("set_nms_score_threshold", [](OutputVStream &self, float32_t threshold)
+     {

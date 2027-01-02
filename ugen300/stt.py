@@ -36,12 +36,13 @@ def split_audio_smart(
                 chunks.append(seg)
             break
         best_cut = pos + max_n
-        best_e = float("inf")
-        for c in range(pos + min_n, pos + max_n - win, win):
-            e = float(np.mean(audio[c : c + win] ** 2))
-            if e < best_e:
-                best_e = e
-                best_cut = c + win // 2
+        span_start = pos + min_n
+        n_wins = (pos + max_n - win - span_start) // win + 1
+        if n_wins > 0:
+            block = audio[span_start : span_start + n_wins * win].reshape(n_wins, win)
+            energies = np.mean(block * block, axis=1)
+            best_i = int(np.argmin(energies))
+            best_cut = span_start + best_i * win + win // 2
         chunks.append(audio[pos:best_cut])
         pos = best_cut
     return chunks

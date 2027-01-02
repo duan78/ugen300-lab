@@ -4,11 +4,11 @@
   "n_docs": 20,
   "zero_pt": true,
   "torch_loaded": false,
-  "sync_ms": 594.7,
-  "async8_ms": 499.6,
-  "speedup": 1.19,
-  "ms_per_doc_sync": 29.73,
-  "ms_per_doc_async8": 24.98,
+  "sync_ms": 592.6,
+  "async8_ms": 500.2,
+  "speedup": 1.18,
+  "ms_per_doc_sync": 29.63,
+  "ms_per_doc_async8": 25.01,
   "top3_sync": [
     {
       "index": 0,
