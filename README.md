@@ -152,8 +152,8 @@ ugen300 serve --model Llama3.2-1B-Instruct --port 8470 --kv-dir _tmp/kv_cache
 | Freeing the GIL to speed up `abort()` | **no effect**: 201.0 ms direct = 201.1 ms threaded — the 200 ms is firmware/USB | `abort_latency_decomposed.json` |
 | Async depth beyond 8–16 (vision) / 8 (embedder) | flat: embedder **246–248 ch/s from depth 4 to 64**; vision plateaus at depth 8–16 | `embed_depth_sweep.json` · `async_pipeline.json` |
 | Interleaving Parakeet TDT decoder chains | **compute-bound**: 2-chain interleave saves 2.5 % (884 vs 907 ms), tokens identical → the 12.7× ceiling is real | `parakeet_tdt_interleave.json` |
-| Batched reranker HEF (b8/b4) | **DFC 5.5.0 parser crash** (`fused_standalone_ew_add`), reproducible on clean exports | `PERF_PLAN.md` §rerank |
-| In-place hot-swap via `LLM::set_model` | **does not exist**: `set_model` is a `LLMParams` constructor setter, not an `LLM` method — respawn stays the only swap path | `PERF_PLAN.md` §G2 |
+| Batched reranker HEF (b8/b4) | **DFC 5.5.0 parser crash** (`fused_standalone_ew_add`), reproducible on clean exports | `docs/UGEN300-AUDIT-5.md` |
+| In-place hot-swap via `LLM::set_model` | **does not exist**: `set_model` is a `LLMParams` constructor setter, not an `LLM` method — respawn stays the only swap path | `docs/UGEN300-AUDIT-5.md` |
 | Removing the `run_async` output memcpy via host DMA | gated by Hailo's open ticket **HRT-15167** ("HW requires output buffers to be mmap-ed") | `infer_model_api.cpp` L296-345 |
 | DFC 5.5.0 quantization-grade compile (LLM/Kokoro/Moonshine) | closed with 4+ datapoints (module cos collapses vs its own emulator) | [`FIRMWARE_AND_UNLOCK_ANALYSIS.md`](FIRMWARE_AND_UNLOCK_ANALYSIS.md) |
 
@@ -208,8 +208,7 @@ ugen300-lab/
 ├── repos/            # cloned ASUS ugen300-demos
 ├── notes/            # archives: status docs + reports/
 ├── MODEL_INVENTORY.md# full inventory incl. broken / hailo-8-only community HEFs
-├── PERF_PLAN.md      # binding/zero-copy/robustness plan — executed, with measured verdicts
-├── REMAINING_WORKSTREAMS.md # live roadmap: what is done (with numbers) and what is blocked
+├── docs/             # deep audits (PYHAILORT-5.5.0-DEEP-AUDIT, UGEN300-FULL-AUDIT, UGEN300-AUDIT-5), patches & guides
 └── JOURNAL.md        # full timeline of experiments
 ```
 
@@ -348,8 +347,9 @@ The `pnputil` restart is automated by `scripts/watchdog.py` (non-elevated `hailo
 
 ## Roadmap
 
-Live status with per-item numbers: **[`REMAINING_WORKSTREAMS.md`](REMAINING_WORKSTREAMS.md)** ·
-executed plan: **[`PERF_PLAN.md`](PERF_PLAN.md)** (binding/zero-copy/robustness — done, measured).
+Live status & audits: **[`docs/PYHAILORT-5.5.0-DEEP-AUDIT.md`](docs/PYHAILORT-5.5.0-DEEP-AUDIT.md)** ·
+**[`docs/UGEN300-FULL-AUDIT.md`](docs/UGEN300-FULL-AUDIT.md)** ·
+**[`docs/UGEN300-AUDIT-5.md`](docs/UGEN300-AUDIT-5.md)**.
 
 - **Awaiting decisions**: auto-restart USB without elevation (V7: scheduled task / SYSTEM service / manual replug) and boot services (P3) — one session each once picked.
 - **Box-side validations** (when the module returns to Ubuntu): vision-shard serving table K=1/2/4, `UGEN_ORT_THREADS=8` on the box CPU, `paddle_ocr_v6_small_detection.hef` copy (zoo URL re-download works).
