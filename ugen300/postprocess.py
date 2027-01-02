@@ -410,44 +410,77 @@ def _scrfd_anchors(in_h: int, in_w: int, s: int) -> np.ndarray:
 
 
 def decode_scrfd(outputs: dict, img_hw: tuple[int, int], input_hw: tuple[int, int],
-                 conf_thresh: float = 0.5, nms_iou: float = 0.4, max_faces: int = 20) -> list[dict]:
+                 conf_thresh: float = 0.5, nms_iou: float = 0.4, max_faces: int = 20,
+                 quant: dict[str, tuple[float, float]] | None = None) -> list[dict]:
     """scrfd_10g raw heads -> faces with 5 keypoints (original-image pixels).
 
-    outputs: {name: dequant float32 array}; per stride one (H, W, 2) score,
-    (H, W, 8) bbox and (H, W, 20) kps tensor. input_hw is the (H, W) canvas the
-    model saw, so coordinates are rescaled to img_hw.
+    outputs: {name: float32 or native uint8 array}; per stride one (H, W, 2) score,
+    (H, W, 8) bbox and (H, W, 20) kps tensor. When ``quant`` is passed, only anchors
+    surviving ``conf_thresh`` are dequantized (P4, zero full-tensor float conversion).
     """
     in_h, in_w = input_hw
-    layers = {}
+    layers: dict[tuple[int, str], tuple[str, np.ndarray]] = {}
     for name, a in outputs.items():
-        arr = np.asarray(a, dtype=np.float32)
+        arr = np.asarray(a)
         h, c = arr.shape[0], arr.shape[-1]
         kind = {2: "score", 8: "bbox", 20: "kps"}.get(int(c))
         if kind is not None:
-            layers[(in_h // h, kind)] = arr
+            layers[(in_h // h, kind)] = (name, arr)
     if not layers:
         raise ValueError(f"scrfd: no (score, bbox, kps) outputs recognised in {[(n, a.shape) for n, a in outputs.items()]}")
 
+    def _dq(nm: str, arr: np.ndarray) -> np.ndarray:
+        qp = quant.get(nm) if quant else None
+        if qp is not None and arr.dtype != np.float32:
+            return (arr.astype(np.float32) - np.float32(qp[1])) * np.float32(qp[0])
+        return np.asarray(arr, dtype=np.float32)
+
     strides_present = sorted({s for s, _ in layers}, reverse=True)
-    logits = any(float(layers[(s, "score")].min()) < 0 or float(layers[(s, "score")].max()) > 1
-                 for s in strides_present)
+    logits = False
+    for s in strides_present:
+        sc_nm, sc_raw = layers[(s, "score")]
+        cmin, cmax = float(sc_raw.min()), float(sc_raw.max())
+        qp = quant.get(sc_nm) if quant else None
+        if qp is not None and sc_raw.dtype != np.float32:
+            cmin = (cmin - qp[1]) * qp[0]
+            cmax = (cmax - qp[1]) * qp[0]
+        if cmin < 0.0 or cmax > 1.0:
+            logits = True
+            break
+
     boxes, scores, kpss = [], [], []
     for s in strides_present:
-        sc = layers[(s, "score")].reshape(-1)
-        if logits:
-            sc = _sigmoid(sc)
-        idx = np.where(sc >= conf_thresh)[0]
-        if idx.size == 0:
-            continue
+        sc_nm, sc_raw = layers[(s, "score")]
+        bb_nm, bb_raw = layers[(s, "bbox")]
+        kp_nm, kp_raw = layers[(s, "kps")]
+        sc_flat = sc_raw.reshape(-1)
+        qp = quant.get(sc_nm) if quant else None
+        if qp is not None and sc_raw.dtype != np.float32:
+            thr_f = float(np.log(max(1e-6, conf_thresh) / max(1e-6, 1.0 - conf_thresh))) if logits else conf_thresh
+            raw_thr = thr_f / qp[0] + qp[1]
+            idx = np.where(sc_flat >= raw_thr)[0]
+            if idx.size == 0:
+                continue
+            sc_k = _dq(sc_nm, sc_flat[idx])
+            if logits:
+                sc_k = _sigmoid(sc_k)
+        else:
+            sc_f = np.asarray(sc_flat, dtype=np.float32)
+            if logits:
+                sc_f = _sigmoid(sc_f)
+            idx = np.where(sc_f >= conf_thresh)[0]
+            if idx.size == 0:
+                continue
+            sc_k = sc_f[idx]
         ac = _scrfd_anchors(in_h, in_w, s)
-        bb = layers[(s, "bbox")].reshape(-1, 4) * s
-        kp = layers[(s, "kps")].reshape(-1, 5, 2) * s
+        bb = _dq(bb_nm, bb_raw.reshape(-1, 4)[idx]) * s
+        kp = _dq(kp_nm, kp_raw.reshape(-1, 5, 2)[idx]) * s
         a = ac[idx]
-        b = np.stack([a[:, 0] - bb[idx, 0], a[:, 1] - bb[idx, 1],
-                      a[:, 0] + bb[idx, 2], a[:, 1] + bb[idx, 3]], axis=1)
+        b = np.stack([a[:, 0] - bb[:, 0], a[:, 1] - bb[:, 1],
+                      a[:, 0] + bb[:, 2], a[:, 1] + bb[:, 3]], axis=1)
         boxes.append(b)
-        scores.append(sc[idx])
-        kpss.append(kp[idx] + a[:, None, :])
+        scores.append(sc_k)
+        kpss.append(kp + a[:, None, :])
     if not boxes:
         return []
     boxes = np.concatenate(boxes)
@@ -468,6 +501,27 @@ def decode_scrfd(outputs: dict, img_hw: tuple[int, int], input_hw: tuple[int, in
         })
     out.sort(key=lambda d: -(d["bbox"][2] - d["bbox"][0]) * (d["bbox"][3] - d["bbox"][1]))
     return out
+
+
+def ocr_deskew_crop(image: np.ndarray, quad: Sequence[Sequence[float]]) -> np.ndarray:
+    """Perspective-rectify a 4-point tilted text polygon for higher OCR recognition accuracy (X4)."""
+    import cv2
+
+    pts = np.asarray(quad, dtype=np.float32).reshape(4, 2)
+    # Order points: tl, tr, br, bl
+    s = pts.sum(axis=1)
+    diff = np.diff(pts, axis=1).reshape(-1)
+    tl, br = pts[int(np.argmin(s))], pts[int(np.argmax(s))]
+    tr, bl = pts[int(np.argmin(diff))], pts[int(np.argmax(diff))]
+    src = np.array([tl, tr, br, bl], dtype=np.float32)
+    w = int(max(np.linalg.norm(tr - tl), np.linalg.norm(br - bl), 1))
+    h = int(max(np.linalg.norm(bl - tl), np.linalg.norm(br - tr), 1))
+    dst = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], dtype=np.float32)
+    M = cv2.getPerspectiveTransform(src, dst)
+    crop = cv2.warpPerspective(image, M, (w, h), borderMode=cv2.BORDER_REPLICATE)
+    if h > w * 1.5:
+        crop = cv2.rotate(crop, cv2.ROTATE_90_COUNTERCLOCKWISE)
+    return crop
 
 
 def arcface_align(image_rgb: "np.ndarray", kps: Sequence[Sequence[float]]) -> "np.ndarray | None":

@@ -208,7 +208,7 @@ class MultiGroupKVRuntime:
             h_name = net.in_map["hidden_in"]
             h_shape = tuple(int(d) for d in net.im.input(h_name).shape)  # [width, D]
             X["hidden_in"] = np.zeros(h_shape, np.float32)
-            X["hidden_in"][:n] = np.asarray(hidden).reshape(-1, h_shape[-1])[:n]
+            X["hidden_in"][:n] = np.asarray(emb).reshape(-1, h_shape[-1])[:n]
         return X
 
     def chain(self, nets: List[ChunkGroup], ids_blk: List[int], pos0: int, n_prev: int, width: int,
@@ -246,7 +246,7 @@ class MultiGroupKVRuntime:
 
     def generate_tbt(self, prompt_ids: List[int], emb_fn, ple_fn, rope_fn, decode_fn, logit_fn,
                      final_norm_fn=None, max_new: int = 32, temperature: float = 0.0,
-                     head_mode: str = "chunk", **kw) -> Dict[str, Any]:
+                     head_mode: str = "chunk", ple_per_layer: int = 0, **kw) -> Dict[str, Any]:
         """tbtonly generation: the prompt itself runs 1 token at a time (upstream handoff workaround)."""
         rng = np.random.default_rng(0)
         out_ids: List[int] = []

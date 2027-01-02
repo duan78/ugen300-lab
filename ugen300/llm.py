@@ -198,6 +198,8 @@ class KVCacheStore:
         self._mem: OrderedDict[str, bytes] = OrderedDict()
         self._mem_bytes = 0
         self._lock = threading.Lock()
+        self._disk_exec: Any = None
+        self._disk_futures: list[Any] = []
         self.hits = 0
         self.misses = 0
 
@@ -255,10 +257,28 @@ class KVCacheStore:
                     pass
 
             if async_disk:
-                t = threading.Thread(target=_write_disk, daemon=True, name="kv-disk-write")
-                t.start()
+                import concurrent.futures as _cf
+                with self._lock:
+                    if self._disk_exec is None:
+                        self._disk_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="kv-disk")
+                    fut = self._disk_exec.submit(_write_disk)
+                    self._disk_futures = [f for f in self._disk_futures if not f.done()]
+                    self._disk_futures.append(fut)
             else:
                 _write_disk()
+
+    def flush(self, timeout_s: float = 5.0) -> None:
+        """Wait for any pending asynchronous disk snapshot writes to finish (P11)."""
+        with self._lock:
+            futs = list(self._disk_futures)
+            self._disk_futures.clear()
+        deadline = time.monotonic() + timeout_s
+        for f in futs:
+            rem = max(0.0, deadline - time.monotonic())
+            try:
+                f.result(timeout=rem)
+            except Exception:  # noqa: BLE001
+                pass
 
     def _prune_disk(self) -> None:
         """Bound the disk cache: delete oldest blobs beyond max_disk_mb."""
@@ -692,6 +712,9 @@ class LLMEngine:
         seed: Optional[int] = None,
         tools: Optional[list[dict[str, Any]]] = None,
         enable_thinking: Optional[bool] = None,
+        top_p: Optional[float] = None,
+        top_k: Optional[int] = None,
+        frequency_penalty: Optional[float] = None,
     ) -> Iterator[str]:
         """Stream generated text chunks.
 
@@ -816,7 +839,8 @@ class LLMEngine:
         chunks: list[str] = []
         try:
             for chunk in self._raw_stream(write_msgs, max_tokens=max_tokens, temperature=temperature,
-                                          do_sample=do_sample, stop=stop, seed=seed, tools=tools):
+                                          do_sample=do_sample, stop=stop, seed=seed, tools=tools,
+                                          top_p=top_p, top_k=top_k, frequency_penalty=frequency_penalty):
                 if t_first is None:
                     t_first = time.perf_counter()
                 n_tok += 1
@@ -873,12 +897,20 @@ class LLMEngine:
         stop: Optional[list[str]] = None,
         seed: Optional[int] = None,
         tools: Optional[list[dict[str, Any]]] = None,
+        top_p: Optional[float] = None,
+        top_k: Optional[int] = None,
+        frequency_penalty: Optional[float] = None,
     ) -> Iterator[str]:
         self._apply_stop(stop)
         if self.mock:
             self._pending_status = "LOGICAL_END_OF_GENERATION"
             self._mock_tools = tools
             self._mock_seed = seed
+            self._mock_sampling = {
+                "top_p": top_p,
+                "top_k": top_k,
+                "frequency_penalty": frequency_penalty,
+            }
             last_text = prompt if isinstance(prompt, str) else str(prompt[-1].get("content", ""))
             self._mock_ctx_tokens += max(1, len(last_text) // 4)
             if tools:
@@ -894,14 +926,21 @@ class LLMEngine:
             self._last_end_status = self._pending_status
             return
         self._pending_status = None
-        with self._llm.generate(
-            prompt=prompt,
-            tools=tools,
-            seed=seed,
-            max_generated_tokens=max_tokens,
-            temperature=float(temperature) if do_sample else None,
-            do_sample=do_sample,
-        ) as gen:
+        gen_kw: dict[str, Any] = {
+            "prompt": prompt,
+            "tools": tools,
+            "seed": seed,
+            "max_generated_tokens": max_tokens,
+            "temperature": float(temperature) if do_sample else None,
+            "do_sample": do_sample,
+        }
+        if do_sample and top_p is not None:
+            gen_kw["top_p"] = float(top_p)
+        if do_sample and top_k is not None:
+            gen_kw["top_k"] = int(top_k)
+        if frequency_penalty is not None:
+            gen_kw["frequency_penalty"] = float(frequency_penalty)
+        with self._llm.generate(**gen_kw) as gen:
             self._active_completion = gen  # N2: abort() target while this stream is live
             try:
                 for chunk in gen:
@@ -937,6 +976,9 @@ class LLMEngine:
         stop: Optional[list[str]] = None,
         seed: Optional[int] = None,
         tools: Optional[list[dict[str, Any]]] = None,
+        top_p: Optional[float] = None,
+        top_k: Optional[int] = None,
+        frequency_penalty: Optional[float] = None,
     ) -> str:
         return _clean_text(
             "".join(
@@ -949,6 +991,9 @@ class LLMEngine:
                     stop=stop,
                     seed=seed,
                     tools=tools,
+                    top_p=top_p,
+                    top_k=top_k,
+                    frequency_penalty=frequency_penalty,
                 )
             )
         )
@@ -1178,14 +1223,31 @@ class VLMEngine:
 
     def _to_frame(self, image_rgb: Any) -> Any:
         import numpy as np
-        from PIL import Image
 
         h, w = self.frame_shape[0], self.frame_shape[1]
+        if isinstance(image_rgb, np.ndarray) and image_rgb.ndim == 3 and image_rgb.shape[2] == 3:
+            if image_rgb.shape[0] == h and image_rgb.shape[1] == w and image_rgb.dtype == np.uint8:
+                return np.ascontiguousarray(image_rgb)
+            try:
+                import cv2
+                resized = cv2.resize(
+                    image_rgb if image_rgb.dtype == np.uint8 else np.asarray(image_rgb, dtype=np.uint8),
+                    (w, h),
+                    interpolation=cv2.INTER_LINEAR,
+                )
+                return np.ascontiguousarray(resized)
+            except ImportError:
+                pass
+        from PIL import Image
+
         if isinstance(image_rgb, np.ndarray):
             pil = Image.fromarray(image_rgb).convert("RGB").resize((w, h))
         else:
             pil = image_rgb.convert("RGB").resize((w, h))
         return np.ascontiguousarray(np.array(pil, dtype=np.uint8))
+
+    def _image_kv_key(self, img_hash: str) -> str:
+        return f"vlm:{self.model_name}:{img_hash}"
 
     def analyze(
         self,
@@ -1199,23 +1261,35 @@ class VLMEngine:
         """Analyze an RGB image. Defaults to do_sample=True (fixes Qwen2-VL empty greedy output).
 
         reuse_hot: if the image is byte-identical to the one already encoded in the live
-        context (and that context is still fresh enough), answer on the hot image KV
-        without re-encoding (N3); the answer then carries `reused_image_kv: True`.
+        context (or present in self.kv_cache from an earlier turn), answer on the cached image
+        KV without re-encoding (N3 + X1); the answer carries `reused_image_kv: True`.
         """
         import numpy as np
 
         if self.mock:
-            # exercise the same hot-image bookkeeping as the hardware path (N3)
+            # exercise the same hot-image + multi-image KV bookkeeping as the hardware path
             h = hashlib.sha1(np.asarray(image_rgb).tobytes()).hexdigest()
-            if reuse_hot and clear and h == self._hot_image and self._hot_turns < self.HOT_IMAGE_MAX_TURNS:
-                self._hot_turns += 1
+            kv_key = self._image_kv_key(h)
+            if reuse_hot and clear and h == self._hot_image:
+                if self._hot_turns < self.HOT_IMAGE_MAX_TURNS:
+                    self._hot_turns += 1
+                    return {
+                        "model": self.model_name,
+                        "answer": f"[mock:{self.model_name}] Followup: {question[:60]}",
+                        "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5,
+                        "finish_reason": "stop", "reused_image_kv": True, "hot_turn": self._hot_turns,
+                    }
+                # cap reached on active image: fall through to force a fresh re-encode
+            elif reuse_hot and clear and self.kv_cache.get(kv_key) is not None:
+                self._hot_image, self._hot_turns = h, 1
                 return {
                     "model": self.model_name,
-                    "answer": f"[mock:{self.model_name}] Followup: {question[:60]}",
-                    "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5,
-                    "finish_reason": "stop", "reused_image_kv": True, "hot_turn": self._hot_turns,
+                    "answer": f"[mock:{self.model_name}] CachedImage: {question[:60]}",
+                    "ttft_ms": 6.0, "total_ms": 12.0, "output_tokens": 5,
+                    "finish_reason": "stop", "reused_image_kv": True, "kv_cache_hit": True, "hot_turn": 1,
                 }
             self._hot_image, self._hot_turns = h, 0
+            self.kv_cache.put(kv_key, self.save_context())
             return {
                 "model": self.model_name,
                 "answer": f"[mock:{self.model_name}] Image analyzed: {question[:60]}",
@@ -1224,18 +1298,32 @@ class VLMEngine:
                 "output_tokens": 6,
                 "finish_reason": "stop",
                 "reused_image_kv": False,
+                "kv_cache_hit": False,
             }
 
         frame = self._to_frame(image_rgb)
         img_hash = hashlib.sha1(frame.tobytes()).hexdigest()
-        if (reuse_hot and clear and img_hash == self._hot_image
-                and self._hot_turns < self.HOT_IMAGE_MAX_TURNS):
-            # N3: same image as the one already in the context -> no re-encode
-            res = self.ask_followup(question, max_tokens=max_tokens, temperature=temperature)
-            self._hot_turns += 1
-            res["reused_image_kv"] = True
-            res["hot_turn"] = self._hot_turns
-            return res
+        kv_key = self._image_kv_key(img_hash)
+        if reuse_hot and clear and img_hash == self._hot_image:
+            if self._hot_turns < self.HOT_IMAGE_MAX_TURNS:
+                # N3: same image as the one already in the context -> no re-encode
+                res = self.ask_followup(question, max_tokens=max_tokens, temperature=temperature)
+                self._hot_turns += 1
+                res["reused_image_kv"] = True
+                res["hot_turn"] = self._hot_turns
+                return res
+            # cap reached on active image: fall through to force a fresh re-encode
+        elif reuse_hot and clear:
+            cached_blob = self.kv_cache.get(kv_key)
+            if cached_blob is not None:
+                self._vlm.clear_context()
+                self.load_context(cached_blob)
+                self._hot_image, self._hot_turns = img_hash, 1
+                res = self.ask_followup(question, max_tokens=max_tokens, temperature=temperature)
+                res["reused_image_kv"] = True
+                res["kv_cache_hit"] = True
+                res["hot_turn"] = 1
+                return res
         if clear:
             self._vlm.clear_context()
         self._hot_image, self._hot_turns = img_hash, 0
@@ -1274,10 +1362,16 @@ class VLMEngine:
         ans = _clean_text("".join(chunks)).split(". [{'type'")[0].strip()
         if end_status != "LOGICAL_END_OF_GENERATION":
             self._hot_image = None  # truncated/aborted/unknown: never reuse a dirty context
+        elif reuse_hot and clear:
+            try:
+                self.kv_cache.put(kv_key, self.save_context())
+            except Exception:  # noqa: BLE001
+                pass
         return {
             "model": self.model_name,
             "answer": ans,
             "reused_image_kv": False,
+            "kv_cache_hit": False,
             "ttft_ms": round(((t_first or t_end) - t0) * 1000.0, 1),
             "total_ms": round((t_end - t0) * 1000.0, 1),
             "output_tokens": len(chunks),

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import os
 import subprocess
 import sys
 import time
@@ -31,8 +32,11 @@ def log(msg: str) -> None:
 
 
 def probe() -> tuple[bool, str]:
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
     try:
-        r = subprocess.run([sys.executable, "-c", PROBE], capture_output=True, text=True, timeout=90, cwd=str(ROOT))
+        r = subprocess.run([sys.executable, "-P", "-c", PROBE], capture_output=True, text=True,
+                           timeout=90, cwd=str(ROOT), env=env)
     except subprocess.TimeoutExpired:
         return False, "timeout"
     ok = "PROBE_OK" in r.stdout
@@ -40,6 +44,25 @@ def probe() -> tuple[bool, str]:
 
 
 def restart() -> str:
+    # Step 1: non-elevated firmware reset (works on Windows & Linux without UAC/sudo)
+    try:
+        fw = subprocess.run(
+            ["hailortcli", "fw-control", "reset", "--reset-type", "reboot"],
+            capture_output=True, text=True, timeout=60,
+        )
+        if fw.returncode == 0:
+            time.sleep(8)
+            return f"fw-reset ok: {(fw.stdout + fw.stderr).strip().replace(chr(10), ' ')}"
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+
+    # Step 2: OS-specific USB reset fallback
+    if os.name != "nt":
+        sh = ROOT / "scripts" / "linux" / "recover_ugen300.sh"
+        if not sh.exists():
+            return f"skip ({sh.name} missing)"
+        r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=120)
+        return (r.stdout + r.stderr).strip().replace("\n", " ")
     r = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "restart_device.ps1")],
                        capture_output=True, text=True, timeout=60)
     return r.stdout.strip().replace("\n", " ")

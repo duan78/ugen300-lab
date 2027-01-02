@@ -90,10 +90,15 @@ def _read_single(socket, max_bytes: int = 16 * 1024 * 1024) -> tuple[bool, int, 
     return fin, opcode, payload
 
 
-def read_text(socket, max_bytes: int = 16 * 1024 * 1024) -> str:
-    """Read one text message (supports fragmented frames). Answers ping with pong; returns "" on close."""
+def read_message(socket, max_bytes: int = 16 * 1024 * 1024) -> tuple[int, bytes]:
+    """Read one WebSocket message (supports fragmented frames).
+
+    Returns (opcode, payload) where opcode is 1 (text), 2 (binary), or 8 (close, empty bytes).
+    Answers ping with pong automatically.
+    """
     parts: list[bytes] = []
     total = 0
+    msg_opcode = 1
     while True:
         fin, opcode, payload = _read_single(socket, max_bytes=max(0, max_bytes - total))
         if opcode == 8:  # close
@@ -101,19 +106,38 @@ def read_text(socket, max_bytes: int = 16 * 1024 * 1024) -> str:
                 _write_frame(socket, 8, payload[:2])
             except OSError:
                 pass
-            return ""
+            return 8, b""
         if opcode == 9:  # ping
             _write_frame(socket, 10, payload)
             continue
         if opcode == 10:  # pong
             continue
+        if opcode in (1, 2):
+            msg_opcode = opcode
         parts.append(payload)
         total += len(payload)
         if total > max_bytes:
             raise ValueError(f"ws message too large ({total} > {max_bytes})")
         if fin and opcode in (0, 1, 2):
             break
-    return b"".join(parts).decode("utf-8", "replace")
+    return msg_opcode, b"".join(parts)
+
+
+def read_text(socket, max_bytes: int = 16 * 1024 * 1024) -> str:
+    """Read one text message (supports fragmented frames). Answers ping with pong; returns "" on close.
+
+    Raises ValueError if a binary frame (opcode=2) is received — use read_message() for binary support.
+    """
+    opcode, payload = read_message(socket, max_bytes=max_bytes)
+    if opcode == 8:
+        return ""
+    if opcode == 2:
+        raise ValueError("unexpected binary websocket frame; use read_message() for opcode=2")
+    return payload.decode("utf-8", "replace")
+
+
+def write_binary(socket, data: bytes) -> None:
+    _write_frame(socket, 2, data)
 
 
 def write_text(socket, text: str) -> None:

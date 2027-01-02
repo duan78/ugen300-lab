@@ -553,17 +553,20 @@ class NativeSpeech2TextTranscriber:
         self.device.keep(self._s2t)
         self.device.note_loaded_hef(self.hef_path)
 
-    def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
+    def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
+        task_name = str(task or "transcribe").lower()
         if self.mock:
-            segs = [{"start_sec": 0.0, "end_sec": round(dur, 2), "text": f"[mock-npu-genai] {language}"}]
+            label = "translate" if task_name == "translate" else language
+            segs = [{"start_sec": 0.0, "end_sec": round(dur, 2), "text": f"[mock-npu-genai] {label}"}]
             return {"text": segs[0]["text"], "segments": segs, "backend": self.backend,
-                    "audio_s": round(dur, 2), "s": 0.0, "x_rt": None}
+                    "task": task_name, "audio_s": round(dur, 2), "s": 0.0, "x_rt": None}
         from hailo_platform.genai import Speech2TextTask
 
+        s2t_task = Speech2TextTask.TRANSLATE if task_name == "translate" else Speech2TextTask.TRANSCRIBE
         pcm = np.ascontiguousarray(audio, dtype=np.float32)
-        seg_infos = self._s2t.generate_all_segments(pcm, task=Speech2TextTask.TRANSCRIBE, language=language)
+        seg_infos = self._s2t.generate_all_segments(pcm, task=s2t_task, language=language)
         segments = [
             {
                 "start_sec": round(float(s.start_sec), 3),
@@ -578,6 +581,7 @@ class NativeSpeech2TextTranscriber:
             "text": text,
             "segments": segments,
             "backend": self.backend,
+            "task": task_name,
             "audio_s": round(dur, 2),
             "s": round(dt, 3),
             "x_rt": round(dur / max(1e-6, dt), 2),

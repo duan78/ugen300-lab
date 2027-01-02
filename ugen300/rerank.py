@@ -256,12 +256,29 @@ class NpuReranker:
         return out_scores
 
     def _embed_numpy(self, input_ids: np.ndarray, token_type_ids: np.ndarray) -> np.ndarray:
-        pos = np.arange(len(input_ids), dtype=np.int64)
-        x = self._w_emb[input_ids].astype(np.float32) + self._p_emb[pos] + self._t_emb[token_type_ids]
-        mu = x.mean(axis=-1, keepdims=True)
-        var = ((x - mu) ** 2).mean(axis=-1, keepdims=True)
-        x = (x - mu) / np.sqrt(var + self._ln_eps)
-        return (x * self._ln_w + self._ln_b).astype(np.float32)
+        from .embeddings import compute_position_ids
+
+        pad_id = getattr(self, "pad_id", 0)
+        pos_offset = getattr(self, "pos_offset", 0)
+        pos = np.clip(
+            compute_position_ids(input_ids, pad_id=pad_id, pos_offset=pos_offset),
+            0, self._p_emb.shape[0] - 1,
+        )
+        n = len(input_ids)
+        buf = getattr(self, "_ln_scratch", None)
+        if buf is None or buf.shape != (n, self._w_emb.shape[1]):
+            buf = np.empty((n, self._w_emb.shape[1]), dtype=np.float32)
+            self._ln_scratch = buf
+        np.copyto(buf, self._w_emb[input_ids])
+        buf += self._p_emb[pos]
+        buf += self._t_emb[np.clip(token_type_ids, 0, self._t_emb.shape[0] - 1)]
+        mu = buf.mean(axis=-1, keepdims=True)
+        buf -= mu
+        var = np.square(buf).mean(axis=-1, keepdims=True)
+        buf /= np.sqrt(var + self._ln_eps)
+        buf *= self._ln_w
+        buf += self._ln_b
+        return buf
 
     def _run_pair(self, q: str, p: str) -> None:
         if self.zero_pt:

@@ -235,17 +235,25 @@ class NpuEmbedder:
             self._pool.append((b, hb, mb, ob))
 
     def _lookup_and_norm(self, input_ids: np.ndarray, type_ids: np.ndarray) -> np.ndarray:
+        """P8: reuse a preallocated float32 scratch buffer to avoid per-doc allocations."""
         pos_ids = compute_position_ids(input_ids, pad_id=self.pad_id, pos_offset=self.pos_offset)
         pos_ids = np.clip(pos_ids, 0, self._pos.shape[0] - 1)
-        x = (
-            self._word[input_ids].astype(np.float32)
-            + self._pos[pos_ids]
-            + self._type[np.clip(type_ids, 0, self._type.shape[0] - 1)]
-        )
-        mean = x.mean(axis=-1, keepdims=True)
-        var = ((x - mean) ** 2).mean(axis=-1, keepdims=True)
-        x = (x - mean) / np.sqrt(var + self._ln_eps)
-        return x * self._ln_w + self._ln_b
+        tids_c = np.clip(type_ids, 0, self._type.shape[0] - 1)
+        n = len(input_ids)
+        buf = getattr(self, "_ln_scratch", None)
+        if buf is None or buf.shape != (n, self.dim):
+            buf = np.empty((n, self.dim), dtype=np.float32)
+            self._ln_scratch = buf
+        np.copyto(buf, self._word[input_ids])
+        buf += self._pos[pos_ids]
+        buf += self._type[tids_c]
+        mean = buf.mean(axis=-1, keepdims=True)
+        buf -= mean
+        var = np.square(buf).mean(axis=-1, keepdims=True)
+        buf /= np.sqrt(var + self._ln_eps)
+        buf *= self._ln_w
+        buf += self._ln_b
+        return buf
 
     def embed_one(self, text: str) -> np.ndarray:
         if self.mock:

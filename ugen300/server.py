@@ -166,6 +166,19 @@ DASHBOARD_HTML = r"""<!doctype html>
     <div class="stat"><span>KV Cache Hits / Miss</span><span id="kvTxt">-</span></div>
     <div class="stat"><span>Last TTFT / Decode</span><span id="perfTxt">-</span></div>
     <div class="stat"><span>Auto-Recoveries</span><span id="recTxt">0</span></div>
+    <hr style="border:none;border-top:1px solid var(--bd);margin:14px 0"/>
+    <div style="font-weight:600;margin-bottom:6px">Options</div>
+    <label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;margin-bottom:8px">
+      <input type="checkbox" id="thinkChk" style="width:auto" /> Enable &lt;think&gt; reasoning
+    </label>
+    <div style="font-size:12px;color:var(--mut);margin-bottom:4px">NNC Clock (MHz)</div>
+    <div class="row">
+      <select id="clockSel"><option value="300">300</option><option value="450">450</option><option value="600" selected>600</option></select>
+      <button id="clockBtn">Set</button>
+    </div>
+    <div style="font-size:12px;color:var(--mut);margin:10px 0 4px">Image (VLM / Vision)</div>
+    <input type="file" id="imgInput" accept="image/*" style="font-size:12px;padding:4px" />
+    <div id="imgPreview" style="font-size:11px;color:var(--mut);margin-top:4px"></div>
   </section>
   <section class="card">
     <div id="chat"></div>
@@ -183,13 +196,30 @@ const promptEl = document.getElementById('prompt');
 const sendBtn = document.getElementById('sendBtn');
 const stopBtn = document.getElementById('stopBtn');
 const modelSel = document.getElementById('modelSel');
+const thinkChk = document.getElementById('thinkChk');
+const imgInput = document.getElementById('imgInput');
+const imgPreview = document.getElementById('imgPreview');
 const history = [];
+let pendingImgB64 = null;
+imgInput.onchange = () => {
+  const f = imgInput.files?.[0];
+  if (!f) { pendingImgB64 = null; imgPreview.textContent = ''; return; }
+  const r = new FileReader();
+  r.onload = () => { pendingImgB64 = r.result; imgPreview.textContent = `Attached: ${f.name}`; };
+  r.readAsDataURL(f);
+};
+document.getElementById('clockBtn').onclick = async () => {
+  const mhz = parseInt(document.getElementById('clockSel').value, 10);
+  await fetch('/v1/clock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mhz})});
+  refresh();
+};
 
 async function refresh() {
   try {
     const r = await fetch('/v1/telemetry');
     const d = await r.json();
-    statusEl.textContent = d.active_model ? `ready · ${d.active_model}` : 'idle';
+    const stateTag = d.busy ? 'streaming · live telemetry' : 'ready';
+    statusEl.textContent = d.active_model ? `${stateTag} · ${d.active_model}` : 'idle';
     statusEl.className = 'badge ok';
     const t = d.telemetry || {};
     const pct = t.ram_total_mb ? Math.min(100, (t.ram_used_mb / t.ram_total_mb) * 100) : 0;
@@ -243,15 +273,22 @@ async function send() {
   promptEl.value = '';
   sendBtn.disabled = true;
   stopBtn.disabled = false;
-  addMsg('user', text);
-  history.push({role:'user', content:text});
+  addMsg('user', pendingImgB64 ? `[image] ${text}` : text);
+  if (pendingImgB64) {
+    history.push({role:'user', content:[{type:'text', text},{type:'image_url', image_url:{url:pendingImgB64}}]});
+    pendingImgB64 = null; imgInput.value = ''; imgPreview.textContent = '';
+  } else {
+    history.push({role:'user', content:text});
+  }
   const bot = addMsg('assistant', '...');
+  let reasonEl = null;
+  let reasonAcc = '';
   let acc = '';
   try {
     const resp = await fetch('/v1/chat/completions', {
       method:'POST',
       headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({model: modelSel.value, messages: history, stream: true, max_tokens: 256}),
+      body: JSON.stringify({model: modelSel.value, messages: history, stream: true, max_tokens: 256, enable_thinking: thinkChk.checked}),
     });
     const reader = resp.body.getReader();
     const dec = new TextDecoder();
@@ -270,6 +307,19 @@ async function send() {
         try {
           const j = JSON.parse(payload);
           if (j.error) { bot.textContent = 'Error: ' + (j.error.message || JSON.stringify(j.error)); continue; }
+          const rdelta = j.choices?.[0]?.delta?.reasoning_content || '';
+          if (rdelta) {
+            if (!reasonEl) {
+              reasonEl = document.createElement('details');
+              reasonEl.style.cssText = 'margin-bottom:6px;font-size:12px;color:#8b93a7';
+              const s = document.createElement('summary'); s.textContent = 'Thinking...';
+              const p = document.createElement('div'); p.className = 'rbody'; p.style.whiteSpace = 'pre-wrap';
+              reasonEl.appendChild(s); reasonEl.appendChild(p);
+              bot.parentNode.insertBefore(reasonEl, bot);
+            }
+            reasonAcc += rdelta;
+            reasonEl.querySelector('.rbody').textContent = reasonAcc;
+          }
           const delta = j.choices?.[0]?.delta?.content || '';
           acc += delta;
           bot.textContent = acc;
@@ -349,6 +399,28 @@ _TASK_DEFAULT_HEF = {
     "clip_embed": "siglip2_b_32_256_image_encoder",
     "hand": "hand_landmark_lite",
 }
+
+_RESTORE_PRESETS = {
+    "denoise": "dncnn_color_blind",
+    "lowlight": "zero_dce",
+    "lowlight_pp": "zero_dce_pp",
+    "upscale_x2": "real_esrgan_x2",
+    "upscale_x4": "spanf_x4",
+}
+
+_VISION_TASKS_CATALOG = [
+    {"task": "detect", "default_hef": "yolov8n", "description": "Object detection with on-chip NMS (COCO-80)"},
+    {"task": "pose", "default_hef": "yolov8s_pose", "description": "17-keypoint human pose estimation"},
+    {"task": "face", "default_hef": "scrfd_10g", "description": "Face detection + optional batched ArcFace embeddings"},
+    {"task": "segment", "default_hef": "yolo26s_seg", "description": "Semantic segmentation mask (zero-dequant argmax)"},
+    {"task": "instance_seg", "default_hef": "yolo26s_seg", "description": "Instance segmentation with masks"},
+    {"task": "depth", "default_hef": "depth_anything_v2_vits", "description": "Monocular depth estimation (affine-invariant norm)"},
+    {"task": "ocr", "default_hef": "paddle_ocr_v6", "description": "DB text detection + CTC recognition (v6 preferred)"},
+    {"task": "restore", "default_hef": "zero_dce", "description": "Image enhancement/denoising (presets: denoise, lowlight, lowlight_pp)"},
+    {"task": "upscale", "default_hef": "spanf_x4", "description": "Super-resolution with async8 tile_blend (presets: upscale_x2, upscale_x4)"},
+    {"task": "clip_embed", "default_hef": "siglip2_b_32_256_image_encoder", "description": "768-D L2-normalized image embedding"},
+    {"task": "hand", "default_hef": "hand_landmark_lite", "description": "21-keypoint hand landmark tracking"},
+]
 
 
 def _find_ocr_dict() -> str:
@@ -454,15 +526,37 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
     from .vision import VisionEngine
 
     task = str(req.get("task") or "detect").lower()
-    hef_stem = str(req.get("hef") or _TASK_DEFAULT_HEF.get(task, "yolov8n"))
+    preset = str(req.get("preset") or "").lower()
+    default_stem = _RESTORE_PRESETS.get(preset) or _TASK_DEFAULT_HEF.get(task, "yolov8n")
+    hef_stem = str(req.get("hef") or default_stem)
     score_thresh = float(req.get("score_thresh", 0.25))
+
+    # P10: low-latency scheduler priority for interactive tasks vs background tiled tasks
+    def _task_priority(t: str) -> Optional[int]:
+        if dev.mock:
+            return None
+        try:
+            from hailo_platform import HailoSchedulingAlgorithm  # noqa: F401
+        except Exception:  # noqa: BLE001
+            return None
+        if t in ("detect", "pose", "face", "hand", "clip_embed"):
+            return 24  # interactive
+        if t in ("upscale", "restore", "ocr"):
+            return 12  # heavy / tiled
+        return 16
 
     def get_engine(stem: str, native: bool, pool: int = 4):
         key = f"{stem}:native={int(native)}"
         eng = vision_engines.get(key)
         if eng is None:
             cand = stem if dev.mock else _find_vision_hef(stem)
-            eng = VisionEngine(cand, device=dev, pool_size=pool, native_output=native)
+            eng = VisionEngine(
+                cand,
+                device=dev,
+                pool_size=pool,
+                native_output=native,
+                scheduler_priority=_task_priority(task),
+            )
             vision_engines[key] = eng
         return eng
 
@@ -518,7 +612,15 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
     if task == "ocr":
         import cv2
 
-        rec = get_engine("paddle_ocr_v5_mobile_recognition", native=True, pool=16)
+        # X4: prefer paddle_ocr_v6_small_recognition when present on disk (falls back to v5)
+        rec_stem = "paddle_ocr_v5_mobile_recognition"
+        try:
+            _find_vision_hef("paddle_ocr_v6_small_recognition")
+            rec_stem = "paddle_ocr_v6_small_recognition"
+        except FileNotFoundError:
+            pass
+        rec = get_engine(rec_stem, native=True, pool=16)
+        rec_in_shape = tuple(int(d) for d in rec.input_shapes.get(rec.input_names[0], (48, 320, 3)))
         charset = load_ocr_dict(_find_ocr_dict())
 
         def _iou(a, b):
@@ -563,8 +665,9 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
                 rs = cv2.resize(crop, (nww, 48))
                 canvas = np.full((48, 320, 3), 255, np.uint8)
                 canvas[:, :nww] = rs
-                crop_meta.append(([int(gx1), int(gy1), int(gx2), int(gy2)],
-                                  rec.prepare_image(canvas).copy()))
+                # P12: skip redundant letterbox + copy when canvas matches rec input shape
+                rec_inp = canvas if canvas.shape == rec_in_shape else rec.prepare_image(canvas).copy()
+                crop_meta.append(([int(gx1), int(gy1), int(gx2), int(gy2)], rec_inp))
             regions = []
             if crop_meta:
                 rec_outs = rec.infer_batch_async([c for _, c in crop_meta], depth=min(16, len(crop_meta)))
@@ -655,6 +758,50 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
                 "text": " ".join(r["text"] for r in regions)}
 
     eng = get_engine(hef_stem, native=(task != "detect"), pool=4)
+    if task in ("restore", "upscale"):
+        # B3: short-circuit oversized images BEFORE running a discarded full-canvas inference!
+        from .postprocess import tile_blend
+        in_sh = eng.input_shapes[eng.input_names[0]]
+        th, tw = int(in_sh[0]), int(in_sh[1])
+        out_nm = eng.output_names[0]
+        qp = getattr(eng, "output_quant", {}).get(out_nm)
+
+        def _post_tile(arr):
+            a = np.asarray(arr)
+            if a.dtype != np.uint8 and qp is not None:
+                from .vision import dequantize
+                a = dequantize(a, qp[0], qp[1])
+            return np.clip(a, 0, 255).astype(np.uint8)
+
+        _t0 = time.perf_counter()
+        if ih > th or iw > tw:
+            _prep_ms = 0.0
+            out_arr = tile_blend(
+                img,
+                tile_fn=lambda tile: _post_tile(eng.infer(tile)[out_nm]),
+                tile_hw=(th, tw),
+                overlap=16,
+                batch_tile_fn=lambda tiles: [_post_tile(r[out_nm]) for r in eng.infer_batch_async(tiles, depth=min(8, len(tiles)))],
+            )
+            _infer_ms = round((time.perf_counter() - _t0) * 1000.0, 1)
+        else:
+            prep = eng.prepare_image(img)
+            _t1 = time.perf_counter()
+            outs = eng.infer(prep)
+            _t2 = time.perf_counter()
+            _prep_ms = round((_t1 - _t0) * 1000.0, 1)
+            _infer_ms = round((_t2 - _t1) * 1000.0, 1)
+            out_arr = _post_tile(outs[out_nm])
+        _t3 = time.perf_counter()
+        fmt = str(req.get("out_format") or "png").lower()
+        image_b64 = _encode_image_b64(out_arr, fmt)
+        return {"task": task, "hef": hef_stem, "model": hef_stem,
+                "image_b64": image_b64, "out_format": fmt,
+                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])],
+                "out_bytes": len(image_b64) * 3 // 4,
+                "stages": {"prep_ms": _prep_ms, "infer_ms": _infer_ms,
+                           "encode_ms": round((time.perf_counter() - _t3) * 1000.0, 1)}}
+
     _t0 = time.perf_counter()
     prep = eng.prepare_image(img)
     _t1 = time.perf_counter()
@@ -675,26 +822,33 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         return {"task": "pose", "hef": hef_stem, "persons": persons}
 
     if task == "face":
-        dq = _dequant_outputs(eng, outs)
-        faces = decode_scrfd(dq, img_hw=(ih, iw), input_hw=(prep.shape[0], prep.shape[1]),
-                             conf_thresh=score_thresh)
+        # P4: native uint8 + quant -> only surviving anchors are dequantized
+        faces = decode_scrfd(outs, img_hw=(ih, iw), input_hw=(prep.shape[0], prep.shape[1]),
+                             conf_thresh=score_thresh, quant=getattr(eng, "output_quant", None))
         if req.get("embed") and faces:
-            emb_eng = get_engine("arcface_mobilefacenet", native=True, pool=2)
+            emb_eng = get_engine("arcface_mobilefacenet", native=True, pool=8)
             from .postprocess import arcface_align
             from .vision import dequantize
 
+            aligned_faces: list[tuple[dict, np.ndarray]] = []
             for f in faces:
                 aligned = arcface_align(img, f["kps"])
-                if aligned is None:
-                    continue
-                eout = emb_eng.infer(aligned)
+                if aligned is not None:
+                    aligned_faces.append((f, aligned))
+            if aligned_faces:
                 nm = emb_eng.output_names[0]
-                v = np.asarray(eout[nm]).ravel().astype(np.float32)
                 qp = getattr(emb_eng, "output_quant", {}).get(nm)
-                if qp is not None:
-                    v = dequantize(v, qp[0], qp[1])
-                n = float(np.linalg.norm(v)) + 1e-6
-                f["embedding"] = [round(float(x) / n, 4) for x in v]
+                # P6: batch ArcFace asynchronously (depth up to 8) when multiple faces appear
+                if len(aligned_faces) > 1 and hasattr(emb_eng, "infer_batch_async"):
+                    eouts = emb_eng.infer_batch_async([a for _, a in aligned_faces], depth=min(8, len(aligned_faces)))
+                else:
+                    eouts = [emb_eng.infer(a) for _, a in aligned_faces]
+                for (f, _), eout in zip(aligned_faces, eouts):
+                    v = np.asarray(eout[nm]).ravel().astype(np.float32)
+                    if qp is not None:
+                        v = dequantize(v, qp[0], qp[1])
+                    n = float(np.linalg.norm(v)) + 1e-6
+                    f["embedding"] = [round(float(x) / n, 4) for x in v]
         return {"task": "face", "hef": hef_stem, "faces": faces}
 
     if task == "instance_seg":
@@ -707,56 +861,34 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         return {"task": "instance_seg", "hef": hef_stem, "instances": inst}
 
     if task == "segment":
-        dq = _dequant_outputs(eng, outs)
-        cls_map, hist = semantic_argmax(dq[eng.output_names[0]])
+        # P4: argmax is invariant under positive affine quantization -> skip full-tensor dequant
+        raw_seg = np.asarray(outs[eng.output_names[0]])
+        qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
+        if raw_seg.dtype != np.float32 and qp is not None and qp[0] > 0:
+            cls_map, hist = semantic_argmax(raw_seg)
+        else:
+            dq = _dequant_outputs(eng, outs)
+            cls_map, hist = semantic_argmax(dq[eng.output_names[0]])
         return {"task": "segment", "hef": hef_stem, "classes": sorted(hist),
                 "histogram": {str(k): v for k, v in hist.items()},
                 "mask_png_b64": _encode_png_b64(cls_map)}
 
     if task == "depth":
-        dq = _dequant_outputs(eng, outs)
-        d = dq[eng.output_names[0]].squeeze()
-        dmin, dmax = float(d.min()), float(d.max())
-        dn = (d - dmin) / max(1e-6, dmax - dmin)
+        # P4: min-max normalization is invariant under positive affine quantization
+        raw_d = np.asarray(outs[eng.output_names[0]]).squeeze()
+        qp = getattr(eng, "output_quant", {}).get(eng.output_names[0])
+        if raw_d.dtype != np.float32 and qp is not None and qp[0] > 0:
+            rmin, rmax = float(raw_d.min()), float(raw_d.max())
+            dmin = (rmin - qp[1]) * qp[0]
+            dmax = (rmax - qp[1]) * qp[0]
+            dn = (raw_d.astype(np.float32) - rmin) / max(1e-6, rmax - rmin)
+        else:
+            dq = _dequant_outputs(eng, outs)
+            d = dq[eng.output_names[0]].squeeze()
+            dmin, dmax = float(d.min()), float(d.max())
+            dn = (d - dmin) / max(1e-6, dmax - dmin)
         return {"task": "depth", "hef": hef_stem, "depth_png_b64": _encode_png_b64(dn * 255.0),
                 "depth_range": [round(dmin, 3), round(dmax, 3)]}
-
-    if task in ("restore", "upscale"):
-        # C6/O3: avoid letterbox gray bands — tile oversized images via async8 tile_blend()!
-        from .postprocess import tile_blend
-        in_sh = eng.input_shapes[eng.input_names[0]]
-        th, tw = int(in_sh[0]), int(in_sh[1])
-        out_nm = eng.output_names[0]
-        qp = getattr(eng, "output_quant", {}).get(out_nm)
-
-        def _post_tile(arr):
-            a = np.asarray(arr)
-            if a.dtype != np.uint8 and qp is not None:
-                from .vision import dequantize
-                a = dequantize(a, qp[0], qp[1])
-            return np.clip(a, 0, 255).astype(np.uint8)
-
-        if ih > th or iw > tw:
-            _t1 = time.perf_counter()
-            out_arr = tile_blend(
-                img,
-                tile_fn=lambda tile: _post_tile(eng.infer(tile)[out_nm]),
-                tile_hw=(th, tw),
-                overlap=16,
-                batch_tile_fn=lambda tiles: [_post_tile(r[out_nm]) for r in eng.infer_batch_async(tiles, depth=min(8, len(tiles)))],
-            )
-            _infer_ms = round((time.perf_counter() - _t1) * 1000.0, 1)
-        else:
-            out_arr = _post_tile(outs[out_nm])
-        _t3 = time.perf_counter()
-        fmt = str(req.get("out_format") or "png").lower()
-        image_b64 = _encode_image_b64(out_arr, fmt)
-        return {"task": task, "hef": hef_stem, "model": hef_stem,
-                "image_b64": image_b64, "out_format": fmt,
-                "output_hw": [int(out_arr.shape[0]), int(out_arr.shape[1])],
-                "out_bytes": len(image_b64) * 3 // 4,
-                "stages": {"prep_ms": _prep_ms, "infer_ms": _infer_ms,
-                           "encode_ms": round((time.perf_counter() - _t3) * 1000.0, 1)}}
 
     if task == "clip_embed":
         dq = _dequant_outputs(eng, outs)
@@ -899,6 +1031,7 @@ def _worker_main(
         threading.Thread(target=_abort_pipe_reader, daemon=True).start()
     engine_type: Optional[str] = None  # "llm" | "vlm"
     embedder: Optional[NpuEmbedder] = None
+    mm_embedder: Any = None  # X3: lazy SigLIP2Embedder
     vision_engines: dict[str, Any] = {}  # hef stem -> VisionEngine (non-GenAI: several coexist)
     transcriber: Any = None
 
@@ -941,6 +1074,7 @@ def _worker_main(
     send_lock = threading.Lock()
     import concurrent.futures as _cf
     genai_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-genai")
+    infer_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-infer")
 
     def send(obj: dict[str, Any], req_id: Any = None) -> None:
         if req_id is not None:
@@ -965,11 +1099,11 @@ def _worker_main(
         if model_path:
             load_engine(model_path)
         stt_note = None
-        if stt_backend in ("npu-hybrid", "npu-ct2", "npu-turbo-ct2"):
+        if stt_backend in ("npu-hybrid", "npu-ct2", "npu-turbo-ct2", "npu-genai"):
             # eager warm-up removes cold-start from the first /v1/audio/transcriptions request
             try:
                 tr = get_transcriber()
-                stt_note = getattr(tr, "backend", "npu-hybrid")
+                stt_note = getattr(tr, "backend", stt_backend)
             except Exception as e:  # noqa: BLE001
                 stt_note = f"stt init failed: {type(e).__name__}: {str(e)[:120]}"
         if reranker is None and os.environ.get("UGEN_PRELOAD_RERANK", "1") != "0":
@@ -1009,6 +1143,10 @@ def _worker_main(
             cmd = req.get("cmd")
             req_id = req.get("_id")
             if cmd == "shutdown":
+                try:
+                    kv.flush(timeout_s=5.0)
+                except Exception:  # noqa: BLE001
+                    pass
                 if stt_out_arena is not None:
                     stt_out_arena.close()
                 send({"event": "bye"}, req_id)
@@ -1038,16 +1176,56 @@ def _worker_main(
                 if embedder is None:
                     send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"}, req_id)
                     continue
-                try:
-                    inputs = req.get("input", [])
-                    if isinstance(inputs, str):
-                        inputs = [inputs]
-                    vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
-                    send({"event": "embeddings", "data": [v.tolist() for v in vecs]}, req_id)
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+
+                def _run_embed(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        inputs = _req.get("input", [])
+                        if isinstance(inputs, str):
+                            inputs = [inputs]
+                        vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
+                        send({"event": "embeddings", "data": [v.tolist() for v in vecs]}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                infer_exec.submit(_run_embed)
+            elif cmd == "multimodal_embed":
+                def _run_mm_embed(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    nonlocal mm_embedder
+                    try:
+                        if mm_embedder is None:
+                            from .multimodal import SigLIP2Embedder
+                            mm_embedder = SigLIP2Embedder(device=dev)
+                        mode = str(_req.get("mode") or "text").lower()
+                        if mode == "image":
+                            import numpy as _np
+                            if _req.get("img_shm") and arena is not None:
+                                d = _req["img_shm"]
+                                if d.get("rgb_shape"):
+                                    img = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
+                                else:
+                                    img = _decode_image_raw(bytes(arena.get(d)))
+                            else:
+                                img = _decode_image_b64(_req.get("image_b64", ""))
+                            vec = mm_embedder.embed_image(img)
+                            send({"event": "multimodal_embeddings", "dim": int(vec.size),
+                                  "data": [vec.tolist()]}, _rid)
+                        else:
+                            texts = _req.get("input", [])
+                            if isinstance(texts, str):
+                                texts = [texts]
+                            vecs = mm_embedder.embed_texts(texts)
+                            send({"event": "multimodal_embeddings", "dim": int(mm_embedder.dim),
+                                  "data": [v.tolist() for v in vecs]}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                infer_exec.submit(_run_mm_embed)
             elif cmd == "transcribe":
                 try:
                     import base64
@@ -1058,17 +1236,21 @@ def _worker_main(
                         audio = base64.b64decode(req.get("audio_b64", ""))
                     filename = str(req.get("filename") or "audio.wav")
                     language = str(req.get("language") or "fr")
+                    stt_task = str(req.get("task") or "transcribe").lower()
                     from .transcribe import load_audio
 
                     pcm = load_audio(audio, filename)
                     tr = get_transcriber()
-                    res = tr.transcribe(pcm, language=language)
+                    try:
+                        res = tr.transcribe(pcm, language=language, task=stt_task)
+                    except TypeError:
+                        res = tr.transcribe(pcm, language=language)
                     res["language"] = language
-                    send({"event": "transcription", **res})
+                    send({"event": "transcription", **res}, req_id)
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
                         raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
             elif cmd == "stt_encode":
                 # S2 (`npu-ct2` backend): encode only — b00_05 NPU + torch tail + LN per
                 # window; the STT process decodes the hidden states with CTranslate2
@@ -1189,97 +1371,159 @@ def _worker_main(
                         raise
                     send({"event": "error", "error": f"{type(e).__name__}: {e}"})
             elif cmd == "rerank":
-                # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef); the query
-                # and the candidates stay small (text), so plain JSON is fine here
-                try:
-                    q = str(req.get("query") or "")
-                    docs = [str(d) for d in (req.get("documents") or [])]
-                    top_n = int(req.get("top_n") or 0)
-                    if reranker is None:
-                        from .rerank import NpuReranker
+                # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef) on infer_exec (P3)
+                def _run_rerank(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    nonlocal reranker
+                    try:
+                        q = str(_req.get("query") or "")
+                        docs = [str(d) for d in (_req.get("documents") or [])]
+                        top_n = int(_req.get("top_n") or 0)
+                        if reranker is None:
+                            from .rerank import NpuReranker
 
-                        reranker = NpuReranker(device=dev)  # auto: b8 HEF when present, base otherwise
-                    res = {"results": reranker.rank_async(q, docs, top_n or None, depth=8),
-                           "model": reranker.model_name}
-                    if reranker.mock:
-                        res["mock"] = True
-                    send({"event": "rerank", **res}, req_id)
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+                            reranker = NpuReranker(device=dev)  # auto: b8 HEF when present, base otherwise
+                        res = {"results": reranker.rank_async(q, docs, top_n or None, depth=8),
+                               "model": reranker.model_name}
+                        if reranker.mock:
+                            res["mock"] = True
+                        send({"event": "rerank", **res}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                infer_exec.submit(_run_rerank)
             elif cmd == "vision_infer":
-                # V1 business tasks (detect/pose/face/segment/depth/restore/ocr/hand) via
-                # _vision_task_impl; non-GenAI engines coexist with the resident GenAI model
-                try:
-                    import numpy as _np
+                # V1 business tasks on infer_exec (P3) so stdin stays 100% non-blocking
+                def _run_vision(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        import numpy as _np
 
-                    img_raw = None
-                    img_arr = None
-                    if req.get("img_shm") and arena is not None:
-                        try:
-                            d = req["img_shm"]
-                            if d.get("rgb_shape"):
-                                # Z2/O4: RGB decoded by the supervisor — zero-copy view (block
-                                # stays alive until supervisor receives our reply)
-                                img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
-                            else:
-                                img_raw = bytes(arena.get(d))
-                        except Exception:  # noqa: BLE001 — unreadable descriptor: fall back to b64
-                            img_raw = None
-                    res = _vision_task_impl(req, dev, vision_engines, img_raw=img_raw, img_arr=img_arr)
-                    send({"event": "vision", **res}, req_id)
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+                        img_raw = None
+                        img_arr = None
+                        if _req.get("img_shm") and arena is not None:
+                            try:
+                                d = _req["img_shm"]
+                                if d.get("rgb_shape"):
+                                    img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
+                                else:
+                                    img_raw = bytes(arena.get(d))
+                            except Exception:  # noqa: BLE001
+                                img_raw = None
+                        res = _vision_task_impl(_req, dev, vision_engines, img_raw=img_raw, img_arr=img_arr)
+                        send({"event": "vision", **res}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                infer_exec.submit(_run_vision)
             elif cmd == "vlm_analyze":
                 if engine is None or engine_type != "vlm":
                     send({"event": "error",
-                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"})
+                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
                     continue
-                try:
-                    import numpy as np
 
-                    if req.get("img_shm") and arena is not None:
-                        try:
-                            d = req["img_shm"]
-                            if d.get("rgb_shape"):
-                                # Z2/O4: zero-copy view (supervisor releases block after reply)
-                                img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
-                            else:
-                                img = _decode_image_raw(bytes(arena.get(d)))
-                        except Exception:  # noqa: BLE001
-                            img = _decode_image_b64(req.get("image_b64", ""))
-                    else:
-                        img = _decode_image_b64(req.get("image_b64", ""))
-                    res = engine.analyze(img, str(req.get("question") or "Describe the image."),
-                                         max_tokens=int(req.get("max_tokens", 128)),
-                                         temperature=float(req.get("temperature", 0.2)),
-                                         reuse_hot=bool(req.get("reuse_hot", True)))
-                    send({"event": "vlm", **res})
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
-            elif cmd == "vlm_followup":
-                # N3: text-only question on the image already encoded in the live context
+                def _run_vlm_analyze(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        import numpy as np
+
+                        if _req.get("img_shm") and arena is not None:
+                            try:
+                                d = _req["img_shm"]
+                                if d.get("rgb_shape"):
+                                    img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
+                                else:
+                                    img = _decode_image_raw(bytes(arena.get(d)))
+                            except Exception:  # noqa: BLE001
+                                img = _decode_image_b64(_req.get("image_b64", ""))
+                        else:
+                            img = _decode_image_b64(_req.get("image_b64", ""))
+                        res = engine.analyze(img, str(_req.get("question") or "Describe the image."),
+                                             max_tokens=int(_req.get("max_tokens", 128)),
+                                             temperature=float(_req.get("temperature", 0.2)),
+                                             reuse_hot=bool(_req.get("reuse_hot", True)))
+                        send({"event": "vlm", **res}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                genai_exec.submit(_run_vlm_analyze)
+            elif cmd == "vlm_stream":
+                # X1: real token-by-token VLM streaming on genai_exec (optional videos)
                 if engine is None or engine_type != "vlm":
                     send({"event": "error",
-                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"})
+                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
                     continue
-                try:
-                    res = engine.ask_followup(str(req.get("question") or "Describe the image."),
-                                              max_tokens=int(req.get("max_tokens", 128)),
-                                              temperature=float(req.get("temperature", 0.2)))
-                    send({"event": "vlm", **res})
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise  # engine/device unusable: outer handler -> worker fatal -> respawn
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"})
+
+                def _run_vlm_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        import numpy as np
+
+                        img = None
+                        if _req.get("img_shm") and arena is not None:
+                            try:
+                                d = _req["img_shm"]
+                                if d.get("rgb_shape"):
+                                    img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
+                                else:
+                                    img = _decode_image_raw(bytes(arena.get(d)))
+                            except Exception:  # noqa: BLE001
+                                img = _decode_image_b64(_req.get("image_b64", "")) if _req.get("image_b64") else None
+                        elif _req.get("image_b64"):
+                            img = _decode_image_b64(_req["image_b64"])
+                        videos_b64 = _req.get("videos_b64")
+                        videos = [[_decode_image_b64(fb) for fb in seq] for seq in videos_b64] if videos_b64 else None
+                        for chunk in engine.stream(
+                            img,
+                            str(_req.get("question") or "Describe the image."),
+                            max_tokens=int(_req.get("max_tokens", 128)),
+                            temperature=float(_req.get("temperature", 0.2)),
+                            clear=bool(_req.get("clear", True)),
+                            videos=videos,
+                        ):
+                            if chunk:
+                                send({"event": "chunk", "kind": "content", "delta": chunk}, _rid)
+                        send({"event": "done", "stats": getattr(engine, "last_stats", {})}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                genai_exec.submit(_run_vlm_stream)
+            elif cmd == "vlm_followup":
+                # N3: text-only question on the image already encoded in the live context (on genai_exec)
+                if engine is None or engine_type != "vlm":
+                    send({"event": "error",
+                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
+                    continue
+
+                def _run_vlm_followup(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    try:
+                        res = engine.ask_followup(str(_req.get("question") or "Describe the image."),
+                                                  max_tokens=int(_req.get("max_tokens", 128)),
+                                                  temperature=float(_req.get("temperature", 0.2)))
+                        send({"event": "vlm", **res}, _rid)
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                            os._exit(1)
+                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                genai_exec.submit(_run_vlm_followup)
             elif cmd == "chat":
                 if engine is None:
                     send({"event": "error", "error": "no LLM model loaded"}, req_id)
+                    continue
+                if engine_type == "vlm":
+                    # B4: avoid TypeError crashing against VLMEngine.stream(image_rgb, question, ...)
+                    send({"event": "error",
+                          "error": "wrong_engine_resident: active model is a VLM; send image_url or POST /v1/swap to an LLM"}, req_id)
                     continue
 
                 def _run_chat(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
@@ -1324,6 +1568,9 @@ def _worker_main(
                                 seed=_req.get("seed"),
                                 tools=_req.get("tools"),
                                 enable_thinking=_req.get("enable_thinking"),
+                                top_p=_req.get("top_p"),
+                                top_k=_req.get("top_k"),
+                                frequency_penalty=_req.get("frequency_penalty"),
                             ):
                                 for kind, text in splitter.feed(chunk):
                                     clean = scrubbers[kind].feed(text)
@@ -1408,6 +1655,7 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
     send_lock = threading.Lock()
     import concurrent.futures as _cf
     genai_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-genai")
+    infer_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-infer")
 
     def send(obj: dict[str, Any], req_id: Any = None) -> None:
         if req_id is not None:
@@ -1536,6 +1784,11 @@ class WorkerSupervisor:
         self._lock = threading.Lock()
         self._stdin_lock = threading.Lock()
         self._mux_lock = threading.Lock()
+        # B2: lightweight RW lock — concurrent muxed requests & chat_stream hold shared read
+        # access; swap_model / shutdown / respawn acquire exclusive write access.
+        self._rw_cond = threading.Condition(threading.Lock())
+        self._rw_readers = 0
+        self._rw_writer = False
         self._pending: dict[int, "queue.Queue[Optional[str]]"] = {}
         self._next_id = 0
         self.ipc_arena_mb = ipc_arena_mb
@@ -1677,8 +1930,7 @@ class WorkerSupervisor:
         proc = self._proc
         try:
             if proc.poll() is None and proc.stdin:
-                proc.stdin.write(json.dumps({"cmd": "shutdown"}) + "\n")
-                proc.stdin.flush()
+                self._write_stdin({"cmd": "shutdown"})
                 proc.wait(timeout=5)
         except Exception:  # noqa: BLE001
             try:
@@ -1694,6 +1946,12 @@ class WorkerSupervisor:
                     pass
         self._proc = None
         self._resp_q = queue.Queue()  # drop any stale lines from the dead worker
+        # B2: immediately wake any blocked muxed callers instead of waiting for timeout_s
+        with self._mux_lock:
+            pending_qs = list(self._pending.values())
+            self._pending.clear()
+        for q in pending_qs:
+            q.put(None)
 
     def _spawn_worker_unlocked(self, target: str) -> dict[str, Any]:
         self._stderr_tail.clear()
@@ -1710,9 +1968,8 @@ class WorkerSupervisor:
             cmd += ["--embed-tokenizer", self.embed_tokenizer]
         if self.lora_name:
             cmd += ["--lora", self.lora_name]
-        # host backends never reach the NPU worker (dedicated STT process); npu-hybrid/mock
-        # run fully in the worker, and npu-ct2 uses it as the ENCODER half (S2 split)
-        if self.stt_backend in ("npu-hybrid", "mock", "npu-ct2", "npu-turbo-ct2"):
+        # B5: forward npu-genai as well as npu-hybrid/mock/npu-ct2/npu-turbo-ct2
+        if self.stt_backend in ("npu-hybrid", "mock", "npu-ct2", "npu-turbo-ct2", "npu-genai"):
             cmd += ["--stt-backend", self.stt_backend]
             if self.stt_model:
                 cmd += ["--stt-model", self.stt_model]
@@ -1795,11 +2052,40 @@ class WorkerSupervisor:
 
     # ---------- public operations ----------
 
-    def swap_model(self, name_or_path: str) -> dict[str, Any]:
+    def _acquire_read(self) -> None:
+        with self._rw_cond:
+            while self._rw_writer:
+                self._rw_cond.wait()
+            self._rw_readers += 1
+
+    def _release_read(self) -> None:
+        with self._rw_cond:
+            self._rw_readers -= 1
+            if self._rw_readers == 0:
+                self._rw_cond.notify_all()
+
+    def _acquire_write(self) -> None:
+        with self._rw_cond:
+            while self._rw_writer or self._rw_readers > 0:
+                self._rw_cond.wait()
+            self._rw_writer = True
+
+    def _release_write(self) -> None:
+        with self._rw_cond:
+            self._rw_writer = False
+            self._rw_cond.notify_all()
+
+    def swap_model(self, name_or_path: str, lora_name: Optional[str] = None) -> dict[str, Any]:
         target = self.require_model_path(name_or_path)
-        with self._lock:
-            self._stop_worker_unlocked()
-            return self._spawn_worker_unlocked(target)
+        self._acquire_write()
+        try:
+            with self._lock:
+                if lora_name is not None:
+                    self.lora_name = str(lora_name)
+                self._stop_worker_unlocked()
+                return self._spawn_worker_unlocked(target)
+        finally:
+            self._release_write()
 
     def _alloc_req(self) -> tuple[int, "queue.Queue[Optional[str]]"]:
         with self._mux_lock:
@@ -1816,9 +2102,11 @@ class WorkerSupervisor:
     def _write_stdin(self, payload: dict[str, Any]) -> None:
         raw = json.dumps(payload, ensure_ascii=False) + "\n"
         with self._stdin_lock:
-            assert self._proc and self._proc.stdin
-            self._proc.stdin.write(raw)
-            self._proc.stdin.flush()
+            proc = self._proc
+            if proc is None or proc.stdin is None:
+                raise RuntimeError("No active NPU worker")
+            proc.stdin.write(raw)
+            proc.stdin.flush()
 
     def _read_q(self, q: "queue.Queue[Optional[str]]", timeout_s: float) -> str:
         try:
@@ -1832,22 +2120,48 @@ class WorkerSupervisor:
         return line
 
     def _worker_request_mux(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
-        """O1: multiplexed IPC request — runs alongside an active chat_stream without waiting on _lock."""
-        if self._proc is None or self._proc.poll() is not None:
-            with self._lock:
-                self._ensure_worker_unlocked()
-        rid, q = self._alloc_req()
+        """O1/B2: multiplexed IPC request — runs alongside chat_stream, synchronized against swap_model."""
+        self._acquire_read()
         try:
-            self._write_stdin({"_id": rid, **payload})
-            msg = json.loads(self._read_q(q, timeout_s=timeout_s))
-            if msg.get("event") != event:
-                raise RuntimeError(msg.get("error", f"{event} failed"))
-            return msg
+            if self._proc is None or self._proc.poll() is not None:
+                with self._lock:
+                    self._ensure_worker_unlocked()
+            rid, q = self._alloc_req()
+            try:
+                self._write_stdin({"_id": rid, **payload})
+                msg = json.loads(self._read_q(q, timeout_s=timeout_s))
+                if msg.get("event") != event:
+                    raise RuntimeError(msg.get("error", f"{event} failed"))
+                return msg
+            finally:
+                self._free_req(rid)
         finally:
-            self._free_req(rid)
+            self._release_read()
 
     def embed(self, inputs: list[str] | str) -> list[list[float]]:
         return self._worker_request_mux({"cmd": "embed", "input": inputs}, event="embeddings", timeout_s=120.0)["data"]
+
+    def multimodal_embed(self, mode: str = "text", texts: Optional[list[str] | str] = None,
+                         image_b64: str = "") -> dict[str, Any]:
+        """X3: SigLIP-2 dual-tower multimodal embedding (image or text, 768-D)."""
+        import base64
+
+        payload: dict[str, Any] = {"cmd": "multimodal_embed", "mode": mode}
+        desc = None
+        if mode == "image":
+            desc = self._put_rgb(image_b64, max_dim=512)
+            if desc is None and image_b64:
+                desc = self._put_payload(base64.b64decode(image_b64))
+            if desc is not None:
+                payload["img_shm"] = desc
+            else:
+                payload["image_b64"] = image_b64
+        else:
+            payload["input"] = texts if texts is not None else []
+        try:
+            return self._worker_request_mux(payload, event="multimodal_embeddings", timeout_s=120.0)
+        finally:
+            self._release_payload(desc)
 
     # ---------- STT architecture ----------
 
@@ -1922,9 +2236,9 @@ class WorkerSupervisor:
     # beyond that the RGB would crowd the 96 MB arena for little gain — fall back to JPEG)
     RGB_ARENA_MAX_BYTES = 32 * 1024 * 1024
 
-    def _put_rgb(self, image_b64: str) -> Optional[dict[str, Any]]:
-        """Z2/O4: decode the image in the SUPERVISOR (cv2.imdecode fast path) and put the
-        RGB array in the arena, so the NPU worker never runs PIL. Returns None on fallback.
+    def _put_rgb(self, image_b64: str, max_dim: Optional[int] = None) -> Optional[dict[str, Any]]:
+        """Z2/O4/P5: decode the image in the SUPERVISOR (cv2.imdecode fast path) and put the
+        RGB array in the arena. When max_dim <= 640 on huge JPEGs, uses DCT IMREAD_REDUCED_COLOR_2/_4.
         """
         if not image_b64 or self._arena is None or os.environ.get("UGEN_Z2", "1") == "0":
             return None  # UGEN_Z2=0: A/B switch back to JPEG-in-arena (worker-side PIL)
@@ -1939,7 +2253,10 @@ class WorkerSupervisor:
             try:
                 import cv2
                 buf = np.frombuffer(raw, dtype=np.uint8)
-                bgr = cv2.imdecode(buf, cv2.IMREAD_COLOR)
+                flags = cv2.IMREAD_COLOR
+                if max_dim is not None and max_dim <= 640 and raw[:2] == b"\xff\xd8" and len(raw) > 250_000:
+                    flags = cv2.IMREAD_REDUCED_COLOR_4 if len(raw) > 800_000 else cv2.IMREAD_REDUCED_COLOR_2
+                bgr = cv2.imdecode(buf, flags)
                 if bgr is not None:
                     arr = np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
             except Exception:  # noqa: BLE001
@@ -1959,24 +2276,21 @@ class WorkerSupervisor:
 
     def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25,
                      task: str = "detect", embed: bool = False, out_format: str = "png",
-                     ocr_det: str = "full", timeout_s: float | None = None) -> dict[str, Any]:
+                     ocr_det: str = "full", preset: str = "", timeout_s: float | None = None) -> dict[str, Any]:
         """V1 business-vision tasks (detect/pose/face/segment/depth/restore/ocr/hand).
 
         Non-GenAI engines coexist with the resident LLM; PNG payloads (depth/restore/
         segment) make the answer big, so the default timeout is raised accordingly.
-        3.4: `out_format` png|jpeg|webp selects the upscale/restore response encoding.
-        `ocr_det` full|tiled selects the OCR detection mode (perf: one native-canvas pass
-        with paddle_ocr_v6_small_detection instead of the 10-tile v5 grid)."""
+        """
         payload: dict[str, Any] = {
             "cmd": "vision_infer", "hef": hef_stem,
             "score_thresh": score_thresh, "task": task, "embed": bool(embed),
-            "out_format": out_format, "ocr_det": ocr_det,
+            "out_format": out_format, "ocr_det": ocr_det, "preset": preset,
         }
-        # Z2 first: RGB decoded HERE and shipped through the arena (no PIL in the worker);
-        # falls back to JPEG-in-arena, then to base64, exactly like before
         import base64
 
-        desc = self._put_rgb(image_b64)
+        dct_max_dim = 640 if task in ("detect", "pose", "segment", "depth", "clip_embed", "hand") else None
+        desc = self._put_rgb(image_b64, max_dim=dct_max_dim)
         if desc is None and image_b64:
             desc = self._put_payload(base64.b64decode(image_b64))
         if desc is not None:
@@ -1991,11 +2305,7 @@ class WorkerSupervisor:
 
     def vlm_analyze(self, image_b64: str, question: str, max_tokens: int = 128,
                     temperature: float = 0.2, reuse_hot: bool = True) -> dict[str, Any]:
-        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap).
-
-        reuse_hot: an image byte-identical to the previous one is answered on the live
-        image KV without re-encoding (N3); the result carries `reused_image_kv`.
-        """
+        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap)."""
         import base64
 
         payload = {
@@ -2010,27 +2320,60 @@ class WorkerSupervisor:
         else:
             payload["image_b64"] = image_b64
         try:
-            return self._worker_request(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
+            return self._worker_request_mux(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
         finally:
             self._release_payload(desc)
+
+    def vlm_stream(self, image_b64: str, question: str, max_tokens: int = 128,
+                   temperature: float = 0.2, clear: bool = True,
+                   videos_b64: Optional[list[list[str]]] = None) -> Iterator[dict[str, Any]]:
+        """X1: real token-by-token VLM streaming via multiplexed worker IPC."""
+        import base64
+
+        payload: dict[str, Any] = {
+            "cmd": "vlm_stream", "question": question,
+            "max_tokens": max_tokens, "temperature": temperature, "clear": bool(clear),
+        }
+        if videos_b64:
+            payload["videos_b64"] = videos_b64
+        desc = self._put_rgb(image_b64) if image_b64 else None
+        if desc is None and image_b64:
+            desc = self._put_payload(base64.b64decode(image_b64))
+        if desc is not None:
+            payload["img_shm"] = desc
+        elif image_b64:
+            payload["image_b64"] = image_b64
+        self._acquire_read()
+        try:
+            with self._lock:
+                self._ensure_worker_unlocked()
+                rid, q = self._alloc_req()
+                try:
+                    self._write_stdin({"_id": rid, **payload})
+                    first = True
+                    while True:
+                        line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                        first = False
+                        msg = json.loads(line)
+                        ev = msg.get("event")
+                        yield msg
+                        if ev in ("done", "error"):
+                            break
+                finally:
+                    self._free_req(rid)
+        finally:
+            self._release_payload(desc)
+            self._release_read()
 
     def vlm_followup(self, question: str, max_tokens: int = 128,
                      temperature: float = 0.2) -> dict[str, Any]:
         """N3: text-only follow-up on the image already encoded in the resident VLM's context."""
         payload = {"cmd": "vlm_followup", "question": question,
                    "max_tokens": max_tokens, "temperature": temperature}
-        return self._worker_request(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
+        return self._worker_request_mux(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
 
     def _worker_request(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
-        with self._lock:
-            self._ensure_worker_unlocked()
-            assert self._proc and self._proc.stdin
-            self._proc.stdin.write(json.dumps(payload) + "\n")
-            self._proc.stdin.flush()
-            msg = json.loads(self._read_line(timeout_s=timeout_s))
-            if msg.get("event") != event:
-                raise RuntimeError(msg.get("error", f"{event} failed"))
-            return msg
+        return self._worker_request_mux(payload, event=event, timeout_s=timeout_s)
 
     def rerank(self, query: str, documents: list[str], top_n: int = 0,
                timeout_s: float | None = None) -> dict[str, Any]:
@@ -2058,9 +2401,7 @@ class WorkerSupervisor:
         try:
             with self._lock:
                 self._ensure_worker_unlocked()
-                assert self._proc and self._proc.stdin
-                self._proc.stdin.write(json.dumps(enc_payload) + "\n")
-                self._proc.stdin.flush()
+                self._write_stdin(enc_payload)
                 while True:
                     ev = json.loads(self._read_line(timeout_s=timeout_s))
                     etype = ev.get("event")
@@ -2115,9 +2456,10 @@ class WorkerSupervisor:
             "language": language,
         }
 
-    def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr") -> dict[str, Any]:
+    def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr",
+                   task: str = "transcribe") -> dict[str, Any]:
         """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
-        process (safe alongside LLM streaming); npu-hybrid/mock run in the NPU worker."""
+        process (safe alongside LLM streaming); npu-hybrid/npu-genai/mock run in the NPU worker."""
         import base64
 
         timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
@@ -2197,9 +2539,7 @@ class WorkerSupervisor:
             try:
                 with self._lock:
                     self._ensure_worker_unlocked()
-                    assert self._proc and self._proc.stdin
-                    self._proc.stdin.write(json.dumps(enc_payload) + "\n")
-                    self._proc.stdin.flush()
+                    self._write_stdin(enc_payload)
                     while True:
                         raw = self._read_line(timeout_s=timeout_s)
                         ev = json.loads(raw)
@@ -2263,23 +2603,15 @@ class WorkerSupervisor:
             finally:
                 self._release_payload(audio_desc)
 
-        # npu-hybrid / mock: inside the NPU worker (which owns the VDevice)
+        # npu-hybrid / npu-genai / mock: inside the NPU worker (which owns the VDevice)
         audio_desc = self._put_payload(audio)
-        payload = {"cmd": "transcribe", "filename": filename, "language": language}
+        payload = {"cmd": "transcribe", "filename": filename, "language": language, "task": task}
         if audio_desc is not None:
             payload["audio_shm"] = audio_desc
         else:
             payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
         try:
-            with self._lock:
-                self._ensure_worker_unlocked()
-                assert self._proc and self._proc.stdin
-                self._proc.stdin.write(json.dumps(payload) + "\n")
-                self._proc.stdin.flush()
-                msg = json.loads(self._read_line(timeout_s=timeout_s))
-                if msg.get("event") != "transcription":
-                    raise RuntimeError(msg.get("error", "transcription failed"))
-                return msg
+            return self._worker_request_mux(payload, event="transcription", timeout_s=timeout_s)
         finally:
             self._release_payload(audio_desc)
 
@@ -2300,28 +2632,20 @@ class WorkerSupervisor:
                 pass
 
     def telemetry(self) -> dict[str, Any]:
-        # Non-blocking: if the worker is busy generating tokens, immediately return cached snapshot
-        acquired = self._lock.acquire(blocking=False)
-        if not acquired:
-            return {**self._last_telemetry, "busy": True, "recover_count": self.recover_count}
+        # P2: multiplexed live telemetry — works EVEN during an active LLM stream without blocking!
+        if self._proc is None or self._proc.poll() is not None:
+            return {**self._last_telemetry, "active_model": None, "recover_count": self.recover_count}
         try:
-            if self._proc is None or self._proc.poll() is not None:
-                return {**self._last_telemetry, "active_model": None, "recover_count": self.recover_count}
-            assert self._proc.stdin
-            self._proc.stdin.write(json.dumps({"cmd": "telemetry"}) + "\n")
-            self._proc.stdin.flush()
-            line = self._read_line(timeout_s=30.0)
-            data = json.loads(line)
+            data = self._worker_request_mux({"cmd": "telemetry"}, event="telemetry", timeout_s=5.0)
             data["recover_count"] = self.recover_count
             data["ipc"] = self._arena.stats_snapshot() if self._arena else None
+            data["busy"] = self._lock.locked()
             self._last_telemetry = data
             return self._last_telemetry
         except WorkerTimeout:
-            # telemetry should never take long; a stall here means the worker is wedged
-            self._stop_worker_unlocked()
-            return {**self._last_telemetry, "busy": False, "stalled": True, "recover_count": self.recover_count}
-        finally:
-            self._lock.release()
+            return {**self._last_telemetry, "busy": True, "stalled": True, "recover_count": self.recover_count}
+        except RuntimeError:
+            return {**self._last_telemetry, "busy": self._lock.locked(), "recover_count": self.recover_count}
 
     def abort(self) -> bool:
         """N2 barge-in: ask the worker to abort its in-flight generation. Fire-and-forget
@@ -2341,49 +2665,53 @@ class WorkerSupervisor:
             target = self.require_model_path(requested)  # unknown model -> ModelNotFoundError, worker untouched
             if target != self.active_path and requested != self.active_model:
                 self.swap_model(target)
-        with self._lock:
-            self._ensure_worker_unlocked()
-            rid, q = self._alloc_req()
-            self._write_stdin({"_id": rid, "cmd": "chat", **req})
-            finished = False
-            first = True
-            try:
-                while True:
-                    line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
-                    first = False
-                    msg = json.loads(line)
-                    if msg.get("event") == "done":
-                        finished = True
-                        self._last_telemetry["last_stats"] = msg.get("stats", {})
-                        if "kv_cache" in msg:
-                            self._last_telemetry["kv_cache"] = msg["kv_cache"]
-                    elif msg.get("event") == "error":
-                        finished = True
-                    yield msg
-                    if finished:
-                        break
-            finally:
-                # If caller disconnected mid-SSE stream: N2 barge-in aborts the NPU decode
-                # (finish_reason "aborted"), then we drain the short remainder so the IPC
-                # stays synchronized. Falls back to a plain drain if abort is unavailable.
-                if not finished and self._proc is not None and self._proc.poll() is None:
-                    self.abort()
-                    deadline = time.monotonic() + 3.0
-                    drained = False
-                    try:
-                        while True:
-                            rem = deadline - time.monotonic()
-                            if rem <= 0:
-                                break
-                            ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
-                            if ev in ("done", "error"):
-                                drained = True
-                                break
-                    except Exception:  # noqa: BLE001
+        self._acquire_read()
+        try:
+            with self._lock:
+                self._ensure_worker_unlocked()
+                rid, q = self._alloc_req()
+                self._write_stdin({"_id": rid, "cmd": "chat", **req})
+                finished = False
+                first = True
+                try:
+                    while True:
+                        line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                        first = False
+                        msg = json.loads(line)
+                        if msg.get("event") == "done":
+                            finished = True
+                            self._last_telemetry["last_stats"] = msg.get("stats", {})
+                            if "kv_cache" in msg:
+                                self._last_telemetry["kv_cache"] = msg["kv_cache"]
+                        elif msg.get("event") == "error":
+                            finished = True
+                        yield msg
+                        if finished:
+                            break
+                finally:
+                    # If caller disconnected mid-SSE stream: N2 barge-in aborts the NPU decode
+                    # (finish_reason "aborted"), then we drain the short remainder so the IPC
+                    # stays synchronized. Falls back to a plain drain if abort is unavailable.
+                    if not finished and self._proc is not None and self._proc.poll() is None:
+                        self.abort()
+                        deadline = time.monotonic() + 3.0
                         drained = False
-                    if not drained:
-                        self._stop_worker_unlocked()
-                self._free_req(rid)
+                        try:
+                            while True:
+                                rem = deadline - time.monotonic()
+                                if rem <= 0:
+                                    break
+                                ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
+                                if ev in ("done", "error"):
+                                    drained = True
+                                    break
+                        except Exception:  # noqa: BLE001
+                            drained = False
+                        if not drained:
+                            self._stop_worker_unlocked()
+                    self._free_req(rid)
+        finally:
+            self._release_read()
 
     def shutdown(self) -> None:
         with self._lock:
@@ -2452,6 +2780,7 @@ def create_server(
 
     class Handler(BaseHTTPRequestHandler):
         disable_nagle_algorithm = True
+        protocol_version = "HTTP/1.1"
 
         def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A002
             pass
@@ -2486,6 +2815,7 @@ def create_server(
 
         def do_OPTIONS(self) -> None:  # noqa: N802
             self.send_response(204)
+            self.send_header("Content-Length", "0")
             self._cors_headers()
             self.end_headers()
 
@@ -2505,11 +2835,20 @@ def create_server(
                 try:
                     ws.write_json(self.connection, {"event": "ready", "model": sup.active_model})
                     while True:
-                        line = ws.read_text(self.connection)
-                        if not line:
+                        opcode, raw_msg = ws.read_message(self.connection)
+                        if opcode == 8 or not raw_msg:
                             break
+                        if opcode == 2:
+                            # X7: raw binary JPEG/PNG frame -> fast vision detect on default HEF
+                            import base64 as _b64
+                            try:
+                                res = sup.vision_infer("", _b64.b64encode(raw_msg).decode("ascii"), task="detect")
+                                ws.write_json(self.connection, {"event": "vision", **{k: v for k, v in res.items() if k != "event"}})
+                            except Exception as e:  # noqa: BLE001
+                                ws.write_json(self.connection, {"event": "error", "error": str(e)})
+                            continue
                         try:
-                            req = json.loads(line)
+                            req = json.loads(raw_msg.decode("utf-8", "replace"))
                         except ValueError:
                             ws.write_json(self.connection, {"event": "error", "error": "bad json"})
                             continue
@@ -2521,14 +2860,53 @@ def create_server(
                                                        score_thresh=float(req.get("score_thresh", 0.25)),
                                                        task=str(req.get("task") or "detect"),
                                                        embed=bool(req.get("embed", False)),
+                                                       preset=str(req.get("preset") or ""),
                                                        timeout_s=max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
                                 ws.write_json(self.connection, {"event": "vision", **{k: v for k, v in res.items() if k != "event"}})
+                            elif kind == "vlm":
+                                events = []
+                                for ev in sup.vlm_stream(
+                                    str(req.get("image_b64") or ""),
+                                    str(req.get("question") or "Describe the image."),
+                                    max_tokens=int(req.get("max_tokens", 128)),
+                                    temperature=float(req.get("temperature", 0.2)),
+                                ):
+                                    if ev.get("event") == "chunk":
+                                        ws.write_json(self.connection, {"event": "chunk", "kind": "content", "delta": ev["delta"]})
+                                    elif ev.get("event") in ("done", "error"):
+                                        events.append(ev)
+                                for ev in events:
+                                    if ev.get("event") == "done":
+                                        ws.write_json(self.connection, {"event": "done", "stats": ev.get("stats", {})})
+                                    else:
+                                        ws.write_json(self.connection, {"event": "error", "error": ev.get("error")})
+                            elif kind == "embed":
+                                inputs = req.get("input", [])
+                                if isinstance(inputs, str):
+                                    inputs = [inputs]
+                                vecs = sup.embed(inputs)
+                                ws.write_json(self.connection, {"event": "embeddings", "data": vecs})
+                            elif kind == "rerank":
+                                res = sup.rerank(str(req.get("query") or ""),
+                                                 [str(d) for d in (req.get("documents") or [])],
+                                                 int(req.get("top_n") or 0))
+                                ws.write_json(self.connection, {"event": "rerank", **{k: v for k, v in res.items() if k != "event"}})
+                            elif kind == "multimodal":
+                                mode = str(req.get("mode") or "text").lower()
+                                res = sup.multimodal_embed(
+                                    mode=mode,
+                                    texts=req.get("input"),
+                                    image_b64=str(req.get("image_b64") or ""),
+                                )
+                                ws.write_json(self.connection, {"event": "multimodal_embeddings",
+                                                                **{k: v for k, v in res.items() if k != "event"}})
                             elif kind == "stt":
                                 import base64 as _b64
 
                                 res = sup.transcribe(_b64.b64decode(req.get("audio_b64", "")),
                                                      filename=str(req.get("filename") or "audio.wav"),
-                                                     language=str(req.get("language") or "fr"))
+                                                     language=str(req.get("language") or "fr"),
+                                                     task=str(req.get("task") or "transcribe"))
                                 ws.write_json(self.connection, {"event": "transcription", **{k: v for k, v in res.items() if k != "event"}})
                             elif kind == "chat":
                                 events = []
@@ -2545,7 +2923,7 @@ def create_server(
                             elif kind == "abort":
                                 ws.write_json(self.connection, {"event": "abort_ack", "accepted": sup.abort()})
                             else:
-                                ws.write_json(self.connection, {"event": "error", "error": f"unknown type: {kind!r} (vision|stt|chat|abort)"})
+                                ws.write_json(self.connection, {"event": "error", "error": f"unknown type: {kind!r} (vision|vlm|embed|rerank|multimodal|stt|chat|abort)"})
                         except ModelNotFoundError as e:
                             ws.write_json(self.connection, {"event": "error", "error": str(e), "code": "model_not_found"})
                         except WorkerTimeout as e:
@@ -2570,6 +2948,8 @@ def create_server(
                 self._send_json(200, sup.telemetry())
             elif self.path == "/v1/kv/stats":
                 self._send_json(200, sup.telemetry().get("kv_cache", {}))
+            elif self.path == "/v1/vision/tasks":
+                self._send_json(200, {"object": "list", "tasks": _VISION_TASKS_CATALOG, "presets": _RESTORE_PRESETS})
             elif self.path == "/v1/models":
                 data = [
                     {
@@ -2592,31 +2972,126 @@ def create_server(
                 return
 
             # multipart (OpenAI-style audio upload) must be read raw, before JSON parsing
-            if self.path == "/v1/audio/transcriptions":
+            if self.path in ("/v1/audio/transcriptions", "/v1/audio/translations"):
+                stt_task = "translate" if self.path.endswith("/translations") else "transcribe"
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     if length > MAX_REQUEST_BYTES:
                         raise ValueError(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
                     raw = self.rfile.read(length) if length > 0 else b""
                     ctype = self.headers.get("Content-Type", "")
+                    response_format = "json"
                     if ctype.startswith("multipart/form-data"):
                         fields = _parse_multipart(raw, ctype)
                         _, audio = fields.get("file", (None, b""))
                         filename = fields.get("file", (None, b""))[0] or "audio.wav"
                         language = (fields.get("language", (None, b""))[1] or b"").decode("utf-8", errors="replace").strip() or "fr"
+                        rf_raw = (fields.get("response_format", (None, b""))[1] or b"").decode("utf-8", errors="replace").strip().lower()
+                        if rf_raw:
+                            response_format = rf_raw
                     else:
                         jbody = json.loads(raw.decode("utf-8")) if raw else {}
                         import base64 as _b64
                         audio = _b64.b64decode(jbody.get("audio_b64", ""))
                         filename = str(jbody.get("filename") or "audio.wav")
                         language = str(jbody.get("language") or "fr")
+                        response_format = str(jbody.get("response_format") or "json").lower()
                     if not audio:
                         self._send_json(400, {"error": {"message": "no audio provided (multipart 'file' field or JSON 'audio_b64')", "type": "invalid_request_error"}})
                         return
-                    res = sup.transcribe(audio, filename=filename, language=language)
-                    self._send_json(200, {"text": res.get("text", ""), "language": language,
+                    res = sup.transcribe(audio, filename=filename, language=language, task=stt_task)
+                    text = str(res.get("text", ""))
+                    if response_format == "text":
+                        data = text.encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/plain; charset=utf-8")
+                        self.send_header("Content-Length", str(len(data)))
+                        self._cors_headers()
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                    if response_format in ("srt", "vtt"):
+                        from .transcribe import format_subtitles
+                        segs = res.get("segments") or [{"start_sec": 0.0, "end_sec": float(res.get("audio_s") or 0.0), "text": text}]
+                        data = format_subtitles(segs, fmt=response_format).encode("utf-8")
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/vtt; charset=utf-8" if response_format == "vtt" else "text/plain; charset=utf-8")
+                        self.send_header("Content-Length", str(len(data)))
+                        self._cors_headers()
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                    if response_format == "verbose_json":
+                        self._send_json(200, {
+                            "task": stt_task,
+                            "language": language,
+                            "duration": res.get("audio_s"),
+                            "text": text,
+                            "segments": res.get("segments") or [],
+                            "ugen300_stt": {k: v for k, v in res.items() if k not in ("text", "event", "language", "segments")},
+                        })
+                        return
+                    self._send_json(200, {"text": text, "language": language,
                                           "ugen300_stt": {k: v for k, v in res.items()
                                                           if k not in ("text", "event", "language")}})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
+            # P9: accept raw image/* binary uploads on /v1/vision/infer and /v1/vlm/analyze
+            parsed_path, _, query_str = self.path.partition("?")
+            req_ctype = (self.headers.get("Content-Type") or "").lower()
+            if parsed_path == "/v1/vision/infer" and req_ctype.startswith("image/"):
+                import base64 as _b64
+                import urllib.parse as _up
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length > MAX_REQUEST_BYTES:
+                        raise ValueError(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
+                    raw = self.rfile.read(length) if length > 0 else b""
+                    qs = _up.parse_qs(query_str)
+                    def _q(k: str, d: str = "") -> str:
+                        return (qs.get(k) or [d])[0]
+                    res = sup.vision_infer(
+                        _q("hef", ""),
+                        _b64.b64encode(raw).decode("ascii"),
+                        score_thresh=float(_q("score_thresh", "0.25")),
+                        task=_q("task", "detect"),
+                        embed=_q("embed", "0").lower() in ("1", "true", "yes"),
+                        out_format=_q("out_format", "png"),
+                        ocr_det=_q("ocr_det", "full"),
+                        preset=_q("preset", ""),
+                    )
+                    payload = {"object": "vision"}
+                    payload.update({k: v for k, v in res.items() if k != "event"})
+                    self._send_json(200, payload)
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
+            if parsed_path == "/v1/vlm/analyze" and req_ctype.startswith("image/"):
+                import base64 as _b64
+                import urllib.parse as _up
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                    if length > MAX_REQUEST_BYTES:
+                        raise ValueError(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
+                    raw = self.rfile.read(length) if length > 0 else b""
+                    qs = _up.parse_qs(query_str)
+                    def _qv(k: str, d: str = "") -> str:
+                        return (qs.get(k) or [d])[0]
+                    res = sup.vlm_analyze(
+                        _b64.b64encode(raw).decode("ascii"),
+                        _qv("question", "Describe the image."),
+                        max_tokens=int(_qv("max_tokens", "128")),
+                        temperature=float(_qv("temperature", "0.2")),
+                    )
+                    self._send_json(200, {"object": "vlm", "model": res.get("model"),
+                                          "answer": res.get("answer"),
+                                          "finish_reason": res.get("finish_reason", "stop"),
+                                          "reused_image_kv": bool(res.get("reused_image_kv")),
+                                          "ugen300_stats": {k: v for k, v in res.items()
+                                                            if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                 return
@@ -2653,10 +3128,25 @@ def create_server(
                                            task=str(body.get("task") or "detect"),
                                            embed=bool(body.get("embed", False)),
                                            out_format=str(body.get("out_format") or "png"),
-                                           ocr_det=str(body.get("ocr_det") or "full"))
+                                           ocr_det=str(body.get("ocr_det") or "full"),
+                                           preset=str(body.get("preset") or ""))
                     payload = {"object": "vision"}
                     payload.update({k: v for k, v in res.items() if k != "event"})
                     self._send_json(200, payload)
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                return
+
+            if self.path == "/v1/multimodal/embed":
+                try:
+                    image_b64 = str(body.get("image_b64") or "")
+                    mode = str(body.get("mode") or ("image" if image_b64 else "text")).lower()
+                    texts = body.get("input", [])
+                    res = sup.multimodal_embed(mode=mode, texts=texts, image_b64=image_b64)
+                    data = [{"object": "embedding", "index": i, "embedding": v}
+                            for i, v in enumerate(res.get("data", []))]
+                    self._send_json(200, {"object": "list", "model": "siglip2-b-32-256",
+                                          "mode": mode, "dim": res.get("dim", 768), "data": data})
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
                 return
@@ -2723,7 +3213,8 @@ def create_server(
 
             if self.path == "/v1/swap":
                 try:
-                    info = sup.swap_model(body["model"])
+                    lora_arg = body.get("lora") if "lora" in body else None
+                    info = sup.swap_model(body["model"], lora_name=lora_arg)
                     self._send_json(200, {"ok": True, **info})
                 except ModelNotFoundError as e:
                     self._send_json(404, {"ok": False, "error": {"message": str(e), "type": "invalid_request_error", "code": "model_not_found"}})
@@ -2736,6 +3227,19 @@ def create_server(
                 # interrupted SSE stream ends with finish_reason "aborted")
                 accepted = sup.abort()
                 self._send_json(200, {"ok": True, "accepted": accepted})
+                return
+
+            if self.path == "/v1/clock":
+                try:
+                    mhz = int(body.get("mhz", 600))
+                    if mhz not in (300, 450, 600):
+                        self._send_json(400, {"ok": False, "error": "mhz must be 300, 450, or 600"})
+                        return
+                    dev = get_device()
+                    ok = dev.set_nnc_clock_mhz(mhz)
+                    self._send_json(200, {"ok": bool(ok), "nnc_mhz": mhz})
+                except Exception as e:  # noqa: BLE001
+                    self._send_json(500, {"ok": False, "error": str(e)})
                 return
 
             if self.path == "/v1/chat/completions":
@@ -2753,6 +3257,9 @@ def create_server(
                     "messages": body.get("messages", []),
                     "max_tokens": int(body.get("max_tokens", 256)),
                     "temperature": float(body.get("temperature", 0.2)),
+                    "top_p": body.get("top_p"),
+                    "top_k": body.get("top_k"),
+                    "frequency_penalty": body.get("frequency_penalty"),
                     "prefix_messages": body.get("prefix_messages"),
                     "stop": stop,
                     "seed": body.get("seed"),
@@ -2766,10 +3273,52 @@ def create_server(
                 created = int(time.time())
                 model_id = body.get("model") or sup.active_model or "ugen300"
 
-                # V2: an image in the messages routes to the resident VLM (chat-completions
-                # answer shape), with the same 404/409 ladder as /v1/vlm/analyze
+                # V2/X1: an image in the messages routes to the resident VLM (real token-by-token streaming!)
                 question, image_b64 = _extract_vision_request(body.get("messages") or [])
                 if image_b64 is not None:
+                    if stream:
+                        try:
+                            requested = body.get("model")
+                            if requested:
+                                target = sup.require_model_path(str(requested))
+                                if target != sup.active_path and str(requested) != sup.active_model:
+                                    sup.swap_model(target)
+                        except ModelNotFoundError as e:
+                            self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                            return
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/event-stream")
+                        self.send_header("Cache-Control", "no-cache")
+                        self.send_header("Connection", "close")
+                        self._cors_headers()
+                        self.end_headers()
+                        self.close_connection = True
+                        try:
+                            for ev in sup.vlm_stream(
+                                image_b64,
+                                question,
+                                max_tokens=int(body.get("max_tokens", 128)),
+                                temperature=float(body.get("temperature", 0.2)),
+                            ):
+                                if ev.get("event") == "chunk":
+                                    pkt = {"id": cid, "object": "chat.completion.chunk", "created": created,
+                                           "model": model_id,
+                                           "choices": [{"index": 0, "delta": {"content": ev["delta"]}, "finish_reason": None}]}
+                                    self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                                    self.wfile.flush()
+                                elif ev.get("event") == "done":
+                                    finish = str((ev.get("stats") or {}).get("finish_reason", "stop"))
+                                    end_pkt = {"id": cid, "object": "chat.completion.chunk", "created": created,
+                                               "model": model_id,
+                                               "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}
+                                    self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
+                                    self.wfile.flush()
+                                elif ev.get("event") == "error":
+                                    self.wfile.write(f"data: {json.dumps({'error': {'message': ev.get('error'), 'type': 'server_error'}})}\n\n".encode("utf-8"))
+                                    self.wfile.flush()
+                        except (BrokenPipeError, ConnectionResetError):
+                            pass
+                        return
                     try:
                         res = _vision_chat_answer(sup, body, question, image_b64)
                     except ModelNotFoundError as e:
@@ -2786,22 +3335,6 @@ def create_server(
                         return
                     answer = str(res.get("answer", ""))
                     finish = str(res.get("finish_reason", "stop"))
-                    if stream:
-                        self.send_response(200)
-                        self.send_header("Content-Type", "text/event-stream")
-                        self.send_header("Cache-Control", "no-cache")
-                        self._cors_headers()
-                        self.end_headers()
-                        pkt = {"id": cid, "object": "chat.completion.chunk", "created": created,
-                               "model": model_id,
-                               "choices": [{"index": 0, "delta": {"content": answer}, "finish_reason": None}]}
-                        self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
-                        end_pkt = {"id": cid, "object": "chat.completion.chunk", "created": created,
-                                   "model": model_id,
-                                   "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}
-                        self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                        self.wfile.flush()
-                        return
                     self._send_json(200, {
                         "id": cid, "object": "chat.completion", "created": created,
                         "model": model_id,
@@ -2818,8 +3351,10 @@ def create_server(
                         self.send_response(200)
                         self.send_header("Content-Type", "text/event-stream")
                         self.send_header("Cache-Control", "no-cache")
+                        self.send_header("Connection", "close")
                         self._cors_headers()
                         self.end_headers()
+                        self.close_connection = True
                         finish_reason = None
                         stats: dict[str, Any] = {}
                         try:
@@ -2929,9 +3464,10 @@ def main() -> None:
     ap.add_argument("--api-key", help="require 'Authorization: Bearer <key>' on /v1/* (env UGEN_API_KEY)")
     ap.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default *)")
     ap.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
-    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "mock"],
-                    help="STT backend for /v1/audio/transcriptions (default: auto). npu-ct2 / npu-turbo-ct2 = "
-                         "split zero-PyTorch ORT INT8 NPU encode + dedicated CTranslate2 decode process")
+    ap.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "npu-genai", "mock"],
+                    help="STT backend for /v1/audio/transcriptions (default: auto). npu-genai = 100%% on-NPU "
+                         "Whisper via genai.Speech2Text; npu-ct2 / npu-turbo-ct2 = split zero-PyTorch ORT INT8 "
+                         "NPU encode + dedicated CTranslate2 decode process")
     ap.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir for the npu-hybrid decoder")
     ap.add_argument("--stt-pipeline", choices=["auto", "on", "off"], default="auto",
                     help="2.2 adaptive STT routing (default auto): pipelined window stream only for "

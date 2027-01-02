@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -31,7 +32,43 @@ def log(msg: str) -> None:
     print(f"[supervisor {time.strftime('%H:%M:%S')}] {msg}", flush=True)
 
 
+def _kill_process_tree(proc: subprocess.Popen) -> None:
+    """Terminate the server child and any worker/STT subprocesses cleanly."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                capture_output=True, text=True, timeout=15,
+            )
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:  # noqa: BLE001
+        try:
+            proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 def usb_restart() -> str:
+    # Step 1: non-elevated firmware reset works on BOTH Windows and Linux!
+    try:
+        fw = subprocess.run(
+            ["hailortcli", "fw-control", "reset", "--reset-type", "reboot"],
+            capture_output=True, text=True, timeout=60,
+        )
+        if fw.returncode == 0:
+            time.sleep(8)
+            return f"fw-reset ok: {(fw.stdout + fw.stderr).strip()[-160:]}"
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+
+    # Step 2: OS-specific USB bus/driver reset fallback
     if os.name != "nt":
         sh = ROOT / "scripts" / "linux" / "recover_ugen300.sh"
         if not sh.exists():
@@ -56,16 +93,21 @@ def main() -> None:
     child_env = dict(os.environ)
     child_env["PYTHONPATH"] = str(ROOT) + (os.pathsep + child_env["PYTHONPATH"]
                                            if child_env.get("PYTHONPATH") else "")
+    popen_kw = {}
+    if os.name != "nt":
+        popen_kw["start_new_session"] = True
 
     deaths = 0
     backoff = 2.0
     while True:
         log(f"starting server: {' '.join(server_argv[3:])}")
         t0 = time.perf_counter()
+        proc = subprocess.Popen(server_argv, env=child_env, **popen_kw)
         try:
-            rc = subprocess.call(server_argv, env=child_env)
+            rc = proc.wait()
         except KeyboardInterrupt:
-            log("KeyboardInterrupt — stopping supervisor (child terminated)")
+            log("KeyboardInterrupt — terminating server process tree")
+            _kill_process_tree(proc)
             return
         dt = time.perf_counter() - t0
         log(f"server exited rc={rc} after {dt:.0f}s")

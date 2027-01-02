@@ -82,6 +82,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         lora_name=args.lora,
         stt_backend=args.stt_backend,
         stt_model=args.stt_model,
+        stt_pipeline=getattr(args, "stt_pipeline", "auto"),
         api_key=args.api_key,
         cors_origin=args.cors_origin,
         ipc_arena_mb=getattr(args, "ipc_arena_mb", 96.0),
@@ -180,6 +181,75 @@ def cmd_export_embed(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_recover(args: argparse.Namespace) -> int:  # noqa: ARG001
+    import subprocess
+    try:
+        r = subprocess.run(
+            ["hailortcli", "fw-control", "reset", "--reset-type", "reboot"],
+            capture_output=True, text=True, timeout=60,
+        )
+        print((r.stdout + r.stderr).strip())
+        return int(r.returncode)
+    except FileNotFoundError:
+        print("[ugen300] hailortcli not found on PATH", file=sys.stderr)
+        return 1
+
+
+def cmd_transcribe(args: argparse.Namespace) -> int:
+    from .transcribe import create_transcriber, format_subtitles, load_audio
+    raw = Path(args.audio).read_bytes()
+    pcm = load_audio(raw, args.audio)
+    tr = create_transcriber(args.backend, device=get_device())
+    try:
+        res = tr.transcribe(pcm, language=args.language, task=args.task)
+    except TypeError:
+        res = tr.transcribe(pcm, language=args.language)
+    fmt = str(args.format).lower()
+    if fmt == "text":
+        print(res.get("text", ""))
+    elif fmt in ("srt", "vtt"):
+        segs = res.get("segments") or [{"start_sec": 0.0, "end_sec": float(res.get("audio_s") or 0.0), "text": res.get("text", "")}]
+        print(format_subtitles(segs, fmt=fmt), end="")
+    else:
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    if not get_device().mock:
+        exit_now(0)
+    return 0
+
+
+def cmd_vision(args: argparse.Namespace) -> int:
+    from .server import _decode_image_raw, _vision_task_impl
+    dev = get_device()
+    img = _decode_image_raw(Path(args.image).read_bytes())
+    res = _vision_task_impl(
+        {"task": args.task, "hef": args.hef or "", "score_thresh": args.score_thresh,
+         "embed": args.embed, "preset": args.preset or ""},
+        dev, {}, img_arr=img,
+    )
+    print(json.dumps(res, indent=2, ensure_ascii=False))
+    if not dev.mock:
+        exit_now(0)
+    return 0
+
+
+def cmd_vlm(args: argparse.Namespace) -> int:
+    from .llm import VLMEngine
+    from .server import _decode_image_raw
+    dev = get_device()
+    img = _decode_image_raw(Path(args.image).read_bytes())
+    eng = VLMEngine(args.hef, device=dev)
+    if args.stream:
+        for ch in eng.stream(img, args.question, max_tokens=args.max_tokens, temperature=args.temperature):
+            print(ch, end="", flush=True)
+        print()
+    else:
+        res = eng.analyze(img, args.question, max_tokens=args.max_tokens, temperature=args.temperature)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+    if not dev.mock:
+        exit_now(0)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="ugen300", description="ASUS UGen300 (Hailo-10H) SDK & Server CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -208,9 +278,11 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--embed-tables", help="Optional static embedding tables .npz")
     ps.add_argument("--embed-tokenizer", help="Optional tokenizer.json for zero-PyTorch embeddings")
     ps.add_argument("--lora", default="", help="LoRA adapter name to load with the LLM HEF")
-    ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "mock"],
+    ps.add_argument("--stt-backend", choices=["host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "npu-genai", "mock"],
                     help="STT backend for /v1/audio/transcriptions (default: auto)")
     ps.add_argument("--stt-model", help="CT2 model dir (host) or Whisper model dir (npu-hybrid decoder)")
+    ps.add_argument("--stt-pipeline", choices=["auto", "on", "off"], default="auto",
+                    help="Adaptive STT routing (auto|on|off)")
     ps.add_argument("--api-key", help="Require 'Authorization: Bearer <key>' on /v1/* endpoints "
                                      "(env fallback: UGEN_API_KEY)")
     ps.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default: *)")
@@ -245,6 +317,35 @@ def main(argv: list[str] | None = None) -> int:
     pe.add_argument("out_npz")
     pe.add_argument("tokenizer_json")
     pe.set_defaults(func=cmd_export_embed)
+
+    pr = sub.add_parser("recover", help="Non-elevated firmware reset via hailortcli fw-control reset")
+    pr.set_defaults(func=cmd_recover)
+
+    pt = sub.add_parser("transcribe", help="Transcribe or translate an audio file (json|text|srt|vtt)")
+    pt.add_argument("audio")
+    pt.add_argument("--backend", default="npu-genai", choices=["mock", "host", "npu-hybrid", "npu-genai"])
+    pt.add_argument("--language", default="fr")
+    pt.add_argument("--task", default="transcribe", choices=["transcribe", "translate"])
+    pt.add_argument("--format", default="json", choices=["json", "text", "srt", "vtt"])
+    pt.set_defaults(func=cmd_transcribe)
+
+    pvis = sub.add_parser("vision", help="Run a vision task on an image (detect|pose|face|segment|depth|ocr|restore|upscale|hand)")
+    pvis.add_argument("image")
+    pvis.add_argument("--task", default="detect")
+    pvis.add_argument("--hef", default="")
+    pvis.add_argument("--preset", default="")
+    pvis.add_argument("--score-thresh", type=float, default=0.25)
+    pvis.add_argument("--embed", action="store_true")
+    pvis.set_defaults(func=cmd_vision)
+
+    pvlm = sub.add_parser("vlm", help="Analyze an image with a Hailo-10H VLM HEF")
+    pvlm.add_argument("hef")
+    pvlm.add_argument("image")
+    pvlm.add_argument("question")
+    pvlm.add_argument("--max-tokens", type=int, default=128)
+    pvlm.add_argument("--temperature", type=float, default=0.2)
+    pvlm.add_argument("--stream", action="store_true")
+    pvlm.set_defaults(func=cmd_vlm)
 
     args = ap.parse_args(argv)
     return int(args.func(args))

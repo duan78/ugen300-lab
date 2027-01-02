@@ -131,8 +131,8 @@ class MultimodalSearch:
         resized = cv2.resize(rgb, (tw, th), interpolation=cv2.INTER_LINEAR)
         np.copyto(self._img_b.input(self._img_in.name).get_buffer(), resized)
         self._img_cm.run([self._img_b], 20000)
-        v = (self._img_out_buf.astype(np.float32) - self._img_oz) * self._img_os
-        return _l2(v.reshape(-1))
+        from ugen300.dma import dequantize as _dq
+        return _l2(_dq(self._img_out_buf, self._img_os, self._img_oz).reshape(-1))
 
     # ---------- text side ----------
     def _text_embed_matrix(self, query: str) -> np.ndarray:
@@ -153,22 +153,20 @@ class MultimodalSearch:
             v = self._rng.standard_normal(768).astype(np.float32)
             return _l2(v)
         e = self._text_embed_matrix(query)
-        q16 = np.clip(np.round(e / self._txt_is + self._txt_iz), 0, 65535).astype(np.uint16)
-        np.copyto(self._txt_in_buf, q16.reshape(self._txt_in_buf.shape))
+        from ugen300.dma import dequantize as _dq, quantize_f32_to_u16 as _q16
+        _q16(np.ascontiguousarray(e, np.float32), self._txt_inv_is, self._txt_iz, self._txt_in_buf)
         self._txt_cm.run([self._txt_b], 20000)
-        v = (self._txt_out_buf.astype(np.float32) - self._txt_oz) * self._txt_os
-        return _l2(v.reshape(-1))
+        return _l2(_dq(self._txt_out_buf, self._txt_os, self._txt_oz).reshape(-1))
 
     def embed_text_post(self, query: str) -> np.ndarray:
         """Same as embed_text but with host-side final LN + head (variant B)."""
         if self.mock:
             return self.embed_text(query)
         e = self._text_embed_matrix(query)
-        q16 = np.clip(np.round(e / self._txt_is + self._txt_iz), 0, 65535).astype(np.uint16)
-        np.copyto(self._txt_in_buf, q16.reshape(self._txt_in_buf.shape))
+        from ugen300.dma import dequantize as _dq, quantize_f32_to_u16 as _q16
+        _q16(np.ascontiguousarray(e, np.float32), self._txt_inv_is, self._txt_iz, self._txt_in_buf)
         self._txt_cm.run([self._txt_b], 20000)
-        v = (self._txt_out_buf.astype(np.float32) - self._txt_oz) * self._txt_os
-        v = v.reshape(-1)
+        v = _dq(self._txt_out_buf, self._txt_os, self._txt_oz).reshape(-1)
         mu = v.mean(axis=-1, keepdims=True)
         var = ((v - mu) ** 2).mean(axis=-1, keepdims=True)
         v = (v - mu) / np.sqrt(var + 1e-5) * self._ln_w + self._ln_b
