@@ -118,13 +118,14 @@ class TestAudit6Fixes(unittest.TestCase):
         self.assertEqual(seg["default_hef"], "yolo26s_sem")
 
     def test_6c01_supervisor_cancel_sent(self) -> None:
-        import threading
+        import queue
 
         sent = []
+        ack_q: queue.Queue = queue.Queue()
+        ack_q.put(json.dumps({"event": "cancelled", "cancelled": True, "target_id": 42}))
         sup = server.WorkerSupervisor.__new__(server.WorkerSupervisor)
-        sup._lock = threading.Lock()
         sup._proc = SimpleNamespace(poll=lambda: None)
-        sup._alloc_req = lambda: (99, None)
+        sup._alloc_req = lambda: (99, ack_q)
         sup._free_req = lambda _rid: None
         sup._write_stdin = lambda payload: sent.append(payload)
         self.assertTrue(sup.cancel(42))

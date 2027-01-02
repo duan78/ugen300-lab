@@ -1,0 +1,37 @@
+{
+  "all_ok": true,
+  "timestamp": "2027-01-02T13:50:00",
+  "results": {
+    "probe_i_disconnect_no_deadlock": {
+      "ok": true,
+      "status": 200,
+      "elapsed_s": 2.36
+    },
+    "bad_stream_str": {
+      "ok": true,
+      "status": 400
+    },
+    "bad_max_tokens_bool": {
+      "ok": true,
+      "status": 400
+    },
+    "bad_top_k_huge": {
+      "ok": true,
+      "status": 400
+    },
+    "bad_freq_pen_10": {
+      "ok": true,
+      "status": 400
+    },
+    "context_boundary_2000_rejected": {
+      "ok": true,
+      "status": 400,
+      "code": "context_length_exceeded"
+    },
+    "final_health": {
+      "ok": true,
+      "status": 200,
+      "recover_count": 0
+    }
+  }
+}

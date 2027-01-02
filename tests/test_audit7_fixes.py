@@ -1,0 +1,125 @@
+"""Non-circular regression tests for UGEN300-AUDIT-7 fixes."""
+from __future__ import annotations
+
+import json
+import queue
+import threading
+import unittest
+from types import SimpleNamespace
+
+from ugen300 import llm, server
+
+
+class _FakeHailoErr(Exception):
+    def __init__(self, msg: str, status_code=None):
+        super().__init__(msg)
+        self.status_code = status_code
+
+
+class TestAudit7Fixes(unittest.TestCase):
+    def test_7r01_cancel_no_deadlock_inside_chat_stream(self) -> None:
+        """Real non-reentrant lock test: closing chat_stream mid-stream MUST NOT deadlock."""
+        sup = server.WorkerSupervisor.__new__(server.WorkerSupervisor)
+        sup._lock = threading.Lock()
+        sup._rw_cond = threading.Condition(threading.Lock())
+        sup._rw_readers = 0
+        sup._rw_writer = False
+        sup._mux_lock = threading.Lock()
+        sup._stdin_lock = threading.Lock()
+        sup._next_id = 1
+        sup._pending = {}
+        sup._proc = SimpleNamespace(poll=lambda: None)
+        sup._ensure_worker_unlocked = lambda: None
+        sup._last_telemetry = {}
+        sup.active_path = "mock.hef"
+        sup.active_model = "mock"
+        sup.require_model_path = lambda p: p
+        sup._abort_w = None
+        sup._stop_worker_unlocked = lambda: None
+
+        def _fake_write(payload):
+            rid = payload["_id"]
+            q = sup._pending[rid]
+            if payload["cmd"] == "chat":
+                q.put(json.dumps({"event": "chunk", "delta": "hello"}))
+                q.put(json.dumps({"event": "chunk", "delta": " world"}))
+            elif payload["cmd"] == "cancel":
+                q.put(json.dumps({"event": "cancelled", "cancelled": True, "target_id": payload["target_id"]}))
+                # Simulate worker finishing the cancelled chat request
+                tq = sup._pending.get(payload["target_id"])
+                if tq is not None:
+                    tq.put(json.dumps({"event": "done", "stats": {"finish_reason": "cancelled"}}))
+
+        sup._write_stdin = _fake_write
+
+        done = threading.Event()
+        err: list[BaseException] = []
+
+        def _runner():
+            try:
+                gen = sup.chat_stream({"messages": [{"role": "user", "content": "hi"}]})
+                first = next(gen)
+                self.assertEqual(first["event"], "chunk")
+                gen.close()
+                # Verify _lock is NOT stuck and a second request works
+                self.assertTrue(sup._lock.acquire(timeout=1.0))
+                sup._lock.release()
+                done.set()
+            except BaseException as e:  # noqa: BLE001
+                err.append(e)
+
+        t = threading.Thread(target=_runner, daemon=True)
+        t.start()
+        t.join(timeout=3.0)
+        self.assertFalse(t.is_alive(), "DEADLOCK: chat_stream().close() hung on self._lock!")
+        if err:
+            raise err[0]
+        self.assertTrue(done.is_set())
+
+    def test_7c05_is_hailo_fatal_fail_closed(self) -> None:
+        # Critical driver/memory/device errors MUST be fatal (Audit 7: fail-closed)
+        for sc in (3, 8, 47, 62, 71, 74, 77, 81, 87, 89, 96, 97, 98):
+            self.assertTrue(server._is_hailo_fatal(_FakeHailoErr("fatal", status_code=sc)), f"sc={sc} must be fatal")
+        # Client/argument/HEF-format/timeout/abort/not-available errors remain non-fatal
+        for sc in (2, 4, 6, 7, 9, 10, 41, 65, 79, 84, 91, 92, 94, 95):
+            self.assertFalse(server._is_hailo_fatal(_FakeHailoErr("non-fatal", status_code=sc)), f"sc={sc} must be non-fatal")
+        # Generic HailoRTException with no status_code is never fatal
+        HailoRTException = type("HailoRTException", (Exception,), {"__module__": "hailo_platform.pyhailort"})
+        self.assertFalse(server._is_hailo_fatal(HailoRTException("python validation")))
+
+    def test_7r05_context_guard_before_clear_and_tools(self) -> None:
+        eng = llm.LLMEngine.__new__(llm.LLMEngine)
+        eng.mock = False
+        eng._max_ctx = 2048
+        eng._llm = SimpleNamespace(tokenize=lambda s: [0] * (len(s) // 4))
+        eng._ctx_usage = lambda: 0
+        eng._join_kv_build = lambda: None
+        eng._flush_pending_inline = lambda: None
+        cleared = []
+        eng.clear_context = lambda: cleared.append(True)
+        # 1998 tokens + 64 overhead margin > 2048 -> must raise BEFORE clear_context()
+        with self.assertRaises(llm.ContextLengthError):
+            list(eng.stream_raw("a" * (1998 * 4), max_tokens=16))
+        self.assertEqual(cleared, [], "clear_context() must NOT run before ContextLengthError check")
+
+    def test_7c08_validate_chat_body_strict(self) -> None:
+        bad_cases = [
+            ({"messages": [{"role": "user", "content": "hi"}], "stream": "false"}, "stream"),
+            ({"messages": [{"role": "user", "content": "hi"}], "max_tokens": True}, "max_tokens"),
+            ({"messages": [{"role": "user", "content": "hi"}], "max_tokens": float("inf")}, "max_tokens"),
+            ({"messages": [{"role": "user", "content": "hi"}], "top_k": 10**9}, "top_k"),
+            ({"messages": [{"role": "user", "content": "hi"}], "frequency_penalty": 10.0}, "frequency_penalty"),
+            ({"messages": [{"role": "user", "content": "hi"}], "presence_penalty": -5.0}, "presence_penalty"),
+        ]
+        for body, expected_param in bad_cases:
+            res = server.validate_chat_body(body)
+            self.assertIsNotNone(res, f"expected rejection for {body!r}")
+            assert res is not None
+            self.assertEqual(res[1], expected_param)
+
+    def test_7c11_dashboard_badge_err_css(self) -> None:
+        self.assertIn(".badge.err", server.DASHBOARD_HTML)
+
+
+if __name__ == "__main__":
+    unittest.main()

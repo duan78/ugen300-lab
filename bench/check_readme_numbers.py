@@ -79,6 +79,12 @@ def main():
         present = frag in readme
         ok &= present
         print(f"  {'OK ' if present else 'FAIL'} {label}: {frag!r}")
+    # 7-N07: catch stale hardcoded counts/badges that expected_fragments misses
+    forbidden = ("503_JSON_results", "503 on-device", "11/11**", "validator 11/11")
+    for bad in forbidden:
+        if bad in readme:
+            ok = False
+            print(f"  FAIL stale occurrence: {bad!r}")
     print("\n✅ README synchronisé" if ok else "\n❌ DÉRIVE : mettre à jour le README")
     return 0 if ok else 1
 

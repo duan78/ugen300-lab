@@ -659,27 +659,29 @@ class LLMEngine:
         """
         self._join_kv_build()
         self._flush_pending_inline()
-        if clear:
-            self.clear_context()
-        if do_sample is None:
-            do_sample = temperature > 0.05
-        # R-05/6-C04: reject context overflows explicitly instead of clamping max_tokens to 1
+        # 7-R05/7-C04: check context window BEFORE clear_context() so rejected requests never wipe live KV
         if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
             est_in = None
             base_ctx = 0
             try:
                 est_in = len(self._llm.tokenize(raw_prompt))
+                if tools:
+                    est_in += len(self._llm.tokenize(json.dumps(tools)))
                 base_ctx = 0 if clear else (self._ctx_usage() or 0)
             except Exception:  # noqa: BLE001 — never block generation on tokenizer failure
                 est_in = None
             if est_in is not None:
-                avail = self._max_ctx - base_ctx - est_in - 16
+                avail = self._max_ctx - base_ctx - est_in - 64
                 if avail < 1:
                     raise ContextLengthError(
                         f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"
                     )
                 if max_tokens > avail:
                     max_tokens = avail
+        if clear:
+            self.clear_context()
+        if do_sample is None:
+            do_sample = temperature > 0.05
 
         t_start = time.perf_counter()
         t_first: Optional[float] = None
@@ -859,18 +861,20 @@ class LLMEngine:
                 self._apply_thinking(enable_thinking)
         # else: explicit clear=False keeps user-managed context (historical behaviour)
 
-        # R-05/6-C04: reject context overflows explicitly instead of clamping max_tokens to 1
+        # 7-R05/7-C04: conservative template + tools overhead (64 tokens covers Llama-1B/Qwen/Gemma templates)
         if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
             est_in = None
             base_ctx = 0
             try:
                 est_text = "\n".join(str(m.get("content", "")) for m in write_msgs)
                 est_in = len(self._llm.tokenize(est_text))
+                if tools:
+                    est_in += len(self._llm.tokenize(json.dumps(tools)))
                 base_ctx = 0 if (clear and not incremental and not kv_hit) else (self._ctx_usage() or 0)
             except Exception:  # noqa: BLE001 — never block generation on tokenizer failure
                 est_in = None
             if est_in is not None:
-                avail = self._max_ctx - base_ctx - est_in - 16
+                avail = self._max_ctx - base_ctx - est_in - 64
                 if avail < 1:
                     raise ContextLengthError(
                         f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"

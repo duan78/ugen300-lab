@@ -130,6 +130,7 @@ DASHBOARD_HTML = r"""<!doctype html>
   header h1 { margin:0; font-size:16px; }
   .badge { padding:3px 8px; border-radius:99px; background:#232838; color:var(--mut); font-size:12px; }
   .badge.ok { color:var(--ok); }
+  .badge.err { color:#e74c3c; }
   main { max-width:980px; margin:20px auto; padding:0 16px; display:grid; grid-template-columns:280px 1fr; gap:16px; }
   .card { background:var(--card); border:1px solid var(--bd); border-radius:10px; padding:14px; }
   .stat { display:flex; justify-content:space-between; margin:6px 0; font-size:13px; }
@@ -403,7 +404,9 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional
 
 
 def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
-    """Validate OpenAI /v1/chat/completions parameters (6-C03). Returns (message, param) or None."""
+    """Validate OpenAI /v1/chat/completions parameters (6-C03 / 7-C08). Returns (message, param) or None."""
+    import math
+
     if not isinstance(body, dict):
         return ("Request body must be a JSON object", "body")
     msgs = body.get("messages")
@@ -416,41 +419,45 @@ def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
     if tools is not None:
         if not isinstance(tools, list) or not all(isinstance(t, dict) for t in tools):
             return ("'tools' must be a list of objects", "tools")
+    if "stream" in body and body["stream"] is not None and not isinstance(body["stream"], bool):
+        return ("'stream' must be a boolean", "stream")
     if "max_tokens" in body and body["max_tokens"] is not None:
-        try:
-            mt = int(body["max_tokens"])
-            if mt < 1:
-                return ("'max_tokens' must be >= 1", "max_tokens")
-        except (TypeError, ValueError):
-            return ("'max_tokens' must be an integer", "max_tokens")
+        val = body["max_tokens"]
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            return ("'max_tokens' must be a finite integer", "max_tokens")
+        if int(val) < 1:
+            return ("'max_tokens' must be >= 1", "max_tokens")
     if "temperature" in body and body["temperature"] is not None:
-        try:
-            temp = float(body["temperature"])
-            if not (0.0 <= temp <= 2.0):
-                return ("'temperature' must be between 0.0 and 2.0", "temperature")
-        except (TypeError, ValueError):
-            return ("'temperature' must be a number", "temperature")
+        val = body["temperature"]
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            return ("'temperature' must be a finite number", "temperature")
+        if not (0.0 <= float(val) <= 2.0):
+            return ("'temperature' must be between 0.0 and 2.0", "temperature")
     if "top_p" in body and body["top_p"] is not None:
-        try:
-            tp = float(body["top_p"])
-            if not (0.0 < tp <= 1.0):
-                return ("'top_p' must be in (0.0, 1.0]", "top_p")
-        except (TypeError, ValueError):
-            return ("'top_p' must be a number", "top_p")
+        val = body["top_p"]
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            return ("'top_p' must be a finite number", "top_p")
+        if not (0.0 < float(val) <= 1.0):
+            return ("'top_p' must be in (0.0, 1.0]", "top_p")
     if "top_k" in body and body["top_k"] is not None:
-        try:
-            tk = int(body["top_k"])
-            if tk < 1:
-                return ("'top_k' must be >= 1", "top_k")
-        except (TypeError, ValueError):
-            return ("'top_k' must be an integer", "top_k")
+        val = body["top_k"]
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            return ("'top_k' must be a finite integer", "top_k")
+        if int(val) < 1 or int(val) > 200000:
+            return ("'top_k' must be in [1, 200000]", "top_k")
+    for pen in ("frequency_penalty", "presence_penalty"):
+        if pen in body and body[pen] is not None:
+            val = body[pen]
+            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                return (f"'{pen}' must be a finite number", pen)
+            if not (-2.0 <= float(val) <= 2.0):
+                return (f"'{pen}' must be between -2.0 and 2.0", pen)
     if "seed" in body and body["seed"] is not None:
-        try:
-            sd = int(body["seed"])
-            if sd < 0:
-                return ("'seed' must be >= 0", "seed")
-        except (TypeError, ValueError):
-            return ("'seed' must be an integer", "seed")
+        val = body["seed"]
+        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+            return ("'seed' must be a finite integer", "seed")
+        if int(val) < 0:
+            return ("'seed' must be >= 0", "seed")
     stop = body.get("stop")
     if stop is not None:
         if isinstance(stop, str):
@@ -463,20 +470,19 @@ def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
 
 
 def _is_hailo_fatal(e: BaseException) -> bool:
-    """True for HailoRT exceptions that leave the device/engine unusable (S-18 / 6-C02).
+    """True for HailoRT exceptions that leave the device/engine unusable (S-18 / 6-C02 / 7-C05).
 
-    Decides on getattr(e, 'status_code', None) first so client-triggerable errors
-    (including generic HailoRTException with no status_code) never kill the worker.
+    Fail-closed on numeric status_code: only explicitly client-triggerable/non-fatal codes
+    return False; unknown/hardware/driver status codes kill the worker so it respawns cleanly.
+    Generic HailoRTException with NO status_code (Python/C++ validation) is never fatal.
     """
     sc = getattr(e, "status_code", None)
     if isinstance(sc, int):
-        # Argument/validation/HEF-format/not-found/timeout/abort errors are non-fatal.
-        non_fatal = {2, 4, 6, 7, 8, 9, 10, 41, 79, 91, 92, 94, 95}
-        if sc in non_fatal:
-            return False
-        fatal = {62, 71, 74, 77, 81, 96, 97, 98}
-        if sc in fatal:
-            return True
+        non_fatal = {
+            2, 4, 6, 7, 9, 10, 26, 41, 61, 63, 65, 69, 70, 72, 73,
+            75, 76, 78, 79, 80, 82, 83, 84, 91, 92, 93, 94, 95,
+        }
+        return sc not in non_fatal
     n = type(e).__name__
     if n in (
         "HailoRTInvalidArgumentException",
@@ -1706,6 +1712,9 @@ def _worker_main(
                     continue
 
                 def _run_vlm_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    with cancel_lock:
+                        queued_futures.pop(_rid, None)
+                        active_rid[0] = _rid
                     try:
                         import numpy as np
 
@@ -1749,6 +1758,9 @@ def _worker_main(
                     continue
 
                 def _run_vlm_followup(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                    with cancel_lock:
+                        queued_futures.pop(_rid, None)
+                        active_rid[0] = _rid
                     try:
                         res = engine.ask_followup(str(_req.get("question") or "Describe the image."),
                                                   max_tokens=int(_req.get("max_tokens", 128)),
@@ -2565,7 +2577,8 @@ class WorkerSupervisor:
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, bufsize=1, env=env)
-        self._stt_q = queue.Queue()
+        stt_q: "queue.Queue[Optional[str]]" = queue.Queue()
+        self._stt_q = stt_q
 
         def _drain_stt_stderr():
             try:
@@ -2580,18 +2593,19 @@ class WorkerSupervisor:
 
         threading.Thread(target=_drain_stt_stderr, daemon=True).start()
 
-        def pump():
+        # 7-R03: capture LOCAL stt_q so an old dying pump can never push None into a new worker's queue
+        def pump(_q: "queue.Queue[Optional[str]]" = stt_q):
             try:
                 for line in proc.stdout:
-                    self._stt_q.put(line)
+                    _q.put(line)
             except Exception:  # noqa: BLE001
                 pass
-            self._stt_q.put(None)
+            _q.put(None)
 
         threading.Thread(target=pump, daemon=True).start()
         line = None
         try:
-            line = self._stt_q.get(timeout=120.0)
+            line = stt_q.get(timeout=120.0)
         except queue.Empty:
             pass
         msg = json.loads(line) if line else {}
@@ -3008,7 +3022,7 @@ class WorkerSupervisor:
                 "language": language,
             }
 
-        if self._stt_proc is not None:
+        if self._stt_proc is not None or self.stt_backend == "host":
             audio_desc = self._put_payload(audio)
             payload: dict[str, Any] = {"cmd": "transcribe", "filename": filename, "language": language, "task": task}
             if audio_desc is not None:
@@ -3017,7 +3031,9 @@ class WorkerSupervisor:
                 payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
             try:
                 with self._stt_lock:
-                    if self._stt_proc.poll() is not None:
+                    # 7-R03: respawn host STT worker if it was killed after a prior timeout/EOF
+                    # instead of silently falling through to the NPU worker path.
+                    if self._stt_proc is None or self._stt_proc.poll() is not None:
                         self._spawn_stt_worker_unlocked()
                     assert self._stt_proc and self._stt_proc.stdin
                     self._stt_proc.stdin.write(json.dumps(payload) + "\n")
@@ -3099,19 +3115,22 @@ class WorkerSupervisor:
             return False
 
     def cancel(self, target_id: int) -> bool:
-        """6-C01 (S-05): request per-request cancellation via IPC without aborting other clients."""
+        """6-C01 / 7-R01: per-request cancellation via IPC without re-acquiring self._lock.
+
+        Callers (chat_stream, vlm_stream) already hold self._lock (non-reentrant threading.Lock).
+        Acquiring self._lock here caused an instant deadlock on mid-stream disconnect (Audit 7 P0).
+        """
+        proc = self._proc
+        if proc is None or proc.poll() is not None:
+            return False
+        cid, q = self._alloc_req()
         try:
-            with self._lock:
-                if self._proc is None or self._proc.poll() is not None:
-                    return False
-                cid, _q = self._alloc_req()
-                try:
-                    self._write_stdin({"_id": cid, "cmd": "cancel", "target_id": target_id})
-                finally:
-                    self._free_req(cid)
-            return True
+            self._write_stdin({"_id": cid, "cmd": "cancel", "target_id": target_id})
+            return bool(json.loads(self._read_q(q, 2.0)).get("cancelled"))
         except Exception:  # noqa: BLE001
             return False
+        finally:
+            self._free_req(cid)
 
     def chat_stream(self, req: dict[str, Any]) -> Iterator[dict[str, Any]]:
         requested = req.get("model")
@@ -3794,6 +3813,8 @@ def create_server(
                                                             if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
                 except ModelNotFoundError as e:
                     self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                except ValueError as e:
+                    self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model"}})
                 except WorkerTimeout as e:
                     self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
                 except RuntimeError as e:
@@ -3932,6 +3953,9 @@ def create_server(
                         except ModelNotFoundError as e:
                             self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
                             return
+                        except ValueError as e:
+                            self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model"}})
+                            return
                         self.send_response(200)
                         self.send_header("Content-Type", "text/event-stream")
                         self.send_header("Cache-Control", "no-cache")
@@ -3960,7 +3984,11 @@ def create_server(
                                     self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
                                     self.wfile.flush()
                                 elif ev.get("event") == "error":
-                                    self.wfile.write(f"data: {json.dumps({'error': {'message': ev.get('error'), 'type': 'server_error'}})}\n\n".encode("utf-8"))
+                                    emsg = str(ev.get("error") or "")
+                                    epayload: dict[str, Any] = {"message": emsg, "type": "invalid_request_error" if "exceeds context window" in emsg else "server_error"}
+                                    if "exceeds context window" in emsg:
+                                        epayload["code"] = "context_length_exceeded"
+                                    self.wfile.write(f"data: {json.dumps({'error': epayload})}\n\ndata: [DONE]\n\n".encode("utf-8"))
                                     self.wfile.flush()
                         except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                             pass
@@ -4033,7 +4061,11 @@ def create_server(
                                     self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
                                     self.wfile.flush()
                                 elif ev.get("event") == "error":
-                                    self.wfile.write(f"data: {json.dumps({'error': {'message': ev.get('error'), 'type': 'server_error'}})}\n\n".encode("utf-8"))
+                                    emsg = str(ev.get("error") or "")
+                                    epayload: dict[str, Any] = {"message": emsg, "type": "invalid_request_error" if "exceeds context window" in emsg else "server_error"}
+                                    if "exceeds context window" in emsg:
+                                        epayload["code"] = "context_length_exceeded"
+                                    self.wfile.write(f"data: {json.dumps({'error': epayload})}\n\ndata: [DONE]\n\n".encode("utf-8"))
                                     self.wfile.flush()
                         except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                             pass
@@ -4123,6 +4155,9 @@ def create_server(
                     return
                 except ModelNotFoundError as e:
                     self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
+                    return
+                except ValueError as e:
+                    self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model"}})
                     return
                 except WorkerTimeout as e:
                     self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
