@@ -20,7 +20,7 @@ tar -xzf "$TAR" -C "$TMP" \
 PRISTINE="$TMP/hailort-5.5.0"
 mkdir -p "$(dirname "$OUT")"
 # Paths in the diff are relative to the source root so `patch -p1` applies from there.
-(cd "$PRISTINE" && find hailort/libhailort/bindings/python/src hailort/libhailort/bindings/python/platform/hailo_platform/pyhailort/pyhailort.py -type f | LC_ALL=C sort) > "$TMP/files"
+(cd "$PRISTINE" && find hailort/libhailort/bindings/python/src hailort/libhailort/bindings/python/platform/hailo_platform/pyhailort/pyhailort.py hailort/libhailort/bindings/python/platform/pyproject.toml -type f | LC_ALL=C sort) > "$TMP/files"
 : > "$OUT"
 while read -r f; do
   if [ ! -f "$SRC/$f" ]; then continue; fi

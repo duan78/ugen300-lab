@@ -120,6 +120,20 @@ class TestAudit7Fixes(unittest.TestCase):
     def test_7c11_dashboard_badge_err_css(self) -> None:
         self.assertIn(".badge.err", server.DASHBOARD_HTML)
 
+    def test_7c06_swap_rejects_whisper_hef(self) -> None:
+        sup = server.WorkerSupervisor.__new__(server.WorkerSupervisor)
+        with self.assertRaises(ValueError):
+            sup._validate_swap_target("models/genai/Whisper-Small.hef")
+
+    def test_7c07_decode_windows_propagates_task(self) -> None:
+        from ugen300 import transcribe
+
+        w = transcribe.Ct2DecodeTranscriber.__new__(transcribe.Ct2DecodeTranscriber)
+        w.mock = True
+        w.backend = "npu-ct2"
+        res = w.decode_windows([b""], [1.0], language="fr", task="translate")
+        self.assertIn("translate", res["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

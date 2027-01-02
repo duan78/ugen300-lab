@@ -334,7 +334,7 @@ class HybridWhisperTranscriber:
             speech_s.append(spk)
         return encs, speech_s
 
-    def transcribe(self, audio: np.ndarray, language: str = "fr") -> dict[str, Any]:
+    def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
         from .stt import join_windows_dedup, split_audio_smart
 
         dur = len(audio) / 16000.0
@@ -351,14 +351,14 @@ class HybridWhisperTranscriber:
             t1 = time.perf_counter()
             if self.ct2 is not None:
                 budget = max(32, min(224, int(spk * 13.0) + 8))
-                texts.append(self.ct2.decode(enc_out, language=language, max_length=budget))
+                texts.append(self.ct2.decode(enc_out, language=language, max_length=budget, task=task))
             else:
                 import torch
                 from transformers.modeling_outputs import BaseModelOutput
 
                 ids = self.hf.generate(
                     encoder_outputs=BaseModelOutput(last_hidden_state=torch.from_numpy(enc_out)),
-                    language=language, task="transcribe", max_new_tokens=224,
+                    language=language, task=task, max_new_tokens=224,
                 )
                 texts.append(self.proc.batch_decode(ids, skip_special_tokens=True)[0])
             stage_s["decode"] += time.perf_counter() - t1
@@ -476,7 +476,7 @@ class Ct2DecodeTranscriber:
         if not self.mock:
             self._decoder()
 
-    def decode_windows(self, encs: list, speech_s: list[float], language: str = "fr") -> dict[str, Any]:
+    def decode_windows(self, encs: list, speech_s: list[float], language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
         """encs: base64-encoded float32 [1,500,D] hidden states from the NPU worker,
         or ready float32 ndarrays (the V5 zero-copy path resolves descriptors upstream)."""
         import base64
@@ -484,7 +484,7 @@ class Ct2DecodeTranscriber:
 
         t0 = time.perf_counter()
         if self.mock:
-            text = f"[mock-npu-ct2] {language} {len(encs)} windows"
+            text = f"[mock-npu-ct2] {language} {task} {len(encs)} windows"
             return {"text": text, "backend": self.backend, "windows": len(encs),
                     "s": round(time.perf_counter() - t0, 2), "x_rt": None}
         texts = []
@@ -497,7 +497,7 @@ class Ct2DecodeTranscriber:
             arr = arr.reshape(1, 500, d)
             budget = max(32, min(224, int(spk * 13.0) + 8))
             texts.append(self._decoder().decode(arr, language=language, max_length=budget,
-                                               repetition_penalty=self.rep_penalty))
+                                               repetition_penalty=self.rep_penalty, task=task))
         dt = time.perf_counter() - t0
         return {"text": join_windows_dedup(texts), "backend": self.backend, "windows": len(encs),
                 "s": round(dt, 2), "x_rt": None}  # x_rt computed server-side with audio_s

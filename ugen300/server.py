@@ -2060,6 +2060,7 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                         encs,
                         [float(s) for s in (req.get("speech_s") or [])],
                         language=str(req.get("language") or "fr"),
+                        task=str(req.get("task") or "transcribe"),
                     )
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
@@ -2393,14 +2394,28 @@ class WorkerSupervisor:
             self._rw_cond.notify_all()
 
     def _validate_swap_target(self, target: str) -> None:
-        """6-C07 (R-04): reject non-GenAI or invalid HEFs BEFORE stopping a healthy worker."""
+        """6-C07 / 7-C06 (R-04): validate swap target by HEF content BEFORE stopping a healthy worker."""
         p = Path(target)
         if p.suffix.lower() != ".hef":
             raise ValueError(f"Target must be a .hef file: {target}")
+        if p.name.lower().startswith("whisper"):
+            raise ValueError(f"Target HEF is a Speech2Text model, not an LLM/VLM: {p.name}")
         norm_parts = {part.lower() for part in p.parts}
-        # Reject clearly non-GenAI vision/zoo HEFs before killing the live LLM/VLM worker
         if ("zoo_bench" in norm_parts or "vision" in norm_parts) and "genai" not in norm_parts:
             raise ValueError(f"Target HEF is not a GenAI LLM/VLM model: {p.name}")
+        # Content check via HEF parser (never opens a VDevice) when file exists and not mock
+        if not is_mock() and p.is_file():
+            try:
+                from hailo_platform import HEF
+
+                ng_names = [n.lower() for n in HEF(str(p)).get_network_group_names()]
+                is_genai = any(any(k in n for k in ("llama", "qwen", "gemma", "deepseek", "llm", "vlm", "phi", "mistral", "smollm")) for n in ng_names)
+                if not is_genai:
+                    raise ValueError(f"Target HEF is not a GenAI LLM/VLM model (networks={ng_names}): {p.name}")
+            except ValueError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                raise ValueError(f"Invalid or unreadable HEF ({p.name}): {e}") from e
 
     def swap_model(self, name_or_path: str, lora_name: Optional[str] = None) -> dict[str, Any]:
         target = self.require_model_path(name_or_path)
@@ -2786,7 +2801,7 @@ class WorkerSupervisor:
         }, event="rerank", timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 300.0))
 
     def _stt_transcribe_batch(self, audio: bytes, filename: str, language: str,
-                              timeout_s: float) -> dict[str, Any]:
+                              timeout_s: float, task: str = "transcribe") -> dict[str, Any]:
         """2.2 batch STT: one `stt_encode` on the NPU worker, then a single CT2 `decode` carrying
         all windows (decode_windows joins/dedups internally). Wins on npu-ct2 Small, where the
         encode is so fast (~88 ms/window) that per-window IPC dispatch dominates."""
@@ -2826,6 +2841,7 @@ class WorkerSupervisor:
                 "cmd": "decode",
                 "speech_s": [float(s) for s in (enc_msg.get("speech_s") or [])],
                 "language": language,
+                "task": task,
             }
             if enc_msg.get("enc_shm") is not None:
                 dec_payload["enc_shm"] = enc_msg["enc_shm"]
@@ -2888,9 +2904,6 @@ class WorkerSupervisor:
                 except Exception:  # noqa: BLE001
                     pass
 
-    def _decode_stt_stream_done(self) -> None:
-        pass
-
     def transcribe(self, audio: bytes, filename: str = "audio.wav", language: str = "fr",
                    task: str = "transcribe") -> dict[str, Any]:
         """Speech-to-text (OpenAI-style response data). Host backends run in the dedicated STT
@@ -2910,7 +2923,7 @@ class WorkerSupervisor:
                 and _estimate_audio_seconds(audio, filename) > STT_PIPELINE_MIN_S
             )
             if not want_stream:
-                return self._stt_transcribe_batch(audio, filename, language, timeout_s)
+                return self._stt_transcribe_batch(audio, filename, language, timeout_s, task=task)
 
             # S2/A3 pipelined split pipeline: NPU worker streams each encoded window
             # (stt_encode_stream) while the STT process overlaps CTranslate2 decode on a
@@ -2945,6 +2958,7 @@ class WorkerSupervisor:
                                 "cmd": "decode",
                                 "speech_s": [float(item.get("speech_s") or 0.0)],
                                 "language": language,
+                                "task": task,
                             }
                             if item.get("enc_shm") is not None:
                                 payload["enc_shm"] = [item["enc_shm"]]
@@ -3714,8 +3728,13 @@ def create_server(
                 return
 
             if self.path == "/v1/tokenize":
+                text = str(body.get("text") or "")
+                # 7-O05: cap payload size so huge texts cannot stall genai_exec
+                if len(text.encode("utf-8")) > 2 * 1024 * 1024:
+                    self._send_json(413, {"error": {"message": "text exceeds 2 MiB limit", "type": "invalid_request_error", "param": "text"}})
+                    return
                 try:
-                    res = sup.tokenize(str(body.get("text") or ""))
+                    res = sup.tokenize(text)
                     self._send_json(200, {"object": "tokens", "tokens": res.get("tokens", []),
                                           "count": int(res.get("count", 0))})
                 except Exception as e:  # noqa: BLE001
@@ -4118,6 +4137,7 @@ def create_server(
                             except Exception:  # noqa: BLE001
                                 tc = None
                         if tc and isinstance(tc, dict) and tc.get("name"):
+                            msg_out["content"] = None
                             msg_out["tool_calls"] = [{
                                 "id": f"call_{uuid.uuid4().hex[:8]}",
                                 "type": "function",

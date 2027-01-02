@@ -302,3 +302,13 @@ Relecture ciblée sur `main @ 7afe211` : **les constats critiques sont confirmé
   - Tests ciblés Audit 6 & 7 : **16/16 OK** (suite complète : **210/210**, `skipped=2`, après correction des 2 stubs de test).
   - Sonde métal commitée (`bench/audit7_metal_probe.py` → `bench/results/audit7_metal_probe.json`) : **`all_ok: true`**, `recover_count: 0`.
   - `bench/check_readme_numbers.py` : **vert**.
+
+## 13. Suite — clôture complémentaire (2027-01-02)
+
+- `7-C07` (`S-03`) : `task` propagé de bout en bout (`_stt_transcribe_batch`, `dec_payload`, `_stt_transcribe_stream`, `_stt_worker_main`, `Ct2DecodeTranscriber.decode_windows`, `HybridWhisperTranscriber.transcribe`).
+- `7-C06` (`R-04`) : `_validate_swap_target` rejette désormais aussi les HEF `Whisper-*` et vérifie le **contenu** du HEF via `hailo_platform.HEF` (sans `VDevice`) avant d'arrêter le worker sain.
+- `7-O05` : plafond **2 MiB** sur `/v1/tokenize` (HTTP `413`).
+- `6-C15` (`D-02`) : `msg_out["content"] = None` quand `tool_calls` est émis (conforme OpenAI).
+- `7-N05` : `platform/pyproject.toml` inclus dans `scripts/windows/make_pyhailort_patch.sh`.
+- `7-C11` : méthode morte `_decode_stt_stream_done` supprimée.
+- **Validation** : suite complète **`212/212 OK`** (`skipped=2`, `MOCKUGEN=1`, 52,9 s), `bench/check_readme_numbers.py` **vert**.
