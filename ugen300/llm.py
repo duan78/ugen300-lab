@@ -187,7 +187,7 @@ class KVCacheStore:
     """Bounded LRU RAM + optional zlib-compressed disk cache for HailoRT GenAI `save_context()` blobs."""
 
     def __init__(self, max_items: int = 8, max_ram_mb: float = 512.0, disk_dir: Optional[Path] = None,
-                 compress_disk: bool = True, max_disk_mb: float = 2048.0) -> None:
+                 compress_disk: bool = False, max_disk_mb: float = 2048.0) -> None:
         self.max_items = max(1, int(max_items))
         self.max_ram_bytes = int(max_ram_mb * 1024 * 1024)
         self.disk_dir = Path(disk_dir) if disk_dir else None

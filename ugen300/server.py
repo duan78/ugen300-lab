@@ -4020,7 +4020,17 @@ def main() -> None:
     ap.add_argument("--ipc-shm", help="internal: attach this shared-memory arena (children)")
     ap.add_argument("--ipc-arena-mb", type=float, default=96.0,
                     help="zero-copy payload arena size in MB (0 disables; UGEN_IPC_SHM=0 too)")
+    ap.add_argument("--certfile", help="optional TLS certificate PEM path (D-09 HTTPS)")
+    ap.add_argument("--keyfile", help="optional TLS private key PEM path (D-09 HTTPS)")
+    ap.add_argument("--config", help="optional JSON config file supplying defaults (D-09)")
     a = ap.parse_args()
+
+    if a.config:
+        cfg = json.loads(Path(a.config).read_text(encoding="utf-8"))
+        for k, v in cfg.items():
+            attr = k.replace("-", "_")
+            if hasattr(a, attr) and getattr(a, attr) in (None, "", ap.get_default(attr)):
+                setattr(a, attr, v)
 
     if a.stt_worker:
         _stt_worker_main(a.stt_worker, a.stt_model, ipc_shm=a.ipc_shm)
@@ -4057,7 +4067,14 @@ def main() -> None:
         stt_pipeline=a.stt_pipeline,
         ipc_arena_mb=a.ipc_arena_mb,
     )
-    print(f"[ugen300] OpenAI API + Web UI listening on http://{a.host}:{a.port} (active={sup.active_model})", flush=True)
+    scheme = "http"
+    if a.certfile:
+        import ssl
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(certfile=a.certfile, keyfile=a.keyfile)
+        server.socket = ctx.wrap_socket(server.socket, server_side=True)
+        scheme = "https"
+    print(f"[ugen300] OpenAI API + Web UI listening on {scheme}://{a.host}:{a.port} (active={sup.active_model})", flush=True)
 
     # R-09: handle SIGTERM cleanly so systemd / container stops flush KV caches & kill workers
     def _on_sigterm(_signum, _frame) -> None:

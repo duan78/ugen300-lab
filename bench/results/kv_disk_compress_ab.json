@@ -1,0 +1,13 @@
+{
+  "blob_mb": 48.0,
+  "zlib": {
+    "put_ms": 1226.7,
+    "get_ms": 162.8,
+    "disk_mb": 37.1
+  },
+  "raw": {
+    "put_ms": 28.7,
+    "get_ms": 18.7,
+    "disk_mb": 48.0
+  }
+}

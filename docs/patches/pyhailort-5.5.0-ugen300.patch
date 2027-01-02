@@ -2140,6 +2140,31 @@
  
      m.def("get_format_data_bytes", &HailoRTCommon::get_format_data_bytes);
      m.def("get_dtype", &HailoRTBindingsCommon::get_dtype);
+@@ -629,13 +673,13 @@
+         .value("MIPI", HAILO_STREAM_INTERFACE_MIPI)
+         ;
+ 
+-    py::enum_<hailo_vstream_stats_flags_t>(m, "VStreamStatsFlags")
++    py::enum_<hailo_vstream_stats_flags_t>(m, "VStreamStatsFlags", py::arithmetic())
+         .value("NONE", hailo_vstream_stats_flags_t::HAILO_VSTREAM_STATS_NONE)
+         .value("MEASURE_FPS", hailo_vstream_stats_flags_t::HAILO_VSTREAM_STATS_MEASURE_FPS)
+         .value("MEASURE_LATENCY", hailo_vstream_stats_flags_t::HAILO_VSTREAM_STATS_MEASURE_LATENCY)
+         ;
+ 
+-    py::enum_<hailo_pipeline_elem_stats_flags_t>(m, "PipelineElemStatsFlags")
++    py::enum_<hailo_pipeline_elem_stats_flags_t>(m, "PipelineElemStatsFlags", py::arithmetic())
+         .value("NONE", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_NONE)
+         .value("MEASURE_FPS", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_MEASURE_FPS)
+         .value("MEASURE_LATENCY", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_MEASURE_LATENCY)
+@@ -670,7 +714,7 @@
+         ))
+         ;
+ 
+-    py::enum_<hailo_latency_measurement_flags_t>(m, "LatencyMeasurementFlags")
++    py::enum_<hailo_latency_measurement_flags_t>(m, "LatencyMeasurementFlags", py::arithmetic())
+         .value("NONE", HAILO_LATENCY_NONE)
+         .value("CLEAR_AFTER_GET", HAILO_LATENCY_CLEAR_AFTER_GET)
+         .value("MEASURE", HAILO_LATENCY_MEASURE)
 @@ -989,10 +1033,14 @@
                          vstream_info.quant_info);
                  }
