@@ -952,7 +952,23 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
     scale, nw, nh, pl, pt = _letterbox_params(prep.shape[:2], (ih, iw))
     for d in dets:
         d["bbox"] = _remap_box(d["bbox"], pl, pt, iw, nw, ih, nh)
-    return {"task": "detect", "hef": hef_stem, "detections": dets}
+    out_payload: dict[str, Any] = {"task": "detect", "hef": hef_stem, "detections": dets}
+    if req.get("draw"):
+        out_payload["annotated_image_b64"] = _draw_detections_overlay(img, dets, str(req.get("out_format") or "jpeg"))
+    return out_payload
+
+
+def _draw_detections_overlay(img_rgb: "np.ndarray", dets: list[dict], fmt: str = "jpeg") -> str:
+    """D-07: render detection bounding boxes, labels & scores onto a copy of the image."""
+    import cv2
+
+    canvas = img_rgb.copy()
+    for d in dets:
+        x1, y1, x2, y2 = (int(round(v)) for v in d.get("bbox", (0, 0, 0, 0)))
+        lbl = f"{d.get('label', 'obj')} {float(d.get('score', 0.0)):.2f}"
+        cv2.rectangle(canvas, (x1, y1), (x2, y2), (0, 230, 120), 2)
+        cv2.putText(canvas, lbl, (x1, max(14, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 230, 120), 1, cv2.LINE_AA)
+    return _encode_image_b64(canvas, fmt)
 
 
 def _extract_vision_request(messages: list[dict]) -> tuple[str, Optional[str]]:
@@ -2501,29 +2517,47 @@ class WorkerSupervisor:
         except Exception:  # noqa: BLE001 — any failure: the base64 path still works
             return None
 
+    def _put_rgb_raw(self, raw: bytes, max_dim: Optional[int] = None) -> Optional[dict[str, Any]]:
+        """P-08: decode raw JPEG/PNG bytes directly into the shared-memory arena (zero base64 round-trip)."""
+        if not raw or self._arena is None or os.environ.get("UGEN_Z2", "1") == "0":
+            return None
+        try:
+            arr = _decode_image_raw(raw, max_dim=max_dim)
+            if arr.nbytes > self.RGB_ARENA_MAX_BYTES:
+                return None
+            desc = self._put_payload(arr)
+            if desc is not None:
+                desc["rgb_shape"] = [int(arr.shape[0]), int(arr.shape[1]), 3]
+            return desc
+        except Exception:  # noqa: BLE001
+            return None
+
     def vision_infer(self, hef_stem: str, image_b64: str, score_thresh: float = 0.25,
                      task: str = "detect", embed: bool = False, out_format: str = "png",
-                     ocr_det: str = "full", preset: str = "", timeout_s: float | None = None) -> dict[str, Any]:
-        """V1 business-vision tasks (detect/pose/face/segment/depth/restore/ocr/hand).
-
-        Non-GenAI engines coexist with the resident LLM; PNG payloads (depth/restore/
-        segment) make the answer big, so the default timeout is raised accordingly.
-        """
+                     ocr_det: str = "full", preset: str = "", draw: bool = False,
+                     image_raw: Optional[bytes] = None,
+                     timeout_s: float | None = None) -> dict[str, Any]:
+        """V1/P-08/D-07 business-vision tasks (detect/pose/face/segment/depth/restore/ocr/hand)."""
         payload: dict[str, Any] = {
             "cmd": "vision_infer", "hef": hef_stem,
             "score_thresh": score_thresh, "task": task, "embed": bool(embed),
-            "out_format": out_format, "ocr_det": ocr_det, "preset": preset,
+            "out_format": out_format, "ocr_det": ocr_det, "preset": preset, "draw": bool(draw),
         }
         import base64
 
         dct_max_dim = 640 if task in ("detect", "pose", "segment", "depth", "clip_embed", "hand") else None
-        desc = self._put_rgb(image_b64, max_dim=dct_max_dim)
-        if desc is None and image_b64:
-            desc = self._put_payload(base64.b64decode(image_b64))
+        if image_raw is not None:
+            desc = self._put_rgb_raw(image_raw, max_dim=dct_max_dim)
+            if desc is None:
+                desc = self._put_payload(image_raw)
+        else:
+            desc = self._put_rgb(image_b64, max_dim=dct_max_dim)
+            if desc is None and image_b64:
+                desc = self._put_payload(base64.b64decode(image_b64))
         if desc is not None:
             payload["img_shm"] = desc
         else:
-            payload["image_b64"] = image_b64
+            payload["image_b64"] = image_b64 if image_b64 else (base64.b64encode(image_raw).decode("ascii") if image_raw else "")
         try:
             return self._worker_request_mux(payload, event="vision",
                                             timeout_s=timeout_s or max(GEN_LINE_STALL_TIMEOUT_S, 120.0))
@@ -3390,13 +3424,15 @@ def create_server(
                         return (qs.get(k) or [d])[0]
                     res = sup.vision_infer(
                         _q("hef", ""),
-                        _b64.b64encode(raw).decode("ascii"),
+                        "",
                         score_thresh=float(_q("score_thresh", "0.25")),
                         task=_q("task", "detect"),
                         embed=_q("embed", "0").lower() in ("1", "true", "yes"),
                         out_format=_q("out_format", "png"),
                         ocr_det=_q("ocr_det", "full"),
                         preset=_q("preset", ""),
+                        draw=_q("draw", "0").lower() in ("1", "true", "yes"),
+                        image_raw=raw,
                     )
                     payload = {"object": "vision"}
                     payload.update({k: v for k, v in res.items() if k != "event"})
@@ -3571,7 +3607,8 @@ def create_server(
                                            embed=bool(body.get("embed", False)),
                                            out_format=str(body.get("out_format") or "png"),
                                            ocr_det=str(body.get("ocr_det") or "full"),
-                                           preset=str(body.get("preset") or ""))
+                                           preset=str(body.get("preset") or ""),
+                                           draw=bool(body.get("draw", False)))
                     payload = {"object": "vision"}
                     payload.update({k: v for k, v in res.items() if k != "event"})
                     self._send_json(200, payload)

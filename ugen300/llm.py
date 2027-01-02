@@ -659,6 +659,17 @@ class LLMEngine:
             self.clear_context()
         if do_sample is None:
             do_sample = temperature > 0.05
+        # R-05: guard against prompt + max_tokens overflowing the model's context window (2048 default)
+        if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
+            try:
+                est_in = len(self._llm.tokenize(raw_prompt))
+                base_ctx = 0 if clear else (self._ctx_usage() or 0)
+                avail = max(1, self._max_ctx - base_ctx - est_in - 16)
+                if max_tokens > avail:
+                    max_tokens = avail
+            except Exception:  # noqa: BLE001 — never block generation on tokenizer estimate failure
+                pass
+
         t_start = time.perf_counter()
         t_first: Optional[float] = None
         n_tok = 0
@@ -836,6 +847,18 @@ class LLMEngine:
                 self.clear_context()
                 self._apply_thinking(enable_thinking)
         # else: explicit clear=False keeps user-managed context (historical behaviour)
+
+        # R-05: guard against prompt + max_tokens overflowing the model's context window (2048 default)
+        if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
+            try:
+                est_text = "\n".join(str(m.get("content", "")) for m in write_msgs)
+                est_in = len(self._llm.tokenize(est_text))
+                base_ctx = 0 if (clear and not incremental and not kv_hit) else (self._ctx_usage() or 0)
+                avail = max(1, self._max_ctx - base_ctx - est_in - 16)
+                if max_tokens > avail:
+                    max_tokens = avail
+            except Exception:  # noqa: BLE001 — never block generation on tokenizer estimate failure
+                pass
 
         t_start = time.perf_counter()
         t_first: Optional[float] = None
