@@ -1,11 +1,11 @@
 {
   "all_ok": true,
-  "timestamp": "2027-01-02T13:50:00",
+  "timestamp": "2027-01-02T14:07:14",
   "results": {
     "probe_i_disconnect_no_deadlock": {
       "ok": true,
       "status": 200,
-      "elapsed_s": 2.36
+      "elapsed_s": 2.35
     },
     "bad_stream_str": {
       "ok": true,

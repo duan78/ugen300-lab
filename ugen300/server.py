@@ -1896,7 +1896,9 @@ def _decode_image_raw(raw: bytes, max_dim: Optional[int] = None) -> "np.ndarray"
             wh = _jpeg_header_hw(raw)
             if wh is not None:
                 dim = max(wh[0], wh[1])
-                if dim // 4 >= max_dim:
+                if dim // 8 >= max_dim:
+                    flags = cv2.IMREAD_REDUCED_COLOR_8
+                elif dim // 4 >= max_dim:
                     flags = cv2.IMREAD_REDUCED_COLOR_4
                 elif dim // 2 >= max_dim:
                     flags = cv2.IMREAD_REDUCED_COLOR_2
@@ -2416,7 +2418,10 @@ class WorkerSupervisor:
                 from hailo_platform import HEF
 
                 ng_names = [n.lower() for n in HEF(str(p)).get_network_group_names()]
-                is_genai = any(any(k in n for k in ("llama", "qwen", "gemma", "deepseek", "llm", "vlm", "phi", "mistral", "smollm")) for n in ng_names)
+                is_genai = any(
+                    any(k in n for k in ("__prefill", "__tbt", "base_model__", "llama", "qwen", "gemma", "deepseek", "llm", "vlm", "phi", "mistral", "smollm"))
+                    for n in ng_names
+                )
                 if not is_genai:
                     raise ValueError(f"Target HEF is not a GenAI LLM/VLM model (networks={ng_names}): {p.name}")
             except ValueError:

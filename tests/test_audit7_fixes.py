@@ -134,6 +134,32 @@ class TestAudit7Fixes(unittest.TestCase):
         res = w.decode_windows([b""], [1.0], language="fr", task="translate")
         self.assertIn("translate", res["text"])
 
+    def test_7o03_short_prompt_skips_tokenize_rpc(self) -> None:
+        eng = llm.LLMEngine.__new__(llm.LLMEngine)
+        eng.mock = False
+        eng._max_ctx = 2048
+        calls = []
+        eng._llm = SimpleNamespace(tokenize=lambda s: calls.append(len(s)) or [0] * (len(s) // 4))
+        eng._ctx_usage = lambda: 0
+        eng._join_kv_build = lambda: None
+        eng._flush_pending_inline = lambda: None
+        eng.clear_context = lambda: None
+        eng._raw_stream = lambda *a, **kw: iter(["ok"])
+        eng._context_dirty = False
+        eng._incremental_base = None
+        eng._last_raw_text = None
+        eng._active_kv_key = None
+        eng._last_end_status = None
+        eng.model_name = "mock"
+        eng.last_stats = {}
+        # Short prompt must NOT incur a tokenize() USB RPC
+        self.assertEqual(list(eng.stream_raw("hello world", max_tokens=64)), ["ok"])
+        self.assertEqual(calls, [], "short prompt should skip tokenize() RPC")
+        # Long prompt near context limit MUST call tokenize() and raise ContextLengthError
+        with self.assertRaises(llm.ContextLengthError):
+            list(eng.stream_raw("a" * 9000, max_tokens=64))
+        self.assertEqual(len(calls), 1, "long prompt must invoke exact tokenize()")
+
 
 if __name__ == "__main__":
     unittest.main()

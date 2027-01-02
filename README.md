@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/HailoRT-5.5.0_(rebuilt_binding)-8A2BE2" alt="HailoRT 5.5.0 rebuilt"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
   <img src="https://img.shields.io/badge/bench-508_JSON_results-orange" alt="508 results"/>
-  <img src="https://img.shields.io/badge/tests-212_passing-green" alt="212 tests"/>
+  <img src="https://img.shields.io/badge/tests-213_passing-green" alt="213 tests"/>
 </p>
 
 <p align="center"><sub>
@@ -41,7 +41,7 @@ This repo ships **a custom-rebuilt `pyhailort 5.5.0` binding, a production OpenA
 | **OCR invoice** | **`246 ms` warm** — full-canvas v6 detection, **`×8.7`** vs sync-FLOAT32 | `ocr_full_det.json` |
 | **Multimodal text→image search (SigLIP-2)** | Both towers on NPU: **top-1 `100 %` / top-5 `100 %`**, zero PyTorch | `siglip2_multimodal_search.json` |
 | **12 min mixed-load endurance (LLM + Vision + STT)** | **459 requests, 0 errors, 0 disconnects, 600 MHz constant, 41.6 °C flat** | `thermal_endurance_600mhz.json` |
-| **CI & stability** | **`212/212` unit tests passing** (`skipped=2`, `MOCKUGEN=1`), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`** | `tests/` · `validate_rebuilt_wheel.py` |
+| **CI & stability** | **`213/213` unit tests passing** (`skipped=2`, `MOCKUGEN=1`), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`** | `tests/` · `validate_rebuilt_wheel.py` |
 
 > Everything below was **measured on the module itself** unless marked **[H] host-only**.
 
@@ -124,7 +124,7 @@ clean venv (`_dl/hailort-550/testvenv`) before touching `.venv`:
 | Host RAM bloat | PyTorch/transformers resident in every path | **zero-PyTorch hot paths** (STT, embeddings, rerank, multimodal search, voice QA — `torch` absent from `sys.modules`, asserted) |
 | Planted/shadowed modules in the CWD | workers inherit `sys.path[0]` → a stray `json.py` **is imported** (verified) | every child spawns with **`-P` + explicit PYTHONPATH**; the planted-module witness is no longer imported |
 | Wrong KV prefix poisons answers | continuing on a dirty context diverges (5/6 in the needle test) | correctness guard: resident prefix reused only while the device context starts exactly at it; deferred snapshot build runs **between requests** with an inline fallback, `UGEN_KV_DEFER=0` restores legacy |
-| Test coverage | none | **212 unit tests** (`skipped=2`, `MOCKUGEN=1`, hardware-free, Win+Linux), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked by `bench/check_readme_numbers.py` |
+| Test coverage | none | **213 unit tests** (`skipped=2`, `MOCKUGEN=1`, hardware-free, Win+Linux), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked by `bench/check_readme_numbers.py` |
 
 ### 5. Head-to-head: `ugen300 serve` vs `hailo-ollama 0.5.1` (same module, same HEFs)
 
@@ -204,7 +204,7 @@ ugen300-lab/
 │                     # chunked Whisper turbo (hybrid + QuaRot blocked-proof)
 ├── bench/repros/     # LOCAL-ONLY minimal repros of 2 native HailoRT 5.5.0 crashes (do not publish)
 ├── scripts/          # watchdog.py (auto-restart wedged module), serve_supervised.py, linux/ helpers
-├── tests/            # 212 unit tests (MOCKUGEN=1) incl. import-order guard, arena views, full-audit, next-wave, audit-6/7 & rebuilt-binding acceptance
+├── tests/            # 213 unit tests (MOCKUGEN=1) incl. import-order guard, arena views, full-audit, next-wave, audit-6/7 & rebuilt-binding acceptance
 ├── repos/            # cloned ASUS ugen300-demos
 ├── notes/            # archives: status docs + reports/
 ├── MODEL_INVENTORY.md# full inventory incl. broken / hailo-8-only community HEFs
@@ -342,7 +342,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py` (non-elevated `hailo
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper, host-only paths) |
 | Results | **508 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. the 2027-01-01/02 perf batches) + aggregated reports in `bench/results/` |
-| Tests | **212 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked (`bench/check_readme_numbers.py`) |
+| Tests | **213 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked (`bench/check_readme_numbers.py`) |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap

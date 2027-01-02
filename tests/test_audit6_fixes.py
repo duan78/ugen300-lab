@@ -65,7 +65,7 @@ class TestAudit6Fixes(unittest.TestCase):
         eng._flush_pending_inline = lambda: None
         eng.clear_context = lambda: None
         with self.assertRaises(llm.ContextLengthError):
-            list(eng.stream_raw("x" * 1000, max_tokens=50))
+            list(eng.stream_raw("x" * 4000, max_tokens=50))
 
     def test_6c06_dashboard_auth_and_health(self) -> None:
         html = server.DASHBOARD_HTML
