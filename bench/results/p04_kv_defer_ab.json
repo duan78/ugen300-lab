@@ -1,0 +1,67 @@
+{
+  "timestamp": "2027-01-02T14:00:50",
+  "model": "Llama3.2-1B-Instruct.hef",
+  "skip_0": {
+    "skip_flag": "0",
+    "turns": [
+      {
+        "turn": 1,
+        "wall_ms": 1926.3,
+        "ttft_ms": 1030.9,
+        "incremental": null,
+        "kv_hit": false,
+        "output_tokens": 10
+      },
+      {
+        "turn": 2,
+        "wall_ms": 2598.6,
+        "ttft_ms": 1014.1,
+        "incremental": null,
+        "kv_hit": false,
+        "output_tokens": 17
+      },
+      {
+        "turn": 3,
+        "wall_ms": 2678.0,
+        "ttft_ms": 339.7,
+        "incremental": null,
+        "kv_hit": true,
+        "output_tokens": 8
+      }
+    ]
+  },
+  "skip_1": {
+    "skip_flag": "1",
+    "turns": [
+      {
+        "turn": 1,
+        "wall_ms": 1923.1,
+        "ttft_ms": 1027.0,
+        "incremental": null,
+        "kv_hit": false,
+        "output_tokens": 10
+      },
+      {
+        "turn": 2,
+        "wall_ms": 2599.0,
+        "ttft_ms": 1013.4,
+        "incremental": null,
+        "kv_hit": false,
+        "output_tokens": 17
+      },
+      {
+        "turn": 3,
+        "wall_ms": 2673.1,
+        "ttft_ms": 340.0,
+        "incremental": null,
+        "kv_hit": true,
+        "output_tokens": 8
+      }
+    ]
+  },
+  "total_wall_ms": {
+    "skip_0": 7202.9,
+    "skip_1": 7195.2,
+    "delta_ms": -7.7
+  }
+}

@@ -3176,51 +3176,65 @@ class WorkerSupervisor:
                 self.swap_model(target)
         self._acquire_read()
         try:
-            with self._lock:
-                self._ensure_worker_unlocked()
-                rid, q = self._alloc_req()
-                self._write_stdin({"_id": rid, "cmd": "chat", **req})
-                finished = False
-                first = True
-                try:
-                    while True:
-                        line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
-                        first = False
-                        msg = json.loads(line)
-                        if msg.get("event") == "done":
-                            finished = True
-                            self._last_telemetry["last_stats"] = msg.get("stats", {})
-                            if "kv_cache" in msg:
-                                self._last_telemetry["kv_cache"] = msg["kv_cache"]
-                        elif msg.get("event") == "error":
-                            finished = True
-                        yield msg
-                        if finished:
-                            break
-                finally:
-                    # If caller disconnected mid-SSE stream: N2 barge-in aborts the NPU decode
-                    # (finish_reason "aborted"), then we drain the short remainder so the IPC
-                    # stays synchronized. Falls back to a plain drain if abort is unavailable.
-                    if not finished and self._proc is not None and self._proc.poll() is None:
-                        # 6-C01 (S-05): cancel only this request by _id instead of global pipe abort
-                        if not self.cancel(rid):
-                            self.abort()
-                        deadline = time.monotonic() + 3.0
-                        drained = False
-                        try:
-                            while True:
-                                rem = deadline - time.monotonic()
-                                if rem <= 0:
-                                    break
-                                ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
-                                if ev in ("done", "error"):
-                                    drained = True
-                                    break
-                        except Exception:  # noqa: BLE001
+            q_lock = getattr(self, "_queue_lock", None)
+            if q_lock is not None:
+                with q_lock:
+                    self._queue_depth += 1
+            entered = False
+            try:
+                with self._lock:
+                    if q_lock is not None:
+                        with q_lock:
+                            self._queue_depth = max(0, self._queue_depth - 1)
+                    entered = True
+                    self._ensure_worker_unlocked()
+                    rid, q = self._alloc_req()
+                    self._write_stdin({"_id": rid, "cmd": "chat", **req})
+                    finished = False
+                    first = True
+                    try:
+                        while True:
+                            line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                            first = False
+                            msg = json.loads(line)
+                            if msg.get("event") == "done":
+                                finished = True
+                                self._last_telemetry["last_stats"] = msg.get("stats", {})
+                                if "kv_cache" in msg:
+                                    self._last_telemetry["kv_cache"] = msg["kv_cache"]
+                            elif msg.get("event") == "error":
+                                finished = True
+                            yield msg
+                            if finished:
+                                break
+                    finally:
+                        # If caller disconnected mid-SSE stream: N2 barge-in aborts the NPU decode
+                        # (finish_reason "aborted"), then we drain the short remainder so the IPC
+                        # stays synchronized. Falls back to a plain drain if abort is unavailable.
+                        if not finished and self._proc is not None and self._proc.poll() is None:
+                            # 6-C01 (S-05): cancel only this request by _id instead of global pipe abort
+                            if not self.cancel(rid):
+                                self.abort()
+                            deadline = time.monotonic() + 3.0
                             drained = False
-                        if not drained:
-                            self._stop_worker_unlocked()
-                    self._free_req(rid)
+                            try:
+                                while True:
+                                    rem = deadline - time.monotonic()
+                                    if rem <= 0:
+                                        break
+                                    ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
+                                    if ev in ("done", "error"):
+                                        drained = True
+                                        break
+                            except Exception:  # noqa: BLE001
+                                drained = False
+                            if not drained:
+                                self._stop_worker_unlocked()
+                        self._free_req(rid)
+            finally:
+                if not entered and q_lock is not None:
+                    with q_lock:
+                        self._queue_depth = max(0, self._queue_depth - 1)
         finally:
             self._release_read()
 

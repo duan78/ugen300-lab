@@ -1,7 +1,7 @@
 <h1 align="center">ugen300-lab</h1>
 <p align="center">
   <b>Turn the ASUS UGen300 (Hailo-10H, 40 TOPS INT4, 2.5 W USB) into a fast, rock-solid multimodal AI server.</b><br/>
-  <sub>Custom-rebuilt <code>pyhailort 5.5.0</code> binding · zero-PyTorch OpenAI server · 281 HEFs benchmarked · 507 JSON artifacts · Windows & Ubuntu 24.04</sub>
+  <sub>Custom-rebuilt <code>pyhailort 5.5.0</code> binding · zero-PyTorch OpenAI server · 281 HEFs benchmarked · 508 JSON artifacts · Windows & Ubuntu 24.04</sub>
 </p>
 
 <p align="center">
@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/40_TOPS-INT4-8A2BE2" alt="40 TOPS INT4"/>
   <img src="https://img.shields.io/badge/HailoRT-5.5.0_(rebuilt_binding)-8A2BE2" alt="HailoRT 5.5.0 rebuilt"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
-  <img src="https://img.shields.io/badge/bench-507_JSON_results-orange" alt="507 results"/>
+  <img src="https://img.shields.io/badge/bench-508_JSON_results-orange" alt="508 results"/>
   <img src="https://img.shields.io/badge/tests-212_passing-green" alt="212 tests"/>
 </p>
 
@@ -24,11 +24,11 @@
 ## TL;DR — Why developers pick `ugen300-lab` over stock
 
 The ASUS UGen300 USB dongle packs a **Hailo-10H NPU (40 TOPS INT4, 8 GB LPDDR4X, 2.5 W bus-powered)**.
-This repo ships **a custom-rebuilt `pyhailort 5.5.0` binding, a production OpenAI-compatible server, and 507 on-device benchmark artifacts** (Windows 11 + Ubuntu 24.04):
+This repo ships **a custom-rebuilt `pyhailort 5.5.0` binding, a production OpenAI-compatible server, and 508 on-device benchmark artifacts** (Windows 11 + Ubuntu 24.04):
 
 | 🏆 Headline result (measured on the module) | Value | Evidence |
 |---|---|---|
-| Model zoo coverage | **231 zoo + 25 vision + 16 GenAI + 9 community HEFs (281 total)** · **507 JSON** results | `bench/results/` |
+| Model zoo coverage | **231 zoo + 25 vision + 16 GenAI + 9 community HEFs (281 total)** · **508 JSON** results | `bench/results/` |
 | **Rebuilt `pyhailort` vision loop (DMA pool + `run_sync`)** | **`×4.3`** sync control (`9 → 39 runs / 0.6 s`) · **`+9.6 %`** `scrfd_10g` async8 (`195.3 → 214.0 fps`) | `gil_genai.json` · [`PYHAILORT-5.5.0-DEEP-AUDIT.md`](docs/PYHAILORT-5.5.0-DEEP-AUDIT.md) |
 | **Rebuilt `pyhailort` KV context save / load** | LLM **`720 → 304–352 ms` / `923 → 296–313 ms`** (−58 %/−68 %, **0 MB** conversion spike) · VLM **`262 / 236 ms` (`0.0 MB` load peak)** | `gil_genai.json` · `validate_rebuilt_wheel.py` |
 | **Parallel GenAI ∥ Vision IPC (`O1` + Lots H–K)** | **`43.0 ms` median** (`yolov8n` raw `image/png` + HTTP/1.1 keep-alive during LLM stream, **−17 %** vs `51.6 ms`) · **`0` errors** · **live telemetry** (`100 → 91.7 %` NNC, `37.4–37.7 °C`) | [`UGEN300-FULL-AUDIT.md`](docs/UGEN300-FULL-AUDIT.md) · `ac36352` |
@@ -196,7 +196,7 @@ prefix reuse, incremental prefill on exact extensions, hot-image VLM reuse, lazy
 ugen300-lab/
 ├── ugen300/          # the SDK + OpenAI server (worker, STT split, KV cache, arena IPC, vision shards)
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 507 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 508 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/ (25), genai/ (16), community/ (9)
 ├── apps/             # voice_qa.py (VAD → zero-PyTorch STT → LLM), multimodal_search.py (SigLIP-2)
@@ -341,7 +341,7 @@ The `pnputil` restart is automated by `scripts/watchdog.py` (non-elevated `hailo
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper, host-only paths) |
-| Results | **507 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. the 2027-01-01/02 perf batches) + aggregated reports in `bench/results/` |
+| Results | **508 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. the 2027-01-01/02 perf batches) + aggregated reports in `bench/results/` |
 | Tests | **212 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked (`bench/check_readme_numbers.py`) |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
