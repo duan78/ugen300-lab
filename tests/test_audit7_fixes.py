@@ -160,6 +160,21 @@ class TestAudit7Fixes(unittest.TestCase):
             list(eng.stream_raw("a" * 9000, max_tokens=64))
         self.assertEqual(len(calls), 1, "long prompt must invoke exact tokenize()")
 
+    def test_6o08_kv_store_open_buffer_mmap(self) -> None:
+        import mmap
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as td:
+            store = llm.KVCacheStore(max_items=2, max_ram_mb=16.0, disk_dir=Path(td), compress_disk=False)
+            payload = b"kv-test-payload-" * 1024
+            store.put("k_mmap", payload, async_disk=False)
+            store._mem.clear()
+            store._ram_bytes = 0
+            with store.open_buffer("k_mmap") as buf:
+                self.assertIsInstance(buf, mmap.mmap)
+                self.assertEqual(bytes(buf), payload)
+
 
 if __name__ == "__main__":
     unittest.main()

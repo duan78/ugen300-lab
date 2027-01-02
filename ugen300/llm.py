@@ -28,6 +28,7 @@ HailoRT 5.5.0 facts these rely on (verified on module, 2026-12-31):
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -236,6 +237,44 @@ class KVCacheStore:
         with self._lock:
             self.misses += 1
         return None
+
+    @contextlib.contextmanager
+    def open_buffer(self, key: str) -> Iterator[Any]:
+        """6-O08: zero-copy read-only buffer view (mmap for raw .kv disk blobs, RAM bytes on hit)."""
+        with self._lock:
+            if key in self._mem:
+                self._mem.move_to_end(key)
+                self.hits += 1
+                yield self._mem[key]
+                return
+        if self.disk_dir:
+            fp = self.disk_dir / f"{key}.kv"
+            if fp.exists():
+                import mmap
+
+                fh = None
+                mm = None
+                try:
+                    fh = open(fp, "rb")
+                    mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+                    with self._lock:
+                        self.hits += 1
+                    yield mm
+                    return
+                except OSError:
+                    pass
+                finally:
+                    if mm is not None:
+                        try:
+                            mm.close()
+                        except Exception:
+                            pass
+                    if fh is not None:
+                        try:
+                            fh.close()
+                        except Exception:
+                            pass
+        yield self.get(key)
 
     def put(self, key: str, data: Any, async_disk: bool = False) -> None:
         """Store a context blob (bytes or zero-copy read-only ndarray view, P8) in RAM and optional disk."""
@@ -778,15 +817,15 @@ class LLMEngine:
                 kv_hit = True
                 kv_resident = True
             else:
-                blob = self.kv_cache.get(key)
-                if blob is not None:
-                    self.clear_context()
-                    self._apply_thinking(enable_thinking)
-                    tl = time.perf_counter()
-                    self.load_context(blob, key=key)
-                    kv_load_ms = (time.perf_counter() - tl) * 1000.0
-                    kv_hit = True
-                else:
+                with self.kv_cache.open_buffer(key) as blob:
+                    if blob is not None:
+                        self.clear_context()
+                        self._apply_thinking(enable_thinking)
+                        tl = time.perf_counter()
+                        self.load_context(blob, key=key)
+                        kv_load_ms = (time.perf_counter() - tl) * 1000.0
+                        kv_hit = True
+                if not kv_hit:
                     self.clear_context()
                     self._apply_thinking(enable_thinking)
                     warm_prompt = norm_prefix + [{"role": "user", "content": "Acknowledge."}]
@@ -817,17 +856,17 @@ class LLMEngine:
                 # 3rd+ sighting: reload KV snapshot directly (skips full system prefill).
                 sys_prefix = [msgs[0]]
                 key = _hash_prefix(self.model_name, sys_prefix, enable_thinking=enable_thinking)
-                blob = self.kv_cache.get(key)
-                if blob is not None:
-                    self.clear_context()
-                    self._apply_thinking(enable_thinking)
-                    tl = time.perf_counter()
-                    self.load_context(blob, key=key)
-                    kv_load_ms = (time.perf_counter() - tl) * 1000.0
-                    kv_hit = True
-                    auto_prefix_kv = "hit"
-                    write_msgs = msgs[1:]
-                else:
+                with self.kv_cache.open_buffer(key) as blob:
+                    if blob is not None:
+                        self.clear_context()
+                        self._apply_thinking(enable_thinking)
+                        tl = time.perf_counter()
+                        self.load_context(blob, key=key)
+                        kv_load_ms = (time.perf_counter() - tl) * 1000.0
+                        kv_hit = True
+                        auto_prefix_kv = "hit"
+                        write_msgs = msgs[1:]
+                if not kv_hit:
                     seen = self._seen_sys_prefixes.get(key, 0) + 1
                     self._seen_sys_prefixes[key] = seen
                     if seen >= 2 and self._kv_defer_enabled():

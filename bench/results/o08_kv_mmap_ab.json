@@ -1,0 +1,15 @@
+{
+  "timestamp": "2027-01-02T14:08:36",
+  "model": "Llama3.2-1B-Instruct.hef",
+  "blob_mb": 48.38,
+  "read_bytes": {
+    "load_total_ms": 300.2,
+    "tracemalloc_peak_mb": 48.39
+  },
+  "mmap_open_buffer": {
+    "load_total_ms": 291.1,
+    "tracemalloc_peak_mb": 0.02
+  },
+  "peak_ram_saved_mb": 48.37,
+  "speedup_ms": 9.1
+}
