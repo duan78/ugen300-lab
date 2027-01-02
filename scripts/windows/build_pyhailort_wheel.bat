@@ -11,13 +11,13 @@ REM   * Sources: _dl/hailort-550/hailort-5.5.0 (gitignored) = pristine tarball +
 REM     docs/patches/pyhailort-5.5.0-ugen300.patch (regenerate with make_pyhailort_patch.sh). To rebuild
 REM     that tree from scratch: tar xzf hailort-5.5.0.tar.gz && patch -d hailort-5.5.0 -p1 < the patch
 REM     (verified 2027-01-02: pristine + patch is byte-identical to the sources of the shipped wheel).
-REM   * This script was used to build the shipped wheel (sha256 6c7e694d..., 476 181 o) on 2027-01-02.
+REM   * This script was used to build the shipped wheel (sha256 bcecc07a..., 479 314 o) on 2027-01-02.
 REM
 REM Usage (Git Bash:  MSYS_NO_PATHCONV=1 cmd.exe /c scripts\\windows\\build_pyhailort_wheel.bat
 REM                    [source root] [build venv python] )
 REM Output: <source root>/hailort/libhailort/bindings/python/platform/wheelout/hailort-5.5.0-cp312-cp312-win_amd64.whl
 REM Then: pip install --force-reinstall --no-deps <wheel> into a CLEAN venv and run
-REM       bench/validate_rebuilt_wheel.py (10 checks) BEFORE touching the project .venv.
+REM       bench/validate_rebuilt_wheel.py BEFORE touching the project .venv.
 setlocal
 set "ROOT=%~dp0..\.."
 set "SRC=%~1"

@@ -62,6 +62,9 @@ def is_mock() -> bool:
 
 
 def is_transient_error(exc: BaseException) -> bool:
+    sc = getattr(exc, "status_code", None)
+    if isinstance(sc, int) and sc in (73, 77, 96, 97):
+        return True
     msg = f"{type(exc).__name__}: {exc}"
     return any(tok in msg for tok in _TRANSIENT_ERRORS)
 

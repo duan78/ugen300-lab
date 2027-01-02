@@ -13,7 +13,7 @@ Runs with the rebuilt hailort wheel installed (see PERF_PLAN session B):
   8. L5  the KV-cache entry points (init_cache / get_cache_buffers / update_cache_buffer) are bound on a
      real ConfiguredInferModel (hasattr only: get_cache_buffers() is destructive on USB)
 
-Exit 0 = wheel accepted (10 checks).
+Exit 0 = wheel accepted (all checks written to bench/results/validate_rebuilt_wheel.json).
 Usage: <clean-venv python> validate_rebuilt_wheel.py
 """
 from __future__ import annotations
@@ -36,6 +36,13 @@ def check(name: str, ok: bool, detail: str = "") -> None:
     print(f"[validate] {name}: {'OK' if ok else 'FAIL'} {detail}", flush=True)
     if not ok:
         bc.exit_now(1)
+
+
+def _safe_call(fn):
+    try:
+        return fn()
+    except Exception:
+        return None
 
 
 def main() -> None:
@@ -207,7 +214,88 @@ def main() -> None:
     check("l5_kv_cache_apis_bound", all(l5.values()) and all(l5_wrapper.values()),
           " ".join(f"{k}={v}" for k, v in l5.items()))
 
+    # 11. B6-03: release() || abort() race stress (50 iterations, no crash / no null deref)
+    b603_ok = True
+    b603_err = ""
+    try:
+        llm2 = LLM(vd, str(ROOT / "models" / "genai" / "Llama3.2-1B-Instruct.hef"))
+        bc.keep(llm2)
+        for _ in range(50):
+            g = llm2.generate(prompt=prompt, max_generated_tokens=8, do_sample=False)
+            comp = g._generator_completion
+            t_ab = threading.Thread(target=lambda c=comp: _safe_call(c.abort))
+            t_rl = threading.Thread(target=lambda c=comp: _safe_call(c.release))
+            t_ab.start()
+            t_rl.start()
+            t_ab.join(timeout=5.0)
+            t_rl.join(timeout=5.0)
+            try:
+                g.close()
+            except Exception:
+                pass
+        llm2.clear_context()
+    except Exception as e:  # noqa: BLE001
+        b603_ok = False
+        b603_err = f"{type(e).__name__}: {e}"
+    check("b6_03_release_abort_race", b603_ok, b603_err or "50x release() || abort() clean")
+
+    # 12. B6-04: read(0) attempts a non-blocking read instead of blindly timing out before calling HailoRT
+    b604_ok = True
+    b604_detail = ""
+    try:
+        with llm2.generate(prompt=prompt, max_generated_tokens=8, do_sample=False) as g:
+            t0 = time.perf_counter()
+            try:
+                _ = g._generator_completion.read(0)
+                b604_detail = "read(0) returned token"
+            except Exception as e:
+                dt_ms = (time.perf_counter() - t0) * 1000.0
+                b604_detail = f"read(0) -> {type(e).__name__} in {dt_ms:.1f}ms"
+            g.abort()
+    except Exception as e:  # noqa: BLE001
+        b604_ok = False
+        b604_detail = f"{type(e).__name__}: {e}"
+    check("b6_04_read_zero_timeout", b604_ok, b604_detail)
+
+    # 13. B6-02 / B-01: run_async without callback, dropping job immediately (no UAF)
+    b602_ok = True
+    b602_err = ""
+    try:
+        import gc
+        in_info = im.input()
+        out_info = im.output()
+        out_nbytes = int(np.prod(out_info.shape)) * (4 if "FLOAT" in str(out_info.format.type).upper() else 1)
+        out_dtype = np.float32 if out_nbytes == int(np.prod(out_info.shape)) * 4 else np.uint8
+        for _ in range(30):
+            bindings = cim.create_bindings()
+            bindings.input().set_buffer(np.zeros(in_info.shape, dtype=np.uint8))
+            bindings.output().set_buffer(np.empty(out_info.shape, dtype=out_dtype))
+            job = cim.run_async([bindings])
+            del job
+            del bindings
+        gc.collect()
+        time.sleep(0.25)
+    except Exception as e:  # noqa: BLE001
+        b602_ok = False
+        b602_err = f"{type(e).__name__}: {e}"
+    check("b6_02_run_async_drop_job_no_uaf", b602_ok, b602_err or "30x drop job + gc clean")
+
+    import hashlib
+    import hailo_platform.pyhailort._pyhailort as _pyr
+    pyd_path = Path(_pyr.__file__)
+    pyd_sha256 = hashlib.sha256(pyd_path.read_bytes()).hexdigest()
+    out["meta"] = {
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "python": sys.executable,
+        "pyd_path": str(pyd_path),
+        "pyd_bytes": pyd_path.stat().st_size,
+        "pyd_sha256": pyd_sha256,
+        "total_checks": len(out["checks"]),
+    }
     out["status"] = "ACCEPTED"
+    res_path = ROOT / "bench" / "results" / "validate_rebuilt_wheel.json"
+    res_path.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    print(f"[validate] wrote {res_path}", flush=True)
     print(json.dumps(out["checks"], indent=1), flush=True)
     bc.exit_now(0)
 

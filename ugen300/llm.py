@@ -40,6 +40,10 @@ from typing import Any, Iterator, Optional
 
 from .device import UGenDevice, get_device
 
+
+class ContextLengthError(ValueError):
+    """Raised when prompt tokens exceed the model's context window (R-05 / 6-C04)."""
+
 STOP_TOKENS_CLEAN = (
     "<|im_end|>",
     "<|eot_id|>",
@@ -659,16 +663,23 @@ class LLMEngine:
             self.clear_context()
         if do_sample is None:
             do_sample = temperature > 0.05
-        # R-05: guard against prompt + max_tokens overflowing the model's context window (2048 default)
+        # R-05/6-C04: reject context overflows explicitly instead of clamping max_tokens to 1
         if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
+            est_in = None
+            base_ctx = 0
             try:
                 est_in = len(self._llm.tokenize(raw_prompt))
                 base_ctx = 0 if clear else (self._ctx_usage() or 0)
-                avail = max(1, self._max_ctx - base_ctx - est_in - 16)
+            except Exception:  # noqa: BLE001 — never block generation on tokenizer failure
+                est_in = None
+            if est_in is not None:
+                avail = self._max_ctx - base_ctx - est_in - 16
+                if avail < 1:
+                    raise ContextLengthError(
+                        f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"
+                    )
                 if max_tokens > avail:
                     max_tokens = avail
-            except Exception:  # noqa: BLE001 — never block generation on tokenizer estimate failure
-                pass
 
         t_start = time.perf_counter()
         t_first: Optional[float] = None
@@ -756,7 +767,7 @@ class LLMEngine:
         auto_prefix_kv: Optional[str] = None
         pending_build: Optional[tuple[str, list[dict[str, Any]]]] = None
         write_msgs = msgs
-        if prefix_messages:
+        if prefix_messages and not tools:
             norm_prefix = self._normalize_messages(prefix_messages)
             key = _hash_prefix(self.model_name, norm_prefix, enable_thinking=enable_thinking)
             if self._active_kv_key == key and not self._context_dirty:
@@ -848,17 +859,24 @@ class LLMEngine:
                 self._apply_thinking(enable_thinking)
         # else: explicit clear=False keeps user-managed context (historical behaviour)
 
-        # R-05: guard against prompt + max_tokens overflowing the model's context window (2048 default)
+        # R-05/6-C04: reject context overflows explicitly instead of clamping max_tokens to 1
         if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
+            est_in = None
+            base_ctx = 0
             try:
                 est_text = "\n".join(str(m.get("content", "")) for m in write_msgs)
                 est_in = len(self._llm.tokenize(est_text))
                 base_ctx = 0 if (clear and not incremental and not kv_hit) else (self._ctx_usage() or 0)
-                avail = max(1, self._max_ctx - base_ctx - est_in - 16)
+            except Exception:  # noqa: BLE001 — never block generation on tokenizer failure
+                est_in = None
+            if est_in is not None:
+                avail = self._max_ctx - base_ctx - est_in - 16
+                if avail < 1:
+                    raise ContextLengthError(
+                        f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"
+                    )
                 if max_tokens > avail:
                     max_tokens = avail
-            except Exception:  # noqa: BLE001 — never block generation on tokenizer estimate failure
-                pass
 
         t_start = time.perf_counter()
         t_first: Optional[float] = None

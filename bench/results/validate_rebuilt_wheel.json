@@ -1,0 +1,69 @@
+{
+  "checks": {
+    "save_context_is_bytes": {
+      "ok": true,
+      "detail": "bytes 48.4 MB in 0.34s"
+    },
+    "load_context_accepts_bytes": {
+      "ok": true,
+      "detail": ""
+    },
+    "load_context_rejects_list": {
+      "ok": true,
+      "detail": "py::buffer fast path is the bound one"
+    },
+    "roundtrip_kv_payload_identical": {
+      "ok": true,
+      "detail": "48.4 MB, 10 differing bytes (metadata only)"
+    },
+    "generate_32_tokens": {
+      "ok": true,
+      "detail": "33 tokens in 3.43s"
+    },
+    "c1_no_dropped_final_token": {
+      "ok": true,
+      "detail": "1-tok=2, iter==read_all=True (148 vs 148 chars)"
+    },
+    "p8_save_context_buffer_zero_copy": {
+      "ok": true,
+      "detail": "ndarray 48.4 MB, writeable=False, tracemalloc peak 0.00 MB, identical=True"
+    },
+    "p8_load_context_accepts_view": {
+      "ok": true,
+      "detail": "read-only view loaded without copy/conversion"
+    },
+    "p10_next_token_streaming_gil_free": {
+      "ok": true,
+      "detail": "25 tokens in 2.67s, interpreter 188 % free while streaming (stock ~25 %)"
+    },
+    "r8_methods_after_release_raise": {
+      "ok": true,
+      "detail": "tokenize:StatusException(6) | get_context_usage_size:StatusException(6) | max_context_capacity:StatusException(6) | set_stop_tokens:StatusException(6) | get_stop_tokens:StatusException(6) | prompt_template:StatusException(6) | clear_context:StatusException(6) | save_context:StatusException(6) | create_generator_params:StatusException(6)"
+    },
+    "l5_kv_cache_apis_bound": {
+      "ok": true,
+      "detail": "update_cache_offset=True init_cache=True get_cache_buffers=True update_cache_buffer=True"
+    },
+    "b6_03_release_abort_race": {
+      "ok": true,
+      "detail": "50x release() || abort() clean"
+    },
+    "b6_04_read_zero_timeout": {
+      "ok": true,
+      "detail": "read(0) -> HailoRTStatusException in 0.1ms"
+    },
+    "b6_02_run_async_drop_job_no_uaf": {
+      "ok": true,
+      "detail": "30x drop job + gc clean"
+    }
+  },
+  "meta": {
+    "timestamp": "2027-01-02T13:11:16",
+    "python": "C:\\Users\\Arnaud\\Desktop\\ugen300\\_dl\\hailort-550\\testvenv\\Scripts\\python.exe",
+    "pyd_path": "C:\\Users\\Arnaud\\Desktop\\ugen300\\_dl\\hailort-550\\testvenv\\Lib\\site-packages\\hailo_platform\\pyhailort\\_pyhailort.cp312-win_amd64.pyd",
+    "pyd_bytes": 1361920,
+    "pyd_sha256": "b6118e3a6af7e05b4473759079e9b3658f103974ef863eb74d8807d3a13d59d3",
+    "total_checks": 14
+  },
+  "status": "ACCEPTED"
+}

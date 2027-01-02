@@ -484,7 +484,7 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 ## 5. Voies fermées (vérifiées — ne pas y perdre de temps)
 
 > **Plan de suite** : la direction « binding natif, zéro-copie, robustesse » (suite de N1/N2, V5, règle 12)
-> est planifiée dans [`PERF_PLAN.md`](PERF_PLAN.md) — 9 tickets fondés sur des mesures du 2027-01-02.
+> est planifiée dans [`docs/UGEN300-AUDIT-6.md`](docs/UGEN300-AUDIT-6.md) (archive historique `PERF_PLAN.md` supprimée après clôture).
 > Session à lancer en premier : Z1 → R1 → R3 (sans dongle).
 
 | Voie | Verdict | Source |

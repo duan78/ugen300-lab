@@ -134,7 +134,7 @@
  
      def run_async(self, bindings, callback=None):
          """
-@@ -3132,21 +3155,29 @@
+@@ -3132,21 +3155,30 @@
          Raises:
              :class:`HailoRTException` in case of an error.
          """
@@ -154,9 +154,10 @@
 +
 +        if callback is None:
 +            # P3 (DEEP-AUDIT): skip Python callback wrapper & callback worker thread wakeup
++            # B-01/B6-02: pass keep into C++ so buffers outlive the job even if caller drops it
 +            with ExceptionWrapper():
 +                cpp_job = self._configured_infer_model.run_async(
-+                    [b.get() for b in bindings], None
++                    [b.get() for b in bindings], None, keep
 +                )
 +            job = AsyncInferJob(cpp_job)
 +            job._keep_buffers = keep
@@ -176,7 +177,7 @@
  
          with ExceptionWrapper():
              cpp_job = self._configured_infer_model.run_async(
-@@ -3154,6 +3185,7 @@
+@@ -3154,6 +3186,7 @@
              )
  
          job = AsyncInferJob(cpp_job)
@@ -184,7 +185,7 @@
          return job
  
      def set_scheduler_timeout(self, timeout_ms):
-@@ -3248,7 +3280,67 @@
+@@ -3248,7 +3281,67 @@
          with ExceptionWrapper():
              return self._configured_infer_model.finalize_cache()
  
@@ -252,7 +253,7 @@
          nms_infos = {}
  
          for name in self._output_names:
-@@ -4121,11 +4213,19 @@
+@@ -4121,11 +4214,19 @@
          with ExceptionWrapper():
              return self._generator_completion.generation_status()
  
@@ -273,7 +274,7 @@
          """
          Read all remaining tokens and return complete response.
  
-@@ -4162,6 +4262,16 @@
+@@ -4162,6 +4263,16 @@
          return self._get_next_token()
  
      def _get_next_token(self):
@@ -290,7 +291,7 @@
          if self.generation_status != _pyhailort.LLMGeneratorCompletionStatus.GENERATING:
              raise StopIteration("Generation complete")
          return self.read()
-@@ -4669,7 +4779,16 @@
+@@ -4669,7 +4780,16 @@
              - The context includes all conversation history up to this point
          """
          with ExceptionWrapper():
@@ -308,7 +309,7 @@
  
      def load_context(self, context_data):
          """
-@@ -4702,7 +4821,9 @@
+@@ -4702,7 +4822,9 @@
                ``set_chat_template_kwargs()`` changes are rejected until ``clear_context()``
          """
          with ExceptionWrapper():
@@ -319,7 +320,7 @@
  
  
  class VLM:
-@@ -5142,7 +5263,16 @@
+@@ -5142,7 +5264,16 @@
              - The context includes all conversation history up to this point
          """
          with ExceptionWrapper():
@@ -337,7 +338,7 @@
  
      def load_context(self, context_data):
          """
-@@ -5175,7 +5305,27 @@
+@@ -5175,7 +5306,27 @@
                ``set_chat_template_kwargs()`` changes are rejected until ``clear_context()``
          """
          with ExceptionWrapper():
@@ -701,7 +702,7 @@
  }
  
  void ConfiguredInferModelWrapper::wait_for_async_ready(std::chrono::milliseconds timeout, uint32_t frames_count)
-@@ -233,15 +342,64 @@
+@@ -233,38 +342,116 @@
  }
  
  void ConfiguredInferModelWrapper::run(
@@ -765,11 +766,28 @@
  
  AsyncInferJobWrapper ConfiguredInferModelWrapper::run_async(
 -    std::vector<ConfiguredInferModelBindingsWrapper> &user_bindings,
+-    AsyncInferCallBack pythonic_cb)
 +    const std::vector<ConfiguredInferModelBindingsWrapper> &user_bindings,
-     AsyncInferCallBack pythonic_cb)
++    AsyncInferCallBack pythonic_cb,
++    py::object keep_buffers)
  {
      std::function<void(const AsyncInferCompletionInfo &info)> cb;
-@@ -251,20 +409,35 @@
+ 
++    // B-01/B6-02: pin Python buffer references until the completion callback finishes on
++    // libhailort's notification thread, even if the caller drops the AsyncInferJob early.
++    std::shared_ptr<py::object> keep_holder;
++    if ((keep_buffers.ptr() != nullptr) && (keep_buffers.ptr() != Py_None)) {
++        py::gil_scoped_acquire gil;
++        keep_holder = std::shared_ptr<py::object>(
++            new py::object(keep_buffers),
++            [](py::object *p) {
++                py::gil_scoped_acquire inner_gil;
++                delete p;
++            });
++    }
++
+     // create an event that will be held by AsyncInferJobWrapper to know if the callback has been executed
+     auto is_callback_done_expected = Event::create_shared(Event::State::not_signalled);
      VALIDATE_EXPECTED(is_callback_done_expected);
      auto is_callback_done = is_callback_done_expected.release();
  
@@ -780,7 +798,7 @@
 -        // this function should register the callback and notify the thread once the callback is ready to be executed
 -        if(!m_callbacks_thread)
 +        // P3 (DEEP-AUDIT): no user callback -> signal directly from completion thread (zero wakeup/GIL)
-+        cb = [is_callback_done](const AsyncInferCompletionInfo &)
++        cb = [is_callback_done, keep_holder](const AsyncInferCompletionInfo &)
          {
 -            m_callbacks_thread = std::make_shared<std::thread>(&ConfiguredInferModelWrapper::execute_callbacks, this);
 +            is_callback_done->signal();
@@ -811,7 +829,7 @@
          };
  
          // enqueue the pythonic_cb (i.e. user-defined callback) only when libhailort's
-@@ -273,8 +446,6 @@
+@@ -273,8 +460,6 @@
          {
              {
                  std::lock_guard<std::mutex> lock(callbacks_queue->mutex);
@@ -820,7 +838,7 @@
                  callbacks_queue->callbacks.push(std::make_pair(pythonic_cb_wrapper, info));
              }
              callbacks_queue->cv.notify_one();
-@@ -282,31 +453,56 @@
+@@ -282,31 +467,56 @@
      }
      else
      {
@@ -891,7 +909,7 @@
          for (auto &binding : bindings)
          {
              for (const auto &name : m_output_names)
-@@ -318,11 +514,7 @@
+@@ -318,11 +528,7 @@
                  VALIDATE_EXPECTED(buffer);
  
                  user_output_buffers.push_back(buffer->data());
@@ -904,7 +922,7 @@
                  aligned_output_buffers.push_back(buf);
  
                  auto status = stream->set_buffer(MemoryView(buf->data(), buf->size()));
-@@ -330,7 +522,7 @@
+@@ -330,7 +536,7 @@
              }
          }
  
@@ -913,7 +931,7 @@
          {
              if (HAILO_SUCCESS == info.status) {
                  for (size_t i = 0; i < user_output_buffers.size(); i++)
-@@ -338,12 +530,20 @@
+@@ -338,12 +544,20 @@
                      std::memcpy(user_output_buffers[i], aligned_output_buffers[i]->data(), aligned_output_buffers[i]->size());
                  }
              }
@@ -936,7 +954,7 @@
          job = job_expected.release();
      } else {
          auto job_expected = m_configured_infer_model.run_async(bindings, cb);
-@@ -398,21 +598,123 @@
+@@ -398,21 +612,123 @@
      return;
  }
  
@@ -1072,7 +1090,7 @@
              }
              return;
          }
-@@ -421,24 +723,26 @@
+@@ -421,24 +737,26 @@
              continue;
          }
  
@@ -1107,7 +1125,7 @@
      VALIDATE_STATUS(status);
  }
  
-@@ -452,6 +756,8 @@
+@@ -452,6 +770,8 @@
          .def("configure", &InferModelWrapper::configure, py::call_guard<py::gil_scoped_release>())
          .def("set_batch_size", &InferModelWrapper::set_batch_size)
          .def("set_power_mode", &InferModelWrapper::set_power_mode)
@@ -1116,7 +1134,7 @@
          .def("get_input_names", &InferModelWrapper::get_input_names)
          .def("get_output_names", &InferModelWrapper::get_output_names)
          .def("inputs", &InferModelWrapper::inputs)
-@@ -479,6 +785,7 @@
+@@ -479,10 +799,13 @@
          // be still running while another thread is trying to execute a python callback, should be able to release the GIL.
          .def("wait_for_async_ready", &ConfiguredInferModelWrapper::wait_for_async_ready, py::call_guard<py::gil_scoped_release>())
          .def("run", &ConfiguredInferModelWrapper::run, py::call_guard<py::gil_scoped_release>())
@@ -1124,7 +1142,14 @@
          // run_async is not calling python callbacks*, so there is no need to keep the GIL while calling.
          // Releasing the GIL before calling run_async will allow the callbacks already registered to be called.
          // * callbacks will be called from another thread, and will acquire the GIL by themselves
-@@ -494,7 +801,21 @@
+-        .def("run_async", &ConfiguredInferModelWrapper::run_async, py::call_guard<py::gil_scoped_release>())
++        .def("run_async", &ConfiguredInferModelWrapper::run_async,
++            py::arg("bindings"), py::arg("callback"), py::arg("keep_buffers") = py::none(),
++            py::call_guard<py::gil_scoped_release>())
+         .def("set_scheduler_timeout", &ConfiguredInferModelWrapper::set_scheduler_timeout,
+             py::call_guard<py::gil_scoped_release>())
+         .def("set_scheduler_threshold", &ConfiguredInferModelWrapper::set_scheduler_threshold,
+@@ -494,7 +817,21 @@
          .def("update_cache_offset", &ConfiguredInferModelWrapper::update_cache_offset,
              py::call_guard<py::gil_scoped_release>())
          .def("finalize_cache", &ConfiguredInferModelWrapper::finalize_cache)
@@ -1287,7 +1312,7 @@
          }
      }
  
-@@ -112,9 +195,13 @@
+@@ -112,10 +195,15 @@
      void activate();
      void deactivate();
      void wait_for_async_ready(std::chrono::milliseconds timeout, uint32_t frames_count = 1);
@@ -1299,11 +1324,14 @@
 +    void run_batch(const std::vector<ConfiguredInferModelBindingsWrapper> &bindings, std::chrono::milliseconds timeout);
      AsyncInferJobWrapper run_async(
 -        std::vector<ConfiguredInferModelBindingsWrapper> &bindings,
+-        AsyncInferCallBack pythonic_cb);
 +        const std::vector<ConfiguredInferModelBindingsWrapper> &bindings,
-         AsyncInferCallBack pythonic_cb);
++        AsyncInferCallBack pythonic_cb,
++        py::object keep_buffers = py::none());
      void set_scheduler_timeout(const std::chrono::milliseconds &timeout);
      void set_scheduler_threshold(uint32_t threshold);
-@@ -123,16 +210,29 @@
+     void set_scheduler_priority(uint8_t priority);
+@@ -123,16 +211,29 @@
      void shutdown();
      void update_cache_offset(int32_t offset_delta_entries);
      void finalize_cache();
@@ -1335,7 +1363,7 @@
      bool m_is_using_service;
      std::vector<std::string> m_output_names;
      bool m_should_reallocate_output_buffers;
-@@ -143,30 +243,45 @@
+@@ -143,30 +244,45 @@
  public:
      ConfiguredInferModelBindingsWrapper(ConfiguredInferModel::Bindings &&bindings, std::vector<std::string> output_names) :
          m_bindings(std::move(bindings)),
@@ -1398,7 +1426,7 @@
   
   using namespace hailort;
  
-@@ -17,18 +21,162 @@
+@@ -17,18 +21,181 @@
  
  void LLMGeneratorCompletionWrapper::release()
  {
@@ -1435,6 +1463,7 @@
 +    const auto slice = std::chrono::milliseconds(slice_ms ? slice_ms : READ_SLICE_MS);
 +    auto abort_deadline = std::chrono::steady_clock::time_point::max();
 +    uint32_t empty_chunks = 0;
++    bool first_attempt = true;
 +    for (;;) {
 +        const auto now = std::chrono::steady_clock::now();
 +        const bool aborting = m_abort_requested.load();
@@ -1449,14 +1478,20 @@
 +        bool have_chunk = false;
 +        auto cur_slice = slice;
 +        if (!aborting) {
-+            if (now >= deadline) {
++            if (!first_attempt && (now >= deadline)) {
 +                return READ_TIMED_OUT;
 +            }
-+            const auto rem = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now);
++            const auto rem = (now < deadline)
++                ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now)
++                : std::chrono::milliseconds(0);
 +            if (rem < cur_slice) {
-+                cur_slice = rem;
++                // B6-04: avoid truncating sub-ms remaining time (e.g. timeout=1) to 0ms
++                cur_slice = ((now < deadline) && (rem.count() == 0))
++                    ? std::chrono::milliseconds(1)
++                    : rem;
 +            }
 +        }
++        first_attempt = false;
 +        {
 +            // abort() holds this mutex too: a native read slice and the native abort never overlap
 +            std::lock_guard<std::mutex> lock(m_read_mutex);
@@ -1513,7 +1548,10 @@
 -    auto expected = m_completion->read(std::chrono::milliseconds(timeout));
 -    VALIDATE_EXPECTED(expected);
 -    return expected.release();
-+    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    {
++        std::lock_guard<std::mutex> lock(m_read_mutex);
++        VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    }
 +    // the binding releases the GIL (call_guard) for the whole sliced loop
 +    std::string token;
 +    const int result = read_core(timeout, READ_SLICE_MS, token);
@@ -1525,7 +1563,10 @@
 +
 +std::string LLMGeneratorCompletionWrapper::read_sliced(uint32_t timeout, uint32_t slice_ms)
 +{
-+    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    {
++        std::lock_guard<std::mutex> lock(m_read_mutex);
++        VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++    }
 +    std::string token;
 +    const int result = read_core(timeout, slice_ms, token); // GIL released by the binding
 +    if (READ_TIMED_OUT == result) {
@@ -1536,7 +1577,6 @@
 +
 +py::object LLMGeneratorCompletionWrapper::next_token(uint32_t timeout)
 +{
-+    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
 +    // status check + read fused into ONE pybind traversal (the Python iterator used to pay two)
 +    std::string token;
 +    int result = READ_FINISHED;
@@ -1544,8 +1584,14 @@
 +        // returns a py::object, so no call_guard here (the object must be built WITH the GIL):
 +        // the status query and the sliced loop run under an explicit release instead
 +        py::gil_scoped_release nogil;
++        bool generating = false;
++        {
++            std::lock_guard<std::mutex> lock(m_read_mutex);
++            VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
++            generating = (m_completion->generation_status() == genai::LLMGeneratorCompletion::Status::GENERATING);
++        }
 +        // after an abort() read_core() only drains (bounded) until the device reports the end
-+        if (m_completion->generation_status() == genai::LLMGeneratorCompletion::Status::GENERATING) {
++        if (generating) {
 +            result = read_core(timeout, READ_SLICE_MS, token);
 +        }
 +    }
@@ -1560,25 +1606,27 @@
  
  std::string LLMGeneratorCompletionWrapper::read_all(uint32_t timeout)
  {
++    std::lock_guard<std::mutex> lock(m_read_mutex);
 +    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
      auto expected = m_completion->read_all(std::chrono::milliseconds(timeout));
      VALIDATE_EXPECTED(expected);
      return expected.release();
-@@ -36,15 +184,29 @@
+@@ -36,23 +203,41 @@
  
  genai::LLMGeneratorCompletion::Status LLMGeneratorCompletionWrapper::generation_status() const
  {
++    std::lock_guard<std::mutex> lock(m_read_mutex);
 +    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
      return m_completion->generation_status();
  }
  
 +void LLMGeneratorCompletionWrapper::abort()
 +{
-+    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
 +    // Requested first (so a reader ends even while we wait for its slice), then executed between
-+    // two native slices - never inside one.
++    // two native slices - never inside one. Check m_completion INSIDE m_read_mutex (B6-03).
 +    m_abort_requested.store(true);
 +    std::lock_guard<std::mutex> lock(m_read_mutex);
++    VALIDATE_NOT_NULL(m_completion, HAILO_INVALID_OPERATION);
 +    VALIDATE_STATUS(m_completion->abort());
 +}
 +
@@ -1596,7 +1644,19 @@
          .def("release", &LLMGeneratorCompletionWrapper::release);
  }
  
-@@ -66,7 +228,11 @@
+ LLMWrapper LLMWrapper::create(VDeviceWrapperPtr vdevice, const std::string &model_path,
+     const std::string &lora_name, bool optimize_memory_on_device)
+ {
++    VALIDATE_NOT_NULL(vdevice, HAILO_INVALID_OPERATION);
++    VALIDATE_NOT_NULL(vdevice->m_vdevice, HAILO_INVALID_OPERATION);
++    auto vdevice_ptr = vdevice->m_vdevice;
+     auto llm_params = hailort::genai::LLMParams(model_path, lora_name, optimize_memory_on_device);
+-    auto llm = genai::LLM::create(vdevice->m_vdevice, llm_params);
++    auto llm = genai::LLM::create(vdevice_ptr, llm_params);
+     VALIDATE_EXPECTED(llm);
+ 
+     auto llm_ptr = std::make_unique<genai::LLM>(llm.release());
+@@ -66,7 +251,11 @@
  
  genai::LLMGeneratorParams LLMWrapper::create_generator_params()
  {
@@ -1609,7 +1669,7 @@
      VALIDATE_EXPECTED(params);
      return params.release();
  }
-@@ -74,115 +240,213 @@
+@@ -74,115 +263,213 @@
  std::shared_ptr<LLMGeneratorCompletionWrapper> LLMWrapper::generate(const genai::LLMGeneratorParams &params,
      const std::string &prompt)
  {
@@ -1857,7 +1917,7 @@
  }
  
  void LLMWrapper::release()
-@@ -193,14 +457,14 @@
+@@ -193,14 +480,14 @@
  void LLMWrapper::bind(py::module &m)
  {
      py::class_<LLMWrapper, std::shared_ptr<LLMWrapper>>(m, "LLMWrapper")
@@ -1874,7 +1934,7 @@
          .def("get_context_usage_size", &LLMWrapper::get_context_usage_size)
          .def("max_context_capacity", &LLMWrapper::max_context_capacity)
          .def("get_generation_recovery_sequence", &LLMWrapper::get_generation_recovery_sequence)
-@@ -211,6 +475,7 @@
+@@ -211,6 +498,7 @@
          .def("set_chat_template_kwargs", &LLMWrapper::set_chat_template_kwargs)
          .def("get_chat_template_kwargs", &LLMWrapper::get_chat_template_kwargs)
          .def("save_context", &LLMWrapper::save_context)
@@ -1914,7 +1974,7 @@
 +    int read_core(uint32_t timeout, uint32_t slice_ms, std::string &token);
 +
      std::unique_ptr<genai::LLMGeneratorCompletion> m_completion;
-+    std::mutex m_read_mutex;                 // native read slices and abort() never overlap
++    mutable std::mutex m_read_mutex;         // native read slices, abort(), status and release() never overlap
 +    std::atomic_bool m_abort_requested{false};
  };
   
@@ -2140,7 +2200,7 @@
  
      m.def("get_format_data_bytes", &HailoRTCommon::get_format_data_bytes);
      m.def("get_dtype", &HailoRTBindingsCommon::get_dtype);
-@@ -629,13 +673,13 @@
+@@ -629,18 +673,20 @@
          .value("MIPI", HAILO_STREAM_INTERFACE_MIPI)
          ;
  
@@ -2150,13 +2210,20 @@
          .value("MEASURE_FPS", hailo_vstream_stats_flags_t::HAILO_VSTREAM_STATS_MEASURE_FPS)
          .value("MEASURE_LATENCY", hailo_vstream_stats_flags_t::HAILO_VSTREAM_STATS_MEASURE_LATENCY)
          ;
++    py::implicitly_convertible<py::int_, hailo_vstream_stats_flags_t>();
  
 -    py::enum_<hailo_pipeline_elem_stats_flags_t>(m, "PipelineElemStatsFlags")
 +    py::enum_<hailo_pipeline_elem_stats_flags_t>(m, "PipelineElemStatsFlags", py::arithmetic())
          .value("NONE", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_NONE)
          .value("MEASURE_FPS", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_MEASURE_FPS)
          .value("MEASURE_LATENCY", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_MEASURE_LATENCY)
-@@ -670,7 +714,7 @@
+         .value("MEASURE_QUEUE_SIZE", hailo_pipeline_elem_stats_flags_t::HAILO_PIPELINE_ELEM_STATS_MEASURE_QUEUE_SIZE)
+         ;
++    py::implicitly_convertible<py::int_, hailo_pipeline_elem_stats_flags_t>();
+ 
+     py::class_<hailo_vstream_params_t>(m, "VStreamParams")
+         .def(py::init<>())
+@@ -670,11 +716,12 @@
          ))
          ;
  
@@ -2165,7 +2232,12 @@
          .value("NONE", HAILO_LATENCY_NONE)
          .value("CLEAR_AFTER_GET", HAILO_LATENCY_CLEAR_AFTER_GET)
          .value("MEASURE", HAILO_LATENCY_MEASURE)
-@@ -989,10 +1033,14 @@
+         ;
++    py::implicitly_convertible<py::int_, hailo_latency_measurement_flags_t>();
+ 
+     py::enum_<hailo_power_mode_t>(m, "PowerMode")
+         .value("ULTRA_PERFORMANCE", HAILO_POWER_MODE_ULTRA_PERFORMANCE)
+@@ -989,10 +1036,14 @@
                          vstream_info.quant_info);
                  }
              },
@@ -2246,7 +2318,7 @@
      switch (src_dtype) {
          case HAILO_FORMAT_TYPE_UINT8:
              QuantizationBindings::quantize_input_buffer_from_uint8(src_buffer, dst_buffer, dst_dtype, shape_size, quant_info);
-@@ -250,4 +279,284 @@
+@@ -250,4 +279,285 @@
      return Quantization::is_qp_valid(quant_info);
  }
  
@@ -2306,7 +2378,8 @@
 +    const float32_t q = std::nearbyint((x * inv_scale) + zp);
 +    constexpr float32_t lo = 0.0f;
 +    constexpr float32_t hi = static_cast<float32_t>(std::numeric_limits<DstT>::max());
-+    return static_cast<DstT>(q < lo ? lo : (q > hi ? hi : q));
++    // B6-05: NaN-safe clamp (q > lo is false for NaN -> returns 0 instead of UB cast)
++    return (!(q > lo)) ? static_cast<DstT>(0) : (q < hi ? static_cast<DstT>(q) : static_cast<DstT>(hi));
 +}
 +
 +template <typename DstT>

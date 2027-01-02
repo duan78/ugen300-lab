@@ -62,20 +62,38 @@ def _norm_word(w: str) -> str:
 
 
 def _dedup_consecutive_ngrams(words: list[str], min_n: int = 3, max_n: int = 12) -> list[str]:
-    """Remove immediate fuzzy-duplicate consecutive clauses (skips empty normalized tokens, S-09)."""
+    """Remove immediate fuzzy-duplicate consecutive clauses (ignores empty punct tokens, 6-C10)."""
     if len(words) < 2 * min_n:
         return words
     norm = [_norm_word(w) for w in words]
+    # Build stream of non-empty normalized tokens with their original indices
     out: list[str] = []
     out_n: list[str] = []
     i = 0
     L = len(words)
     while i < L:
+        if not norm[i]:
+            out.append(words[i])
+            i += 1
+            continue
+        # Collect up to max_n non-empty normalized tokens starting at i
+        cand_n: list[str] = []
+        j = i
+        while j < L and len(cand_n) < max_n:
+            if norm[j]:
+                cand_n.append(norm[j])
+            j += 1
         skipped = False
-        for n in range(min(max_n, len(out_n), L - i), min_n - 1, -1):
-            cand = norm[i : i + n]
-            if all(cand) and out_n[-n:] == cand:
-                i += n
+        for n in range(min(len(cand_n), len(out_n)), min_n - 1, -1):
+            if out_n[-n:] == cand_n[:n]:
+                # Advance i past the n-th non-empty token
+                seen = 0
+                k = i
+                while k < L and seen < n:
+                    if norm[k]:
+                        seen += 1
+                    k += 1
+                i = k
                 skipped = True
                 break
         if not skipped:
@@ -86,7 +104,7 @@ def _dedup_consecutive_ngrams(words: list[str], min_n: int = 3, max_n: int = 12)
 
 
 def join_windows_dedup(texts: list[str], max_words: int = 14, min_overlap: int = 2) -> str:
-    """Join per-window transcripts dropping fuzzy cross-window and consecutive repeats."""
+    """Join per-window transcripts dropping fuzzy cross-window and consecutive repeats (6-C10)."""
     words: list[str] = []
     words_n: list[str] = []
     for t in texts:
@@ -94,17 +112,24 @@ def join_windows_dedup(texts: list[str], max_words: int = 14, min_overlap: int =
         if not w:
             continue
         wn = [_norm_word(x) for x in w]
-        if words:
-            best = 0
-            for n in range(min(max_words, len(words), len(w)), min_overlap - 1, -1):
-                tail = words_n[-n:]
-                if all(tail) and tail == wn[:n]:
-                    best = n
+        wn_nz = [x for x in wn if x]
+        if words and wn_nz:
+            best_nz = 0
+            for n in range(min(max_words, len(words_n), len(wn_nz)), min_overlap - 1, -1):
+                if words_n[-n:] == wn_nz[:n]:
+                    best_nz = n
                     break
-            w = w[best:]
-            wn = wn[best:]
+            if best_nz > 0:
+                seen = 0
+                cut = 0
+                while cut < len(w) and seen < best_nz:
+                    if wn[cut]:
+                        seen += 1
+                    cut += 1
+                w = w[cut:]
+                wn_nz = wn_nz[best_nz:]
         words.extend(w)
-        words_n.extend(wn)
+        words_n.extend(wn_nz)
     return " ".join(_dedup_consecutive_ngrams(words, min_n=3, max_n=max_words))
 
 
@@ -174,6 +199,7 @@ class CTranslate2WhisperDecoder:
         tok_path = self.model_dir / "tokenizer.json"
         self.tokenizer = Tokenizer.from_file(str(tok_path)) if tok_path.exists() else None
         self.sot_id = self._tok_id("<|startoftranscript|>", 50258)
+        self.translate_id = self._tok_id("<|translate|>", 50358)
         self.transcribe_id = self._tok_id("<|transcribe|>", 50359)
         self.notimestamps_id = self._tok_id("<|notimestamps|>", 50363)
 
@@ -190,6 +216,7 @@ class CTranslate2WhisperDecoder:
         max_length: int = 128,
         repetition_penalty: float = 1.15,
         no_repeat_ngram_size: int = 3,
+        task: str = "transcribe",
     ) -> str:
         """Decode [1, T, D] or [T, D] float32 encoder output to text (with anti-loop guards)."""
         import ctranslate2
@@ -198,7 +225,8 @@ class CTranslate2WhisperDecoder:
         if enc.ndim == 2:
             enc = enc[None, :, :]
         lang_id = self._tok_id(f"<|{language}|>", 50265)
-        prompt = [self.sot_id, lang_id, self.transcribe_id, self.notimestamps_id]
+        task_id = self.translate_id if task == "translate" else self.transcribe_id
+        prompt = [self.sot_id, lang_id, task_id, self.notimestamps_id]
         sv = ctranslate2.StorageView.from_array(enc)
         res = self.model.generate(
             sv,

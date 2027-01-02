@@ -1,0 +1,108 @@
+{
+  "all_ok": true,
+  "timestamp": "2027-01-02T13:11:56",
+  "results": {
+    "health_ready": {
+      "ok": true,
+      "data": {
+        "ok": true,
+        "worker_alive": true,
+        "stt_ready": false,
+        "recover_count": 0,
+        "active_model": "Llama3.2-1B-Instruct",
+        "embedder_ready": false,
+        "mock": false
+      }
+    },
+    "bad_tools_str": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'tools' must be a list of objects",
+        "type": "invalid_request_error",
+        "param": "tools"
+      }
+    },
+    "bad_messages_str": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'messages' must be a non-empty list of objects",
+        "type": "invalid_request_error",
+        "param": "messages"
+      }
+    },
+    "bad_messages_empty": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'messages' must be a non-empty list of objects",
+        "type": "invalid_request_error",
+        "param": "messages"
+      }
+    },
+    "bad_top_k_0": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'top_k' must be >= 1",
+        "type": "invalid_request_error",
+        "param": "top_k"
+      }
+    },
+    "bad_top_p_1_5": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'top_p' must be in (0.0, 1.0]",
+        "type": "invalid_request_error",
+        "param": "top_p"
+      }
+    },
+    "bad_seed_neg": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'seed' must be >= 0",
+        "type": "invalid_request_error",
+        "param": "seed"
+      }
+    },
+    "bad_stop_ints": {
+      "ok": true,
+      "status": 400,
+      "error": {
+        "message": "'stop' must be a string or a list of strings",
+        "type": "invalid_request_error",
+        "param": "stop"
+      }
+    },
+    "swap_vision_rejected": {
+      "ok": true,
+      "status": 400,
+      "health_status": 200,
+      "worker_alive": true
+    },
+    "context_overflow_rejected": {
+      "ok": true,
+      "status": 400,
+      "code": "context_length_exceeded",
+      "elapsed_s": 0.013
+    },
+    "clock_auth": {
+      "ok": true,
+      "noauth": 401,
+      "auth": 200
+    },
+    "ref_chat": {
+      "ok": true,
+      "status": 200,
+      "content": "It seems like you're just starting a"
+    },
+    "final_health": {
+      "ok": true,
+      "status": 200,
+      "recover_count": 0
+    }
+  }
+}

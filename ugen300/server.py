@@ -223,17 +223,26 @@ imgInput.onchange = () => {
 };
 document.getElementById('clockBtn').onclick = async () => {
   const mhz = parseInt(document.getElementById('clockSel').value, 10);
-  await fetch('/v1/clock', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({mhz})});
+  await fetch('/v1/clock', {method:'POST', headers:authHeaders({'Content-Type':'application/json'}), body:JSON.stringify({mhz})});
   refresh();
 };
 
 async function refresh() {
   try {
-    const r = await fetch('/v1/telemetry', {headers: authHeaders()});
+    const [r, hr] = await Promise.all([
+      fetch('/v1/telemetry', {headers: authHeaders()}),
+      fetch('/health'),
+    ]);
     const d = await r.json();
-    const stateTag = d.busy ? 'streaming · live telemetry' : 'ready';
-    statusEl.textContent = d.active_model ? `${stateTag} · ${d.active_model}` : 'idle';
-    statusEl.className = 'badge ok';
+    const h = await hr.json().catch(() => ({}));
+    if (h.worker_alive === false || hr.status === 503) {
+      statusEl.textContent = 'worker stopped';
+      statusEl.className = 'badge err';
+    } else {
+      const stateTag = d.busy ? 'streaming · live telemetry' : 'ready';
+      statusEl.textContent = d.active_model ? `${stateTag} · ${d.active_model}` : 'idle';
+      statusEl.className = 'badge ok';
+    }
     const t = d.telemetry || {};
     const pct = t.ram_total_mb ? Math.min(100, (t.ram_used_mb / t.ram_total_mb) * 100) : 0;
     document.getElementById('ramTxt').textContent = `${t.ram_used_mb ?? '-'} / ${t.ram_total_mb ?? '-'} MB`;
@@ -350,7 +359,7 @@ async function send() {
   }
 }
 
-stopBtn.onclick = () => fetch('/v1/abort', {method:'POST'}).catch(() => {});
+stopBtn.onclick = () => fetch('/v1/abort', {method:'POST', headers: authHeaders()}).catch(() => {});
 sendBtn.onclick = send;
 promptEl.onkeydown = e => { if (e.key === 'Enter') send(); };
 loadModels().then(refresh);
@@ -393,17 +402,90 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional
     return fields
 
 
-def _is_hailo_fatal(e: BaseException) -> bool:
-    """True for HailoRT exceptions that leave the device/engine unusable (S-18 narrowed).
+def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
+    """Validate OpenAI /v1/chat/completions parameters (6-C03). Returns (message, param) or None."""
+    if not isinstance(body, dict):
+        return ("Request body must be a JSON object", "body")
+    msgs = body.get("messages")
+    if not isinstance(msgs, list) or len(msgs) == 0:
+        return ("'messages' must be a non-empty list of objects", "messages")
+    for m in msgs:
+        if not isinstance(m, dict):
+            return ("Each entry in 'messages' must be an object", "messages")
+    tools = body.get("tools")
+    if tools is not None:
+        if not isinstance(tools, list) or not all(isinstance(t, dict) for t in tools):
+            return ("'tools' must be a list of objects", "tools")
+    if "max_tokens" in body and body["max_tokens"] is not None:
+        try:
+            mt = int(body["max_tokens"])
+            if mt < 1:
+                return ("'max_tokens' must be >= 1", "max_tokens")
+        except (TypeError, ValueError):
+            return ("'max_tokens' must be an integer", "max_tokens")
+    if "temperature" in body and body["temperature"] is not None:
+        try:
+            temp = float(body["temperature"])
+            if not (0.0 <= temp <= 2.0):
+                return ("'temperature' must be between 0.0 and 2.0", "temperature")
+        except (TypeError, ValueError):
+            return ("'temperature' must be a number", "temperature")
+    if "top_p" in body and body["top_p"] is not None:
+        try:
+            tp = float(body["top_p"])
+            if not (0.0 < tp <= 1.0):
+                return ("'top_p' must be in (0.0, 1.0]", "top_p")
+        except (TypeError, ValueError):
+            return ("'top_p' must be a number", "top_p")
+    if "top_k" in body and body["top_k"] is not None:
+        try:
+            tk = int(body["top_k"])
+            if tk < 1:
+                return ("'top_k' must be >= 1", "top_k")
+        except (TypeError, ValueError):
+            return ("'top_k' must be an integer", "top_k")
+    if "seed" in body and body["seed"] is not None:
+        try:
+            sd = int(body["seed"])
+            if sd < 0:
+                return ("'seed' must be >= 0", "seed")
+        except (TypeError, ValueError):
+            return ("'seed' must be an integer", "seed")
+    stop = body.get("stop")
+    if stop is not None:
+        if isinstance(stop, str):
+            pass
+        elif isinstance(stop, list) and all(isinstance(s, str) for s in stop):
+            pass
+        else:
+            return ("'stop' must be a string or a list of strings", "stop")
+    return None
 
-    Client-triggerable argument/HEF/not-found errors must NOT kill the worker.
+
+def _is_hailo_fatal(e: BaseException) -> bool:
+    """True for HailoRT exceptions that leave the device/engine unusable (S-18 / 6-C02).
+
+    Decides on getattr(e, 'status_code', None) first so client-triggerable errors
+    (including generic HailoRTException with no status_code) never kill the worker.
     """
+    sc = getattr(e, "status_code", None)
+    if isinstance(sc, int):
+        # Argument/validation/HEF-format/not-found/timeout/abort errors are non-fatal.
+        non_fatal = {2, 4, 6, 7, 8, 9, 10, 41, 79, 91, 92, 94, 95}
+        if sc in non_fatal:
+            return False
+        fatal = {62, 71, 74, 77, 81, 96, 97, 98}
+        if sc in fatal:
+            return True
     n = type(e).__name__
     if n in (
         "HailoRTInvalidArgumentException",
         "HailoRTNotFoundException",
         "HailoRTInvalidHEFException",
         "HailoRTHEFNotCompatibleWithDevice",
+        "HailoRTInvalidOperationException",
+        "HailoRTTimeout",
+        "HailoRTException",
     ):
         return False
     return n.startswith("Hailo") or "hailo" in type(e).__module__.lower()
@@ -434,7 +516,7 @@ _VISION_TASKS_CATALOG = [
     {"task": "detect", "default_hef": "yolov8n", "description": "Object detection with on-chip NMS (COCO-80)"},
     {"task": "pose", "default_hef": "yolov8s_pose", "description": "17-keypoint human pose estimation"},
     {"task": "face", "default_hef": "scrfd_10g", "description": "Face detection + optional batched ArcFace embeddings"},
-    {"task": "segment", "default_hef": "yolo26s_seg", "description": "Semantic segmentation mask (zero-dequant argmax)"},
+    {"task": "segment", "default_hef": "yolo26s_sem", "description": "Semantic segmentation mask (zero-dequant argmax)"},
     {"task": "instance_seg", "default_hef": "yolo26s_seg", "description": "Instance segmentation with masks"},
     {"task": "depth", "default_hef": "depth_anything_v2_vits", "description": "Monocular depth estimation (affine-invariant norm)"},
     {"task": "ocr", "default_hef": "paddle_ocr_v6", "description": "DB text detection + CTC recognition (v6 preferred)"},
@@ -794,14 +876,21 @@ def _vision_task_impl(req: dict, dev, vision_engines: dict,
         th, tw = int(in_sh[0]), int(in_sh[1])
         out_nm = eng.output_names[0]
         qp = getattr(eng, "output_quant", {}).get(out_nm)
+        # 6-C05 (S-16): static per-model [0,1] output detection from output_quant (never per-tile max/min!)
+        _out_is_unit = False
+        if qp is not None:
+            try:
+                _scale, _zp = float(qp[0]), float(qp[1])
+                _out_is_unit = ((255.0 - _zp) * _scale) <= 2.0
+            except Exception:
+                _out_is_unit = False
 
         def _post_tile(arr):
             a = np.asarray(arr)
             if a.dtype != np.uint8 and qp is not None:
                 from .vision import dequantize
                 a = dequantize(a, qp[0], qp[1])
-            # S-16: round instead of truncating toward zero; rescale [0, 1] floats if needed
-            if a.dtype != np.uint8 and a.size > 0 and float(a.max()) <= 1.0 + 1e-4 and float(a.min()) >= -1e-4:
+            if a.dtype != np.uint8 and _out_is_unit:
                 a = a * 255.0
             return np.clip(np.rint(a), 0, 255).astype(np.uint8)
 
@@ -2291,8 +2380,19 @@ class WorkerSupervisor:
             self._rw_writer = False
             self._rw_cond.notify_all()
 
+    def _validate_swap_target(self, target: str) -> None:
+        """6-C07 (R-04): reject non-GenAI or invalid HEFs BEFORE stopping a healthy worker."""
+        p = Path(target)
+        if p.suffix.lower() != ".hef":
+            raise ValueError(f"Target must be a .hef file: {target}")
+        norm_parts = {part.lower() for part in p.parts}
+        # Reject clearly non-GenAI vision/zoo HEFs before killing the live LLM/VLM worker
+        if ("zoo_bench" in norm_parts or "vision" in norm_parts) and "genai" not in norm_parts:
+            raise ValueError(f"Target HEF is not a GenAI LLM/VLM model: {p.name}")
+
     def swap_model(self, name_or_path: str, lora_name: Optional[str] = None) -> dict[str, Any]:
         target = self.require_model_path(name_or_path)
+        self._validate_swap_target(target)
         self._acquire_write()
         try:
             with self._lock:
@@ -2304,10 +2404,19 @@ class WorkerSupervisor:
                     and (lora_name is None or str(lora_name) == self.lora_name)
                 ):
                     return {"event": "ready", "model": self.active_model, "embedder_ready": self.embedder_ready, "reused": True}
+                old_lora = self.lora_name
+                old_path = self.active_path
+                old_model = self.active_model
                 if lora_name is not None:
                     self.lora_name = str(lora_name)
                 self._stop_worker_unlocked()
-                return self._spawn_worker_unlocked(target)
+                try:
+                    return self._spawn_worker_unlocked(target)
+                except Exception:
+                    self.lora_name = old_lora
+                    self.active_path = old_path
+                    self.active_model = old_model
+                    raise
         finally:
             self._release_write()
 
@@ -2626,7 +2735,9 @@ class WorkerSupervisor:
                 finally:
                     # S-23: abort & drain on client disconnect so VLM stops generating into the void
                     if not finished and self._proc is not None and self._proc.poll() is None:
-                        self.abort()
+                        # 6-C01 (S-05): cancel only this request by _id instead of global pipe abort
+                        if not self.cancel(rid):
+                            self.abort()
                         deadline = time.monotonic() + 3.0
                         try:
                             while True:
@@ -2899,7 +3010,7 @@ class WorkerSupervisor:
 
         if self._stt_proc is not None:
             audio_desc = self._put_payload(audio)
-            payload: dict[str, Any] = {"cmd": "transcribe", "filename": filename, "language": language}
+            payload: dict[str, Any] = {"cmd": "transcribe", "filename": filename, "language": language, "task": task}
             if audio_desc is not None:
                 payload["audio_shm"] = audio_desc
             else:
@@ -2914,8 +3025,12 @@ class WorkerSupervisor:
                     try:
                         line = self._stt_q.get(timeout=timeout_s)
                     except queue.Empty:
+                        self._stop_stt_worker_unlocked()  # S-19/6-C09: kill wedged STT worker so stale replies never bleed
                         raise WorkerTimeout(f"STT worker did not answer within {timeout_s:.0f}s")
-                    msg = json.loads(line) if line else {}
+                    if not line:
+                        self._stop_stt_worker_unlocked()
+                        raise RuntimeError("STT worker closed unexpectedly (EOF)")
+                    msg = json.loads(line)
                     if msg.get("event") != "transcription":
                         raise RuntimeError(msg.get("error", "transcription failed"))
                     return msg
@@ -2983,6 +3098,21 @@ class WorkerSupervisor:
         except OSError:
             return False
 
+    def cancel(self, target_id: int) -> bool:
+        """6-C01 (S-05): request per-request cancellation via IPC without aborting other clients."""
+        try:
+            with self._lock:
+                if self._proc is None or self._proc.poll() is not None:
+                    return False
+                cid, _q = self._alloc_req()
+                try:
+                    self._write_stdin({"_id": cid, "cmd": "cancel", "target_id": target_id})
+                finally:
+                    self._free_req(cid)
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
     def chat_stream(self, req: dict[str, Any]) -> Iterator[dict[str, Any]]:
         requested = req.get("model")
         if requested:
@@ -3017,7 +3147,9 @@ class WorkerSupervisor:
                     # (finish_reason "aborted"), then we drain the short remainder so the IPC
                     # stays synchronized. Falls back to a plain drain if abort is unavailable.
                     if not finished and self._proc is not None and self._proc.poll() is None:
-                        self.abort()
+                        # 6-C01 (S-05): cancel only this request by _id instead of global pipe abort
+                        if not self.cancel(rid):
+                            self.abort()
                         deadline = time.monotonic() + 3.0
                         drained = False
                         try:
@@ -3153,6 +3285,11 @@ def create_server(
                     self._send_json(400, {"error": {"message": "websocket upgrade required", "type": "invalid_request_error"}})
                     return
                 ws.handshake(self.connection, self.headers)
+                # 6-C14: StreamRequestHandler.setup() sets a 60s socket timeout; clear it so idle WS stay open
+                try:
+                    self.connection.settimeout(None)
+                except OSError:
+                    pass
                 self.close_connection = True  # we own the socket from here on
                 try:
                     ws.write_json(self.connection, {"event": "ready", "model": sup.active_model})
@@ -3720,8 +3857,10 @@ def create_server(
                     self._send_json(200, {"ok": True, **info})
                 except ModelNotFoundError as e:
                     self._send_json(404, {"ok": False, "error": {"message": str(e), "type": "invalid_request_error", "code": "model_not_found"}})
+                except ValueError as e:
+                    self._send_json(400, {"ok": False, "error": {"message": str(e), "type": "invalid_request_error", "param": "model"}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"ok": False, "error": str(e)})
+                    self._send_json(500, {"ok": False, "error": {"message": str(e), "type": "server_error"}})
                 return
 
             if self.path == "/v1/abort":
@@ -3736,15 +3875,20 @@ def create_server(
                 try:
                     mhz = int(body.get("mhz", 600))
                     if mhz not in (300, 450, 600):
-                        self._send_json(400, {"ok": False, "error": "mhz must be 300, 450, or 600"})
+                        self._send_json(400, {"ok": False, "error": {"message": "mhz must be 300, 450, or 600", "type": "invalid_request_error", "param": "mhz"}})
                         return
                     res = sup.set_clock(mhz)
                     self._send_json(200, {"ok": bool(res.get("ok")), "nnc_mhz": res.get("nnc_mhz", mhz)})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"ok": False, "error": str(e)})
+                    self._send_json(500, {"ok": False, "error": {"message": str(e), "type": "server_error"}})
                 return
 
             if self.path == "/v1/chat/completions":
+                v_err = validate_chat_body(body)
+                if v_err is not None:
+                    msg, param = v_err
+                    self._send_json(400, {"error": {"message": msg, "type": "invalid_request_error", "param": param}})
+                    return
                 stream = bool(body.get("stream", False))
                 rf = body.get("response_format") or {}
                 json_mode = isinstance(rf, dict) and rf.get("type") == "json_object"
@@ -3818,7 +3962,7 @@ def create_server(
                                 elif ev.get("event") == "error":
                                     self.wfile.write(f"data: {json.dumps({'error': {'message': ev.get('error'), 'type': 'server_error'}})}\n\n".encode("utf-8"))
                                     self.wfile.flush()
-                        except (BrokenPipeError, ConnectionResetError):
+                        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                             pass
                         return
                     try:
@@ -3850,6 +3994,10 @@ def create_server(
 
                 try:
                     if stream:
+                        # 6-C13: validate requested model BEFORE sending 200 SSE headers
+                        req_model = req.get("model")
+                        if req_model and str(req_model).lower() not in ("default", "active", ""):
+                            sup.require_model_path(str(req_model))
                         self.send_response(200)
                         self.send_header("Content-Type", "text/event-stream")
                         self.send_header("Cache-Control", "no-cache")
@@ -3887,8 +4035,17 @@ def create_server(
                                 elif ev.get("event") == "error":
                                     self.wfile.write(f"data: {json.dumps({'error': {'message': ev.get('error'), 'type': 'server_error'}})}\n\n".encode("utf-8"))
                                     self.wfile.flush()
-                        except (BrokenPipeError, ConnectionResetError):
+                        except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                             pass
+                        except Exception as sse_err:  # noqa: BLE001
+                            # 6-C13: never write a second HTTP status line into an open 200 SSE body
+                            try:
+                                self.wfile.write(
+                                    f"data: {json.dumps({'error': {'message': str(sse_err), 'type': 'server_error'}})}\n\ndata: [DONE]\n\n".encode("utf-8")
+                                )
+                                self.wfile.flush()
+                            except OSError:
+                                pass
                         return
 
                     parts: list[str] = []
@@ -3906,20 +4063,26 @@ def create_server(
                         elif ev.get("event") == "error":
                             err = ev.get("error")
                     if err:
-                        self._send_json(500, {"error": {"message": err, "type": "server_error"}})
+                        if "exceeds context window" in err:
+                            self._send_json(400, {"error": {"message": err, "type": "invalid_request_error", "code": "context_length_exceeded"}})
+                        else:
+                            self._send_json(500, {"error": {"message": err, "type": "server_error"}})
                         return
                     content_clean = _clean_text("".join(parts))
                     msg_out: dict[str, Any] = {"role": "assistant", "content": content_clean}
                     finish_reason = stats.get("finish_reason", "stop")
-                    # D-02: parse native JSON/Qwen tool calls into OpenAI message.tool_calls
+                    # D-02/6-C15: parse Qwen, plain JSON, and Llama tool call formats into OpenAI message.tool_calls
                     if req.get("tools"):
                         from .llm import parse_qwen_tool_call
                         tc = parse_qwen_tool_call(content_clean)
                         if not (tc and isinstance(tc, dict) and tc.get("name")):
                             try:
                                 cand = json.loads(content_clean)
-                                if isinstance(cand, dict) and cand.get("name") and "arguments" in cand:
-                                    tc = cand
+                                if isinstance(cand, dict) and cand.get("name"):
+                                    if "arguments" in cand:
+                                        tc = cand
+                                    elif "parameters" in cand:
+                                        tc = {"name": cand["name"], "arguments": cand["parameters"]}
                             except Exception:  # noqa: BLE001
                                 tc = None
                         if tc and isinstance(tc, dict) and tc.get("name"):

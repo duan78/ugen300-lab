@@ -1,7 +1,7 @@
 <h1 align="center">ugen300-lab</h1>
 <p align="center">
   <b>Turn the ASUS UGen300 (Hailo-10H, 40 TOPS INT4, 2.5 W USB) into a fast, rock-solid multimodal AI server.</b><br/>
-  <sub>Custom-rebuilt <code>pyhailort 5.5.0</code> binding · zero-PyTorch OpenAI server · 281 HEFs benchmarked · 503 JSON artifacts · Windows & Ubuntu 24.04</sub>
+  <sub>Custom-rebuilt <code>pyhailort 5.5.0</code> binding · zero-PyTorch OpenAI server · 281 HEFs benchmarked · 506 JSON artifacts · Windows & Ubuntu 24.04</sub>
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/HailoRT-5.5.0_(rebuilt_binding)-8A2BE2" alt="HailoRT 5.5.0 rebuilt"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
   <img src="https://img.shields.io/badge/bench-503_JSON_results-orange" alt="503 results"/>
-  <img src="https://img.shields.io/badge/tests-175_passing-green" alt="175 tests"/>
+  <img src="https://img.shields.io/badge/tests-205_passing-green" alt="205 tests"/>
 </p>
 
 <p align="center"><sub>
@@ -28,7 +28,7 @@ This repo ships **a custom-rebuilt `pyhailort 5.5.0` binding, a production OpenA
 
 | 🏆 Headline result (measured on the module) | Value | Evidence |
 |---|---|---|
-| Model zoo coverage | **231 zoo + 25 vision + 16 GenAI + 9 community HEFs (281 total)** · **503 JSON** results | `bench/results/` |
+| Model zoo coverage | **231 zoo + 25 vision + 16 GenAI + 9 community HEFs (281 total)** · **506 JSON** results | `bench/results/` |
 | **Rebuilt `pyhailort` vision loop (DMA pool + `run_sync`)** | **`×4.3`** sync control (`9 → 39 runs / 0.6 s`) · **`+9.6 %`** `scrfd_10g` async8 (`195.3 → 214.0 fps`) | `gil_genai.json` · [`PYHAILORT-5.5.0-DEEP-AUDIT.md`](docs/PYHAILORT-5.5.0-DEEP-AUDIT.md) |
 | **Rebuilt `pyhailort` KV context save / load** | LLM **`720 → 304–352 ms` / `923 → 296–313 ms`** (−58 %/−68 %, **0 MB** conversion spike) · VLM **`262 / 236 ms` (`0.0 MB` load peak)** | `gil_genai.json` · `validate_rebuilt_wheel.py` |
 | **Parallel GenAI ∥ Vision IPC (`O1` + Lots H–K)** | **`43.0 ms` median** (`yolov8n` raw `image/png` + HTTP/1.1 keep-alive during LLM stream, **−17 %** vs `51.6 ms`) · **`0` errors** · **live telemetry** (`100 → 91.7 %` NNC, `37.4–37.7 °C`) | [`UGEN300-FULL-AUDIT.md`](docs/UGEN300-FULL-AUDIT.md) · `ac36352` |
@@ -41,7 +41,7 @@ This repo ships **a custom-rebuilt `pyhailort 5.5.0` binding, a production OpenA
 | **OCR invoice** | **`246 ms` warm** — full-canvas v6 detection, **`×8.7`** vs sync-FLOAT32 | `ocr_full_det.json` |
 | **Multimodal text→image search (SigLIP-2)** | Both towers on NPU: **top-1 `100 %` / top-5 `100 %`**, zero PyTorch | `siglip2_multimodal_search.json` |
 | **12 min mixed-load endurance (LLM + Vision + STT)** | **459 requests, 0 errors, 0 disconnects, 600 MHz constant, 41.6 °C flat** | `thermal_endurance_600mhz.json` |
-| **CI & stability** | **`175/175` unit tests passing** (`skipped=2`, `MOCKUGEN=1`), **11/11** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`** | `tests/` · `validate_rebuilt_wheel.py` |
+| **CI & stability** | **`205/205` unit tests passing** (`skipped=2`, `MOCKUGEN=1`), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`** | `tests/` · `validate_rebuilt_wheel.py` |
 
 > Everything below was **measured on the module itself** unless marked **[H] host-only**.
 
@@ -124,7 +124,7 @@ clean venv (`_dl/hailort-550/testvenv`) before touching `.venv`:
 | Host RAM bloat | PyTorch/transformers resident in every path | **zero-PyTorch hot paths** (STT, embeddings, rerank, multimodal search, voice QA — `torch` absent from `sys.modules`, asserted) |
 | Planted/shadowed modules in the CWD | workers inherit `sys.path[0]` → a stray `json.py` **is imported** (verified) | every child spawns with **`-P` + explicit PYTHONPATH**; the planted-module witness is no longer imported |
 | Wrong KV prefix poisons answers | continuing on a dirty context diverges (5/6 in the needle test) | correctness guard: resident prefix reused only while the device context starts exactly at it; deferred snapshot build runs **between requests** with an inline fallback, `UGEN_KV_DEFER=0` restores legacy |
-| Test coverage | none | **175 unit tests** (`skipped=2`, `MOCKUGEN=1`, hardware-free, Win+Linux), **11/11** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked by `bench/check_readme_numbers.py` |
+| Test coverage | none | **205 unit tests** (`skipped=2`, `MOCKUGEN=1`, hardware-free, Win+Linux), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked by `bench/check_readme_numbers.py` |
 
 ### 5. Head-to-head: `ugen300 serve` vs `hailo-ollama 0.5.1` (same module, same HEFs)
 
@@ -196,7 +196,7 @@ prefix reuse, incremental prefill on exact extensions, hot-image VLM reuse, lazy
 ugen300-lab/
 ├── ugen300/          # the SDK + OpenAI server (worker, STT split, KV cache, arena IPC, vision shards)
 ├── bench/            # full benchmark harness (run_all.py, preflight, smoke, predict, …)
-│   └── results/      # 503 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
+│   └── results/      # 506 JSON + REPORT.md, MASTER_UGEN300_REPORT.md,
 │                     # FRONTIER_REPORT.md, RECOMMENDATIONS.md (auto Pareto fronts)
 ├── models/           # zoo_bench/ (231 HEF), vision/ (25), genai/ (16), community/ (9)
 ├── apps/             # voice_qa.py (VAD → zero-PyTorch STT → LLM), multimodal_search.py (SigLIP-2)
@@ -204,7 +204,7 @@ ugen300-lab/
 │                     # chunked Whisper turbo (hybrid + QuaRot blocked-proof)
 ├── bench/repros/     # LOCAL-ONLY minimal repros of 2 native HailoRT 5.5.0 crashes (do not publish)
 ├── scripts/          # watchdog.py (auto-restart wedged module), serve_supervised.py, linux/ helpers
-├── tests/            # 175 unit tests (MOCKUGEN=1) incl. import-order guard, arena views, full-audit, next-wave & rebuilt-binding acceptance
+├── tests/            # 205 unit tests (MOCKUGEN=1) incl. import-order guard, arena views, full-audit, next-wave, audit-6 & rebuilt-binding acceptance
 ├── repos/            # cloned ASUS ugen300-demos
 ├── notes/            # archives: status docs + reports/
 ├── MODEL_INVENTORY.md# full inventory incl. broken / hailo-8-only community HEFs
@@ -341,8 +341,8 @@ The `pnputil` restart is automated by `scripts/watchdog.py` (non-elevated `hailo
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
 | Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper, host-only paths) |
-| Results | **503 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. the 2027-01-01/02 perf batches) + aggregated reports in `bench/results/` |
-| Tests | **175 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked (`bench/check_readme_numbers.py`) |
+| Results | **506 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. the 2027-01-01/02 perf batches) + aggregated reports in `bench/results/` |
+| Tests | **205 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked (`bench/check_readme_numbers.py`) |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap
