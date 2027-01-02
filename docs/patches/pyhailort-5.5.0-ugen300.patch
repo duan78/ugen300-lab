@@ -1,6 +1,94 @@
 --- a/hailort/libhailort/bindings/python/platform/hailo_platform/pyhailort/pyhailort.py
 +++ b/hailort/libhailort/bindings/python/platform/hailo_platform/pyhailort/pyhailort.py
-@@ -2650,6 +2650,18 @@
+@@ -116,42 +116,40 @@
+     def create_exception_from_status(error_code):
+         string_error_code = get_status_message(error_code)
+         if string_error_code == "HAILO_UNSUPPORTED_CONTROL_PROTOCOL_VERSION":
+-            return InvalidProtocolVersionException("HailoRT has failed because an invalid protocol version was received from device")
+-        if string_error_code == "HAILO_FW_CONTROL_FAILURE":
+-            return HailoRTFirmwareControlFailedException("libhailort control operation failed")
+-        if string_error_code == "HAILO_UNSUPPORTED_OPCODE":
+-            return HailoRTUnsupportedOpcodeException("HailoRT has failed because an unsupported opcode was sent to device")
+-        if string_error_code == "HAILO_INVALID_FRAME":
+-            return HailoRTInvalidFrameException("An invalid frame was received")
+-        if string_error_code == "HAILO_TIMEOUT":
+-            return HailoRTTimeout("Received a timeout - hailort has failed because a timeout had occurred")
+-        if string_error_code == "HAILO_STREAM_ABORT":
+-            return HailoRTStreamAborted("Stream was aborted")
+-
+-        if string_error_code == "HAILO_INVALID_OPERATION":
+-            return HailoRTInvalidOperationException("Invalid operation. See hailort.log for more information")
+-        if string_error_code == "HAILO_INVALID_ARGUMENT":
+-            return HailoRTInvalidArgumentException("Invalid argument. See hailort.log for more information")
+-        if string_error_code == "HAILO_NOT_FOUND":
+-            return HailoRTNotFoundException("Item not found. See hailort.log for more information")
+-
+-        if string_error_code == "HAILO_INVALID_HEF":
+-            return HailoRTInvalidHEFException("Invalid HEF. See hailort.log for more information")
+-        if string_error_code == "HAILO_HEF_NOT_COMPATIBLE_WITH_DEVICE":
+-            return HailoRTHEFNotCompatibleWithDevice("HEF file is not compatible with device. See hailort.log for more information")
+-
+-        if string_error_code == "HAILO_ETH_FAILURE":
+-            return HailoRTEthException("Ethernet failure. See hailort.log for more information")
+-        if string_error_code == "HAILO_DRIVER_OPERATION_FAILED":
+-            return HailoRTDriverOperationFailedException("Failure in hailort driver ioctl. run 'dmesg | grep hailo' for more information")
+-
+-        if string_error_code == "HAILO_COMMUNICATION_CLOSED":
+-            return HailoCommunicationClosedException("Communication closed failure. Check server-client connection")
+-
+-        if string_error_code == "HAILO_NETWORK_GROUP_NOT_ACTIVATED":
+-            return HailoRTNetworkGroupNotActivatedException("Network group is not activated")
++            exc = InvalidProtocolVersionException("HailoRT has failed because an invalid protocol version was received from device")
++        elif string_error_code == "HAILO_FW_CONTROL_FAILURE":
++            exc = HailoRTFirmwareControlFailedException("libhailort control operation failed")
++        elif string_error_code == "HAILO_UNSUPPORTED_OPCODE":
++            exc = HailoRTUnsupportedOpcodeException("HailoRT has failed because an unsupported opcode was sent to device")
++        elif string_error_code == "HAILO_INVALID_FRAME":
++            exc = HailoRTInvalidFrameException("An invalid frame was received")
++        elif string_error_code == "HAILO_TIMEOUT":
++            exc = HailoRTTimeout("Received a timeout - hailort has failed because a timeout had occurred")
++        elif string_error_code == "HAILO_STREAM_ABORT":
++            exc = HailoRTStreamAborted("Stream was aborted")
++        elif string_error_code == "HAILO_INVALID_OPERATION":
++            exc = HailoRTInvalidOperationException("Invalid operation. See hailort.log for more information")
++        elif string_error_code == "HAILO_INVALID_ARGUMENT":
++            exc = HailoRTInvalidArgumentException("Invalid argument. See hailort.log for more information")
++        elif string_error_code == "HAILO_NOT_FOUND":
++            exc = HailoRTNotFoundException("Item not found. See hailort.log for more information")
++        elif string_error_code == "HAILO_INVALID_HEF":
++            exc = HailoRTInvalidHEFException("Invalid HEF. See hailort.log for more information")
++        elif string_error_code == "HAILO_HEF_NOT_COMPATIBLE_WITH_DEVICE":
++            exc = HailoRTHEFNotCompatibleWithDevice("HEF file is not compatible with device. See hailort.log for more information")
++        elif string_error_code == "HAILO_ETH_FAILURE":
++            exc = HailoRTEthException("Ethernet failure. See hailort.log for more information")
++        elif string_error_code == "HAILO_DRIVER_OPERATION_FAILED":
++            exc = HailoRTDriverOperationFailedException("Failure in hailort driver ioctl. run 'dmesg | grep hailo' for more information")
++        elif string_error_code == "HAILO_COMMUNICATION_CLOSED":
++            exc = HailoCommunicationClosedException("Communication closed failure. Check server-client connection")
++        elif string_error_code == "HAILO_NETWORK_GROUP_NOT_ACTIVATED":
++            exc = HailoRTNetworkGroupNotActivatedException("Network group is not activated")
+         else:
+-            return HailoRTException("libhailort failed with error: {} ({})".format(error_code, string_error_code))
++            exc = HailoRTException("libhailort failed with error: {} ({})".format(error_code, string_error_code))
++        # B-10: always attach numeric status_code so callers never have to parse strings
++        exc.status_code = int(error_code)
++        return exc
+ 
+ 
+     def _raise_indicative_status_exception(self, libhailort_exception):
+@@ -2569,6 +2567,11 @@
+             with ExceptionWrapper():
+                 self._infer_stream.set_nms_max_proposals_per_class(max_proposals)
+ 
++        def set_nms_max_proposals_total(self, max_proposals):
++            """B-13: Set a limit for the maximum total number of boxes across all classes."""
++            with ExceptionWrapper():
++                self._infer_stream.set_nms_max_proposals_total(max_proposals)
++
+         def set_nms_max_accumulated_mask_size(self, max_accumulated_mask_size):
+             """
+             Set maximum accumulated mask size for all the detections in a frame.
+@@ -2650,6 +2653,18 @@
          with ExceptionWrapper():
              self._infer_model.set_power_mode(power_mode)
  
@@ -19,7 +107,7 @@
      def _set_enable_kv_cache(self, enable_kv_cache):
          with ExceptionWrapper():
              self._infer_model.set_enable_kv_cache(enable_kv_cache)
-@@ -3005,6 +3017,9 @@
+@@ -3005,6 +3020,9 @@
          self._input_names = infer_model.input_names
          self._output_names = infer_model.output_names
          self._infer_model = infer_model
@@ -29,7 +117,7 @@
  
      def __enter__(self):
          return self
-@@ -3097,9 +3112,14 @@
+@@ -3097,9 +3115,14 @@
              :class:`HailoRTException` in case of an error.
              :class:`HailoRTTimeout` in case the job did not finish in the given timeout.
          """
@@ -46,7 +134,7 @@
  
      def run_async(self, bindings, callback=None):
          """
-@@ -3132,21 +3152,29 @@
+@@ -3132,21 +3155,29 @@
          Raises:
              :class:`HailoRTException` in case of an error.
          """
@@ -88,7 +176,7 @@
  
          with ExceptionWrapper():
              cpp_job = self._configured_infer_model.run_async(
-@@ -3154,6 +3182,7 @@
+@@ -3154,6 +3185,7 @@
              )
  
          job = AsyncInferJob(cpp_job)
@@ -96,7 +184,7 @@
          return job
  
      def set_scheduler_timeout(self, timeout_ms):
-@@ -3248,7 +3277,67 @@
+@@ -3248,7 +3280,67 @@
          with ExceptionWrapper():
              return self._configured_infer_model.finalize_cache()
  
@@ -164,7 +252,7 @@
          nms_infos = {}
  
          for name in self._output_names:
-@@ -4121,11 +4210,19 @@
+@@ -4121,11 +4213,19 @@
          with ExceptionWrapper():
              return self._generator_completion.generation_status()
  
@@ -185,7 +273,7 @@
          """
          Read all remaining tokens and return complete response.
  
-@@ -4162,6 +4259,16 @@
+@@ -4162,6 +4262,16 @@
          return self._get_next_token()
  
      def _get_next_token(self):
@@ -202,7 +290,7 @@
          if self.generation_status != _pyhailort.LLMGeneratorCompletionStatus.GENERATING:
              raise StopIteration("Generation complete")
          return self.read()
-@@ -4669,7 +4776,16 @@
+@@ -4669,7 +4779,16 @@
              - The context includes all conversation history up to this point
          """
          with ExceptionWrapper():
@@ -220,7 +308,7 @@
  
      def load_context(self, context_data):
          """
-@@ -4702,7 +4818,9 @@
+@@ -4702,7 +4821,9 @@
                ``set_chat_template_kwargs()`` changes are rejected until ``clear_context()``
          """
          with ExceptionWrapper():
@@ -231,7 +319,7 @@
  
  
  class VLM:
-@@ -5142,7 +5260,16 @@
+@@ -5142,7 +5263,16 @@
              - The context includes all conversation history up to this point
          """
          with ExceptionWrapper():
@@ -249,7 +337,7 @@
  
      def load_context(self, context_data):
          """
-@@ -5175,7 +5302,27 @@
+@@ -5175,7 +5305,27 @@
                ``set_chat_template_kwargs()`` changes are rejected until ``clear_context()``
          """
          with ExceptionWrapper():

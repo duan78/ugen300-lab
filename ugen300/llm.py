@@ -390,6 +390,9 @@ class LLMEngine:
         Returns True if a build was started. The server calls this between requests so the
         warm-up + save_context() (~1.6-4 s USB) happens during idle time.
         """
+        # P-04: optional opt-in skip when live context is incrementally continuable
+        if self._last_messages is not None and os.environ.get("UGEN_KV_SKIP_DEFER_CONTINUABLE", "0") == "1":
+            return False
         self._join_kv_build()
         pending = self._pending_build
         if pending is None:

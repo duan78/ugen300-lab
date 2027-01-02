@@ -176,6 +176,8 @@ DASHBOARD_HTML = r"""<!doctype html>
       <select id="clockSel"><option value="300">300</option><option value="450">450</option><option value="600" selected>600</option></select>
       <button id="clockBtn">Set</button>
     </div>
+    <div style="font-size:12px;color:var(--mut);margin:10px 0 4px">API Key (optional)</div>
+    <input type="password" id="apiKeyInput" placeholder="Bearer token (stored locally)" style="font-size:12px;padding:6px" />
     <div style="font-size:12px;color:var(--mut);margin:10px 0 4px">Image (VLM / Vision)</div>
     <input type="file" id="imgInput" accept="image/*" style="font-size:12px;padding:4px" />
     <div id="imgPreview" style="font-size:11px;color:var(--mut);margin-top:4px"></div>
@@ -197,6 +199,17 @@ const sendBtn = document.getElementById('sendBtn');
 const stopBtn = document.getElementById('stopBtn');
 const modelSel = document.getElementById('modelSel');
 const thinkChk = document.getElementById('thinkChk');
+const apiKeyInput = document.getElementById('apiKeyInput');
+if (apiKeyInput) {
+  apiKeyInput.value = localStorage.getItem('ugen300_api_key') || '';
+  apiKeyInput.onchange = () => localStorage.setItem('ugen300_api_key', apiKeyInput.value.trim());
+}
+function authHeaders(extra) {
+  const h = Object.assign({}, extra || {});
+  const k = (localStorage.getItem('ugen300_api_key') || '').trim();
+  if (k) h['Authorization'] = `Bearer ${k}`;
+  return h;
+}
 const imgInput = document.getElementById('imgInput');
 const imgPreview = document.getElementById('imgPreview');
 const history = [];
@@ -216,7 +229,7 @@ document.getElementById('clockBtn').onclick = async () => {
 
 async function refresh() {
   try {
-    const r = await fetch('/v1/telemetry');
+    const r = await fetch('/v1/telemetry', {headers: authHeaders()});
     const d = await r.json();
     const stateTag = d.busy ? 'streaming · live telemetry' : 'ready';
     statusEl.textContent = d.active_model ? `${stateTag} · ${d.active_model}` : 'idle';
@@ -239,7 +252,7 @@ async function refresh() {
 }
 
 async function loadModels() {
-  const r = await fetch('/v1/models');
+  const r = await fetch('/v1/models', {headers: authHeaders()});
   const d = await r.json();
   modelSel.innerHTML = '';
   for (const m of (d.data || [])) {
@@ -253,7 +266,7 @@ async function loadModels() {
 
 document.getElementById('swapBtn').onclick = async () => {
   statusEl.textContent = 'swapping...';
-  await fetch('/v1/swap', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({model: modelSel.value})});
+  await fetch('/v1/swap', {method:'POST', headers:authHeaders({'Content-Type':'application/json'}), body:JSON.stringify({model: modelSel.value})});
   await loadModels();
   await refresh();
 };
@@ -287,7 +300,7 @@ async function send() {
   try {
     const resp = await fetch('/v1/chat/completions', {
       method:'POST',
-      headers:{'Content-Type':'application/json'},
+      headers:authHeaders({'Content-Type':'application/json'}),
       body: JSON.stringify({model: modelSel.value, messages: history, stream: true, max_tokens: 256, enable_thinking: thinkChk.checked}),
     });
     const reader = resp.body.getReader();
@@ -2426,8 +2439,21 @@ class WorkerSupervisor:
         env = os.environ.copy()
         env["PYTHONPATH"] = str(ROOT) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.DEVNULL, text=True, bufsize=1, env=env)
+                                stderr=subprocess.PIPE, text=True, bufsize=1, env=env)
         self._stt_q = queue.Queue()
+
+        def _drain_stt_stderr():
+            try:
+                for ln in proc.stderr:
+                    ln = ln.rstrip()
+                    if ln:
+                        self._stderr_tail.append(f"[stt] {ln}")
+                        if len(self._stderr_tail) > 50:
+                            self._stderr_tail.pop(0)
+            except Exception:  # noqa: BLE001
+                pass
+
+        threading.Thread(target=_drain_stt_stderr, daemon=True).start()
 
         def pump():
             try:
@@ -2696,7 +2722,7 @@ class WorkerSupervisor:
             proc.wait(timeout=3)
         except Exception:  # noqa: BLE001
             pass
-        for pipe in (proc.stdin, proc.stdout):
+        for pipe in (proc.stdin, proc.stdout, proc.stderr):
             if pipe is not None:
                 try:
                     pipe.close()
@@ -2993,7 +3019,7 @@ class WorkerSupervisor:
                         proc.kill()
                     except Exception:  # noqa: BLE001
                         pass
-                for pipe in (proc.stdin, proc.stdout):
+                for pipe in (proc.stdin, proc.stdout, proc.stderr):
                     try:
                         if pipe is not None:
                             pipe.close()
