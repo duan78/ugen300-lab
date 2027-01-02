@@ -78,10 +78,12 @@ class TestAudit7Fixes(unittest.TestCase):
 
     def test_7c05_is_hailo_fatal_fail_closed(self) -> None:
         # Critical driver/memory/device errors MUST be fatal (Audit 7: fail-closed)
-        for sc in (3, 8, 47, 62, 71, 74, 77, 81, 87, 89, 96, 97, 98):
+        # 8-C12: zombie codes are fatal too (NOT_IMPLEMENTED, INVALID_OPERATION which kills the LLM
+        # object, *_NOT_ACTIVATED, DEVICE_IN_USE, 83/84): a worker in that state must respawn.
+        for sc in (3, 4, 6, 8, 47, 62, 69, 70, 71, 72, 73, 74, 77, 81, 83, 84, 87, 89, 96, 97, 98):
             self.assertTrue(server._is_hailo_fatal(_FakeHailoErr("fatal", status_code=sc)), f"sc={sc} must be fatal")
         # Client/argument/HEF-format/timeout/abort/not-available errors remain non-fatal
-        for sc in (2, 4, 6, 7, 9, 10, 41, 65, 79, 84, 91, 92, 94, 95):
+        for sc in (2, 7, 9, 10, 41, 65, 79, 91, 92, 94, 95):
             self.assertFalse(server._is_hailo_fatal(_FakeHailoErr("non-fatal", status_code=sc)), f"sc={sc} must be non-fatal")
         # Generic HailoRTException with no status_code is never fatal
         HailoRTException = type("HailoRTException", (Exception,), {"__module__": "hailo_platform.pyhailort"})
@@ -97,9 +99,10 @@ class TestAudit7Fixes(unittest.TestCase):
         eng._flush_pending_inline = lambda: None
         cleared = []
         eng.clear_context = lambda: cleared.append(True)
-        # 1998 tokens + 64 overhead margin > 2048 -> must raise BEFORE clear_context()
+        # 8-C01: a RAW prompt is already rendered, so its exact count is the truth: 2 040 tokens
+        # + the 16-token safety margin leave no room -> must raise BEFORE clear_context()
         with self.assertRaises(llm.ContextLengthError):
-            list(eng.stream_raw("a" * (1998 * 4), max_tokens=16))
+            list(eng.stream_raw("a" * (2040 * 4), max_tokens=16))
         self.assertEqual(cleared, [], "clear_context() must NOT run before ContextLengthError check")
 
     def test_7c08_validate_chat_body_strict(self) -> None:
@@ -134,16 +137,21 @@ class TestAudit7Fixes(unittest.TestCase):
         res = w.decode_windows([b""], [1.0], language="fr", task="translate")
         self.assertIn("translate", res["text"])
 
-    def test_7o03_short_prompt_skips_tokenize_rpc(self) -> None:
+    def test_8c01_short_prompt_is_counted_exactly_and_memoized(self) -> None:
+        """8-C01: the 7-O03 `len//2` shortcut is gone — every prompt is tokenized (dense scripts run
+        0.6-2.8 tokens/char), identical texts are counted once (8-O01), overflow raises before any
+        side effect. Reverting to the shortcut fails the first assertion."""
         eng = llm.LLMEngine.__new__(llm.LLMEngine)
         eng.mock = False
         eng._max_ctx = 2048
         calls = []
-        eng._llm = SimpleNamespace(tokenize=lambda s: calls.append(len(s)) or [0] * (len(s) // 4))
+        eng._llm = SimpleNamespace(tokenize=lambda s: calls.append(len(s)) or [0] * (len(s) // 2))
         eng._ctx_usage = lambda: 0
         eng._join_kv_build = lambda: None
         eng._flush_pending_inline = lambda: None
         eng.clear_context = lambda: None
+        cleared = []
+        eng.clear_context = lambda: cleared.append(1)
         eng._raw_stream = lambda *a, **kw: iter(["ok"])
         eng._context_dirty = False
         eng._incremental_base = None
@@ -152,13 +160,17 @@ class TestAudit7Fixes(unittest.TestCase):
         eng._last_end_status = None
         eng.model_name = "mock"
         eng.last_stats = {}
-        # Short prompt must NOT incur a tokenize() USB RPC
         self.assertEqual(list(eng.stream_raw("hello world", max_tokens=64)), ["ok"])
-        self.assertEqual(calls, [], "short prompt should skip tokenize() RPC")
-        # Long prompt near context limit MUST call tokenize() and raise ContextLengthError
+        self.assertEqual(len(calls), 1, "even a short prompt is tokenized exactly (no chars-per-token guess)")
+        self.assertEqual(list(eng.stream_raw("hello world", max_tokens=64)), ["ok"])
+        self.assertEqual(len(calls), 1, "identical text is served from the token memo")
+        calls.clear(); cleared.clear()
+        # 3,700 chars of Chinese at 0.93 tokens/char (measured on the module) must be rejected
+        zh = ("今天天气很好" * 600)[:3700]
+        eng._llm = SimpleNamespace(tokenize=lambda s: calls.append(len(s)) or [0] * int(len(s) * 0.93))
         with self.assertRaises(llm.ContextLengthError):
-            list(eng.stream_raw("a" * 9000, max_tokens=64))
-        self.assertEqual(len(calls), 1, "long prompt must invoke exact tokenize()")
+            list(eng.stream_raw(zh, max_tokens=16))
+        self.assertEqual(cleared, [], "the context is cleared only AFTER the guard accepted the prompt")
 
     def test_6o08_kv_store_open_buffer_mmap(self) -> None:
         import mmap

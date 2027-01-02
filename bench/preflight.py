@@ -64,6 +64,7 @@ def check_lock() -> tuple[bool, str]:
     lock = ROOT / "bench" / ".LOCK"
     if not lock.exists():
         return True, "absent (libre)"
+    fh = None
     try:
         fh = open(lock, "a+")
         if os.name == "nt":
@@ -76,10 +77,12 @@ def check_lock() -> tuple[bool, str]:
             import fcntl
             fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
             fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
-        fh.close()
         return True, "libre"
     except OSError:
         return False, "TENU par un autre processus"
+    finally:
+        if fh is not None:  # 8-D06: the "held" path leaked the handle before
+            fh.close()
 
 
 def main():

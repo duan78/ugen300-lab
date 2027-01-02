@@ -15,10 +15,26 @@ dependencies = [
 [project.optional-dependencies]
 vision = ["opencv-python>=4.8", "pillow>=10.0"]
 embeddings = ["tokenizers>=0.19"]
-stt = ["ctranslate2>=4.0", "tokenizers>=0.19", "faster-whisper>=1.0", "av>=12", "onnxruntime>=1.17", "soundfile>=0.12"]
+stt = ["ctranslate2>=4.0", "tokenizers>=0.19", "faster-whisper>=1.0", "av>=12", "onnxruntime>=1.17"]
 export = ["torch>=2.1", "transformers>=4.40"]
-full = ["opencv-python>=4.8", "pillow>=10.0", "tokenizers>=0.19", "ctranslate2>=4.0",
-        "faster-whisper>=1.0", "av>=12", "onnxruntime>=1.17", "soundfile>=0.12"]
+full = [
+    "opencv-python>=4.8",
+    "pillow>=10.0",
+    "tokenizers>=0.19",
+    "ctranslate2>=4.0",
+    "faster-whisper>=1.0",
+    "av>=12",
+    "onnxruntime>=1.17",
+    "torch>=2.1",
+    "transformers>=4.40",
+]
+# Native HailoRT 5.5.0 Python binding (not on PyPI — machine-specific `file:///` URLs are
+# intentionally omitted and `hailo-platform` is kept out of [project.dependencies]).
+# Build locally with `docs/patches/pyhailort-5.5.0-ugen300.patch` (see README.md and
+# docs/HAILORT-5.5.0-UPGRADE.md):
+#   Linux:   scripts/linux/build_pyhailort_wheel.sh
+#   Windows: scripts/windows/build_pyhailort_wheel.bat
+hailo-platform = []
 
 [project.scripts]
 ugen300 = "ugen300.cli:main"

@@ -57,6 +57,13 @@ _TRANSIENT_ERRORS = (
 )
 
 
+# 8-C12: HailoRT status codes after which the NPU worker must be respawned (engine/device unusable):
+# 4 NOT_IMPLEMENTED, 6 INVALID_OPERATION (kills the LLM object), 69/70/72 *_NOT_ACTIVATED,
+# 73 DEVICE_IN_USE, 83/84 (firmware/auto-destruct). Single source of truth, read by
+# server._is_hailo_fatal; HailoRT 5.5.0's Python binding exposes no status enum to name them from.
+HAILO_RESPAWN_CODES = frozenset({4, 6, 69, 70, 72, 73, 83, 84})
+
+
 def is_mock() -> bool:
     return os.environ.get("MOCKUGEN", "0") == "1"
 

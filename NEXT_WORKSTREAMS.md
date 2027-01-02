@@ -1,5 +1,7 @@
 # NEXT_WORKSTREAMS.md — Plan d'exécution vérifié (débridage ASUS UGen300 / Hailo-10H)
 
+> **État courant du projet** : voir **[`docs/STATUS.md`](docs/STATUS.md)** (source de vérité unique : architecture, routes, CLI, comptes/sha vérifiés et backlog actif issu de [`docs/UGEN300-AUDIT-8.md`](docs/UGEN300-AUDIT-8.md)). Ce fichier est conservé comme journal historique d'exécution (2026-12-31 → 2027-01-01).
+>
 > **Historique** : guide rédigé par l'agent parallèle sur la base `516ae70`, relu ligne à ligne et mesuré sur le
 > métal le 2026-12-31 (commit `db4f991`), puis transformé en **plan d'exécution par tickets** le même jour :
 > chaque tâche a ses vrais fichiers, ses étapes, sa commande de vérification et son critère de fin.
@@ -483,9 +485,7 @@ cause not found ») ; recette avancée `hailo-llm.alls` mesurée **moins bonne**
 
 ## 5. Voies fermées (vérifiées — ne pas y perdre de temps)
 
-> **Plan de suite** : la direction « binding natif, zéro-copie, robustesse » (suite de N1/N2, V5, règle 12)
-> est planifiée dans [`docs/UGEN300-AUDIT-6.md`](docs/UGEN300-AUDIT-6.md) (archive historique `PERF_PLAN.md` supprimée après clôture).
-> Session à lancer en premier : Z1 → R1 → R3 (sans dongle).
+> **État courant & plan de suite** : l'état courant du projet et le backlog actif vivent dans **[`docs/STATUS.md`](docs/STATUS.md)** (source de vérité unique). Les rapports d'audit historiques restent archivés dans [`docs/UGEN300-AUDIT-6.md`](docs/UGEN300-AUDIT-6.md), [`docs/UGEN300-AUDIT-7.md`](docs/UGEN300-AUDIT-7.md) et [`docs/UGEN300-AUDIT-8.md`](docs/UGEN300-AUDIT-8.md) (archives historiques `PERF_PLAN.md` et `REMAINING_WORKSTREAMS.md` supprimées après clôture).
 
 | Voie | Verdict | Source |
 |---|---|---|

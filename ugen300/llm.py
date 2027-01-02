@@ -33,6 +33,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 from collections import OrderedDict
@@ -167,6 +168,63 @@ def parse_qwen_tool_call(text: str) -> Optional[dict[str, Any]]:
     return None
 
 
+_TOOL_TAG_RE = re.compile(r"<\|python_tag\|>|<\|eom_id\|>|</?tool_call>")
+
+
+def _normalize_tool_call(obj: Any) -> Optional[dict[str, Any]]:
+    """Map every emitted shape onto {"name": str, "arguments": object|str}."""
+    if not isinstance(obj, dict):
+        return None
+    name = None
+    args = None
+    tool = obj.get("tool")
+    if isinstance(tool, dict):  # Qwen: {"tool": {"name": ..., "parameters"|"arguments": ...}}
+        name = tool.get("name")
+        args = tool.get("arguments", tool.get("parameters"))
+    elif isinstance(tool, str):  # Qwen: {"tool": "name", "arguments": {...}} / {"tool": "name", "params": ...}
+        name = tool
+        args = obj.get("arguments", obj.get("parameters", obj.get("params")))
+    elif obj.get("name") and obj.get("type") in (None, "function", "tool_use"):
+        # Llama-3.2 native {"type":"function","name":...,"parameters":...} / Qwen3 {"name":...,"arguments":...}
+        name = obj["name"]
+        args = obj.get("arguments", obj.get("parameters", obj.get("input")))
+    if not isinstance(name, str) or not name:
+        return None
+    if isinstance(args, str):
+        try:
+            args = json.loads(args) if args.strip() else {}
+        except ValueError:
+            pass  # a non-JSON string stays the argument payload, never double-encoded
+    return {"name": name, "arguments": args if args is not None else {}}
+
+
+def parse_tool_call(text: str, allowed_names: Optional[set] = None) -> Optional[tuple[dict[str, Any], str]]:
+    """8-C09: shared parser for the tool-call formats the resident models emit.
+
+    Returns ({"name": str, "arguments": object|str}, prose) — prose being the assistant text found
+    outside the matched call ("" when the whole reply is the call) — or None when the text carries
+    no tool call. Handles Llama-3.2 `<|python_tag|>{...}`, Qwen `{"tool": ...}` (dict or str),
+    Qwen3 Hermes `<tool_call>{...}</tool_call>`, and a plain `{"name": ...}` even behind prose.
+    `allowed_names` (the offered tool names): a JSON object whose "name" is not an offered tool is
+    not a tool call (protects json_mode replies that happen to contain a "name" key)."""
+    if not text:
+        return None
+    t = _TOOL_TAG_RE.sub("", text)
+    dec = json.JSONDecoder()
+    for i, ch in enumerate(t):
+        if ch != "{":
+            continue
+        try:
+            obj, end = dec.raw_decode(t[i:])
+        except ValueError:
+            continue
+        call = _normalize_tool_call(obj)
+        if call is None or (allowed_names is not None and call["name"] not in allowed_names):
+            continue
+        return call, (t[:i] + t[i + end:]).strip()
+    return None
+
+
 def parse_json_strict(text: str, required_keys: Optional[list[str]] = None) -> tuple[Optional[dict[str, Any]], bool, str]:
     """Extract and validate the first top-level JSON object using raw_decode (safe with trailing text)."""
     cleaned = _clean_text(text)
@@ -205,6 +263,7 @@ class KVCacheStore:
         self._lock = threading.Lock()
         self._disk_exec: Any = None
         self._disk_futures: list[Any] = []
+        self._disk_hits: dict[str, int] = {}
         self.hits = 0
         self.misses = 0
 
@@ -240,41 +299,54 @@ class KVCacheStore:
 
     @contextlib.contextmanager
     def open_buffer(self, key: str) -> Iterator[Any]:
-        """6-O08: zero-copy read-only buffer view (mmap for raw .kv disk blobs, RAM bytes on hit)."""
+        """6-O08/8-C04: zero-copy read-only buffer view (RAM bytes on hit, mmap for raw .kv disk blobs).
+
+        The store lock is never held while the caller's body runs (a `load_context()` or a whole VLM
+        generation may happen there) and an exception raised by the body is propagated as is: the
+        body runs exactly once. A raw `.kv` hit is mmapped twice, then promoted to RAM like `get()`.
+        """
+        blob = None
         with self._lock:
-            if key in self._mem:
+            blob = self._mem.get(key)
+            if blob is not None:
                 self._mem.move_to_end(key)
                 self.hits += 1
-                yield self._mem[key]
-                return
+        if blob is not None:
+            yield blob
+            return
         if self.disk_dir:
             fp = self.disk_dir / f"{key}.kv"
-            if fp.exists():
-                import mmap
+            mm = fh = None
+            try:  # only the open/mmap can fail here; the body below runs outside this try
+                if fp.exists() and fp.stat().st_size > 0:
+                    import mmap
 
-                fh = None
-                mm = None
-                try:
                     fh = open(fp, "rb")
                     mm = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+            except (OSError, ValueError):
+                mm = fh = None  # unreadable/empty blob: regular read path decides (miss or .kvz)
+            if mm is not None:
+                try:
                     with self._lock:
                         self.hits += 1
+                        n = self._disk_hits.get(key, 0) + 1
+                        self._disk_hits[key] = n
+                    if n >= self.PROMOTE_AFTER_DISK_HITS and key not in self._mem:
+                        self._put_mem(key, bytes(mm))  # third sighting: RAM like the old get()
                     yield mm
                     return
-                except OSError:
-                    pass
                 finally:
-                    if mm is not None:
-                        try:
-                            mm.close()
-                        except Exception:
-                            pass
-                    if fh is not None:
-                        try:
-                            fh.close()
-                        except Exception:
-                            pass
+                    try:
+                        mm.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    try:
+                        fh.close()
+                    except Exception:  # noqa: BLE001
+                        pass
         yield self.get(key)
+
+    PROMOTE_AFTER_DISK_HITS = 3
 
     def put(self, key: str, data: Any, async_disk: bool = False) -> None:
         """Store a context blob (bytes or zero-copy read-only ndarray view, P8) in RAM and optional disk."""
@@ -282,22 +354,32 @@ class KVCacheStore:
             self._put_mem(key, data)
         if self.disk_dir:
             def _write_disk() -> None:
+                fp = tmp = None
                 try:
                     raw = bytes(data) if not isinstance(data, (bytes, bytearray, memoryview)) else data
                     if self.compress_disk:
                         import zlib
                         fp = self.disk_dir / f"{key}.kvz"
-                        tmp = fp.with_suffix(".kvz.tmp")
+                        tmp = self._tmp_path(fp)
                         tmp.write_bytes(zlib.compress(raw, level=1))
                     else:
                         fp = self.disk_dir / f"{key}.kv"
-                        tmp = fp.with_suffix(".kv.tmp")
+                        tmp = self._tmp_path(fp)
                         tmp.write_bytes(raw)
-                    tmp.replace(fp)
+                    tmp.replace(fp)  # Windows: PermissionError while a reader mmaps fp -> retried on next put
+                    tmp = None
                     with self._lock:
                         self._prune_disk()
                 except OSError:
                     pass
+                except Exception as e:  # noqa: BLE001 — never lose the reason silently
+                    print(f"[kv] disk write failed for {key}: {type(e).__name__}: {e}", file=sys.stderr)
+                finally:
+                    if tmp is not None:
+                        try:
+                            tmp.unlink()
+                        except OSError:
+                            pass
 
             if async_disk:
                 import concurrent.futures as _cf
@@ -309,6 +391,11 @@ class KVCacheStore:
                     self._disk_futures.append(fut)
             else:
                 _write_disk()
+
+    @staticmethod
+    def _tmp_path(fp: Path) -> Path:
+        # unique per writer: two puts of the same key never share a temp file
+        return fp.with_name(f"{fp.name}.{os.getpid()}.{threading.get_ident()}.tmp")
 
     def flush(self, timeout_s: float = 5.0) -> None:
         """Wait for any pending asynchronous disk snapshot writes to finish (P11)."""
@@ -324,8 +411,10 @@ class KVCacheStore:
                 pass
 
     def _prune_disk(self) -> None:
-        """Bound the disk cache: delete oldest blobs beyond max_disk_mb."""
+        """Bound the disk cache: delete oldest blobs beyond max_disk_mb, then stale temp files
+        (8-C04: a `<key>.kv.<pid>.<tid>.tmp` left by an interrupted or refused replace is never a blob)."""
         if not self.disk_dir or self.max_disk_bytes <= 0:
+            self._clean_stale_tmp()
             return
         blobs = sorted(
             (p for p in self.disk_dir.glob("*.kv*") if p.suffix in (".kvz", ".kv")),
@@ -338,8 +427,18 @@ class KVCacheStore:
             try:
                 total -= p.stat().st_size
                 p.unlink()
+            except OSError:  # mmapped by a reader on Windows: skip it, keep pruning the others
+                continue
+        self._clean_stale_tmp()
+
+    def _clean_stale_tmp(self, max_age_s: float = 600.0) -> None:
+        now = time.time()
+        for p in self.disk_dir.glob("*.tmp"):
+            try:
+                if now - p.stat().st_mtime > max_age_s:
+                    p.unlink()
             except OSError:
-                break
+                continue
 
     def _put_mem(self, key: str, data: bytes) -> None:
         if key in self._mem:
@@ -360,6 +459,7 @@ class KVCacheStore:
                 "hits": self.hits,
                 "misses": self.misses,
                 "disk_dir": str(self.disk_dir) if self.disk_dir else None,
+                "disk_items": len(list(self.disk_dir.glob("*.kv*"))) if self.disk_dir else 0,
             }
 
 
@@ -368,6 +468,14 @@ class LLMEngine:
     incremental prefill, raw-prefix JSON/FIM/R1 & map-reduce."""
 
     AUTO_PREFIX_MIN_CHARS = 400
+    # 8-C01/8-C06: template overhead bound (tokens) = base + per message. Measured on the module:
+    # Llama-3.2 adds 195 tokens over 41 short messages (4.8/message) and ~39 for one turn with the
+    # date header; Qwen/Gemma 8 per turn. Tool definitions are wrapped in 55 (Llama) to 80 (Qwen)
+    # tokens of boilerplate that json.dumps(tools) does not contain.
+    TEMPLATE_BASE_TOKENS = 48
+    TEMPLATE_TOKENS_PER_MESSAGE = 6
+    TOOLS_BOILERPLATE_TOKENS = 96
+    TOK_MEMO_MAX = 4096
     # 2.1 calibrated per-model thresholds: below these (prompt chars), the USB load_context()
     # costs more wall time than the TTFT it saves, so auto-prefix caching LOSES on total time.
     # Source: bench/bench_auto_prefix_kv.py --calibrate -> bench/results/auto_prefix_kv_calibration.json
@@ -480,6 +588,10 @@ class LLMEngine:
         self._resident_kv_bytes = 0  # KV context currently resident in SoC DRAM (OOM-guard accounting)
         self.last_stats: dict[str, Any] = {}
         self.lora_name = lora_name
+        # 8-O01: exact token count memoized per text (the host tokenizer is cheap, but a 40-turn
+        # history should not be re-tokenized on every request) + measured template overhead
+        self._tok_memo: "OrderedDict[str, int]" = OrderedDict()
+        self._overhead_learned: dict[int, int] = {}
         # incremental-prefill state (device context tracking)
         self._context_dirty = True          # True = device context is NOT a clean prefix boundary
         self._last_messages: Optional[list[dict[str, Any]]] = None
@@ -698,26 +810,18 @@ class LLMEngine:
         """
         self._join_kv_build()
         self._flush_pending_inline()
-        # 7-R05/7-C04/7-O03: check context window BEFORE clear_context(); skip USB tokenize() RPC on short prompts
+        # 7-R05/8-C01: exact context window check BEFORE clear_context() — the raw prompt is already
+        # rendered, so its token count is the truth. No chars-per-token shortcut (8-R01).
         if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
-            est_in = None
             base_ctx = 0 if clear else (self._ctx_usage() or 0)
-            need_exact = bool(tools) or (len(raw_prompt) // 2 + base_ctx + max_tokens >= self._max_ctx - 128)
-            if need_exact:
-                try:
-                    est_in = len(self._llm.tokenize(raw_prompt))
-                    if tools:
-                        est_in += len(self._llm.tokenize(json.dumps(tools)))
-                except Exception:  # noqa: BLE001 — never block generation on tokenizer failure
-                    est_in = None
-            if est_in is not None:
-                avail = self._max_ctx - base_ctx - est_in - 64
+            est_in = self._count_tokens(raw_prompt)
+            if est_in >= 0:
+                avail = self._max_ctx - base_ctx - est_in - self._tools_tokens(tools) - 16
                 if avail < 1:
                     raise ContextLengthError(
                         f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"
                     )
-                if max_tokens > avail:
-                    max_tokens = avail
+                max_tokens = min(max_tokens, avail)
         if clear:
             self.clear_context()
         if do_sample is None:
@@ -802,6 +906,15 @@ class LLMEngine:
         if do_sample is None:
             do_sample = temperature > 0.05
 
+        # 8-C01/8-C06: exact, side-effect-free context check on the WHOLE conversation, before any
+        # clear_context()/KV load/warm-up. Everything the client sends ends up in the window (a
+        # KV-loaded system prefix is resident context, an incremental continuation re-sends the same
+        # history), so counting all messages here is both safe and exact — and a rejected request
+        # no longer destroys the live conversation. No chars-per-token guess: dense scripts run
+        # 0.6-2.8 tokens/char (8-R01).
+        pre_msgs = (self._normalize_messages(prefix_messages) + msgs) if prefix_messages else msgs
+        max_tokens, g_est, g_n = self._guard_context(pre_msgs, tools, 0 if clear else (self._ctx_usage() or 0), max_tokens)
+
         kv_hit = False
         kv_resident = False
         kv_load_ms = 0.0
@@ -809,7 +922,11 @@ class LLMEngine:
         auto_prefix_kv: Optional[str] = None
         pending_build: Optional[tuple[str, list[dict[str, Any]]]] = None
         write_msgs = msgs
-        if prefix_messages and not tools:
+        if prefix_messages and tools:
+            # 7-N08: HailoRT 5.5.0 rejects tools on a non-fresh context, so a KV-prefilled prefix and
+            # tools cannot be combined; refusing beats silently dropping the system instructions.
+            raise ValueError("prefix_messages cannot be combined with tools (tools require a fresh context on HailoRT 5.5.0)")
+        if prefix_messages:
             norm_prefix = self._normalize_messages(prefix_messages)
             key = _hash_prefix(self.model_name, norm_prefix, enable_thinking=enable_thinking)
             if self._active_kv_key == key and not self._context_dirty:
@@ -901,27 +1018,14 @@ class LLMEngine:
                 self._apply_thinking(enable_thinking)
         # else: explicit clear=False keeps user-managed context (historical behaviour)
 
-        # 7-R05/7-C04/7-O03: conservative template + tools overhead (64 tokens); skip USB tokenize() RPC on short prompts
+        # resident-context case (KV prefix loaded / incremental continuation / clear=False): the
+        # messages still to be written are counted on top of the EXACT live usage. The fresh path
+        # (clear, no KV hit, not incremental) was already checked above on the whole conversation.
         if not self.mock and hasattr(self._llm, "tokenize") and self._max_ctx > 0:
-            est_in = None
-            base_ctx = 0 if (clear and not incremental and not kv_hit) else (self._ctx_usage() or 0)
-            est_text = "\n".join(str(m.get("content", "")) for m in write_msgs)
-            need_exact = bool(tools) or (len(est_text) // 2 + base_ctx + max_tokens >= self._max_ctx - 128)
-            if need_exact:
-                try:
-                    est_in = len(self._llm.tokenize(est_text))
-                    if tools:
-                        est_in += len(self._llm.tokenize(json.dumps(tools)))
-                except Exception:  # noqa: BLE001 — never block generation on tokenizer failure
-                    est_in = None
-            if est_in is not None:
-                avail = self._max_ctx - base_ctx - est_in - 64
-                if avail < 1:
-                    raise ContextLengthError(
-                        f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"
-                    )
-                if max_tokens > avail:
-                    max_tokens = avail
+            fresh = clear and not incremental and not kv_hit
+            base_ctx = 0 if fresh else (self._ctx_usage() or 0)
+            if not fresh and base_ctx > 0:
+                max_tokens, g_est, g_n = self._guard_context(write_msgs, tools, base_ctx, max_tokens)
 
         t_start = time.perf_counter()
         t_first: Optional[float] = None
@@ -954,6 +1058,11 @@ class LLMEngine:
                 "finish_reason": _FINISH_REASON.get(self._last_end_status, "stop"),
                 "context_tokens": self._ctx_usage(),
             }
+            ctx_now = self.last_stats["context_tokens"]
+            if ctx_now:
+                if ctx_now > self._max_ctx > 0:
+                    self.last_stats["context_overflow_suspected"] = True  # the window was exceeded on the device
+                self._learn_overhead(int(ctx_now), g_est, g_n, int(self.last_stats["output_tokens"] or 0))
             # track the live context for the next incremental prefill (message path only)
             if prefix_messages is None and auto_prefix_kv is None:
                 self._context_dirty = True
@@ -969,6 +1078,66 @@ class LLMEngine:
             # so the response close would stall for the whole warm-up prefill.
             if pending_build is not None:
                 self._pending_build = pending_build
+
+    def _count_tokens(self, text: str) -> int:
+        """Exact token count via the model tokenizer (host-side, ~ms), memoized per text (8-O01).
+        Returns -1 when no tokenizer is available: callers then skip the guard (never block generation)."""
+        if self.mock or not hasattr(self._llm, "tokenize"):
+            return -1
+        memo = self.__dict__.setdefault("_tok_memo", OrderedDict())  # engines built via __new__ in tests
+        try:
+            h = hashlib.sha1(text.encode("utf-8", "replace")).hexdigest()
+            n = memo.get(h)
+            if n is None:
+                n = len(self._llm.tokenize(text))
+                if len(memo) >= self.TOK_MEMO_MAX:
+                    memo.popitem(last=False)
+                memo[h] = n
+            return int(n)
+        except Exception:  # noqa: BLE001
+            return -1
+
+    def _tools_tokens(self, tools: Optional[list[dict[str, Any]]]) -> int:
+        if not tools:
+            return 0
+        n = self._count_tokens(json.dumps(tools, ensure_ascii=False))
+        return (max(n, 0) + self.TOOLS_BOILERPLATE_TOKENS) if n >= 0 else self.TOOLS_BOILERPLATE_TOKENS
+
+    def _template_margin(self, n_msgs: int) -> int:
+        bound = self.TEMPLATE_BASE_TOKENS + self.TEMPLATE_TOKENS_PER_MESSAGE * max(1, n_msgs)
+        for n, learned in self.__dict__.get("_overhead_learned", {}).items():  # overhead measured on THIS model
+            if n <= n_msgs:
+                bound = max(bound, int(learned * 1.1) + self.TEMPLATE_TOKENS_PER_MESSAGE * (n_msgs - n))
+        return bound
+
+    def _guard_context(self, msgs: list[dict[str, Any]], tools: Optional[list[dict[str, Any]]],
+                       base_ctx: int, max_tokens: int) -> tuple[int, int, int]:
+        """Raise ContextLengthError when `base_ctx` + messages + template overhead already fill the
+        window; otherwise clamp max_tokens to what is left. Returns (max_tokens, est_in, n_msgs)."""
+        est_in = 0
+        n_msgs = len(msgs)
+        for m in msgs:
+            c = m.get("content")
+            n = self._count_tokens(c if isinstance(c, str) else json.dumps(c, ensure_ascii=False))
+            if n < 0:
+                return max_tokens, 0, n_msgs
+            est_in += n
+        est_in += self._tools_tokens(tools)
+        avail = self._max_ctx - base_ctx - est_in - self._template_margin(n_msgs)
+        if avail < 1:
+            raise ContextLengthError(
+                f"Prompt ({est_in} + {base_ctx} ctx tokens) exceeds context window ({self._max_ctx})"
+            )
+        return min(max_tokens, avail), est_in, n_msgs
+
+    def _learn_overhead(self, ctx_tokens: int, est_in: int, n_msgs: int, output_tokens: int) -> None:
+        """Template overhead actually observed on the device = usage - counted input - output."""
+        oh = ctx_tokens - est_in - output_tokens
+        if oh > 0 and n_msgs > 0:
+            learned = self.__dict__.setdefault("_overhead_learned", {})
+            learned[n_msgs] = max(learned.get(n_msgs, 0), oh)
+            if len(learned) > 64:
+                learned.pop(next(iter(learned)))
 
     def _ctx_usage(self) -> Optional[int]:
         if self.mock:
@@ -1028,7 +1197,7 @@ class LLMEngine:
             gen_kw["top_p"] = float(top_p)
         if do_sample and top_k is not None:
             gen_kw["top_k"] = int(top_k)
-        if frequency_penalty is not None:
+        if frequency_penalty:  # 8-R05: HailoRT 5.5.0 rejects a zero frequency_penalty (llm.cpp:601) -> 0 = disabled
             gen_kw["frequency_penalty"] = float(frequency_penalty)
         with self._llm.generate(**gen_kw) as gen:
             self._active_completion = gen  # N2: abort() target while this stream is live
@@ -1130,12 +1299,16 @@ class LLMEngine:
         why = ""
         while attempts <= max_retries:
             attempts += 1
-            raw = self.generate(
-                msgs,
-                max_tokens=max_tokens,
-                temperature=0.05 if attempts == 1 else 0.3,
-                clear=False,
-            )
+            try:
+                raw = self.generate(
+                    msgs,
+                    max_tokens=max_tokens,
+                    temperature=0.05 if attempts == 1 else 0.3,
+                    clear=False,
+                )
+            except ContextLengthError as e:  # 8-C06: a retry that no longer fits ends the loop cleanly
+                return {"ok": False, "data": None, "attempts": attempts, "reason": "context_length_exceeded",
+                        "raw": raw, "error": str(e)}
             parsed, ok, why = parse_json_strict(raw, required_keys=required_keys)
             if ok:
                 break
@@ -1156,17 +1329,17 @@ class LLMEngine:
         overlap_chars: int = 200,
         max_tokens_per_chunk: int = 160,
     ) -> dict[str, Any]:
-        """Map-reduce helper to exceed the official 2,048-token HEF context cap."""
-        chunks: list[str] = []
-        i = 0
-        while i < len(text):
-            chunks.append(text[i : i + chunk_chars])
-            if i + chunk_chars >= len(text):
-                break
-            i += max(1, chunk_chars - overlap_chars)
-        if len(chunks) == 1:
-            ans = self.generate([{"role": "user", "content": f"{instruction}\n\n{chunks[0]}"}], max_tokens=256)
-            return {"chunks": 1, "partials": [], "summary": ans}
+        """Map-reduce helper to exceed the official 2,048-token HEF context cap.
+
+        8-C06: chunks are cut on TOKEN counts (a 3,200-char Chinese chunk is ~3,000 tokens), never
+        on characters, and the reduce step recurses while the merged partials do not fit the map
+        budget, instead of raising ContextLengthError after ~13 chunks.
+        """
+        budget = self._map_budget() - 96
+        chunks = self._chunk_by_tokens(text, budget=budget, overlap_chars=overlap_chars, char_fallback=chunk_chars)
+        if len(chunks) <= 1:
+            ans = self.generate([{"role": "user", "content": f"{instruction}\n\n{chunks[0] if chunks else ''}"}], max_tokens=256)
+            return {"chunks": max(1, len(chunks)), "partials": [], "summary": ans}
         partials = []
         for c in chunks:
             p = self.generate(
@@ -1175,13 +1348,61 @@ class LLMEngine:
                 temperature=0.1,
             )
             partials.append(p)
-        merged = "\n---\n".join(partials)
+        levels = 0
+        while levels < 4:
+            merged = "\n---\n".join(partials)
+            n = self._count_tokens(merged)
+            if n < 0 or n + 96 <= self._map_budget():
+                break
+            levels += 1
+            partials = [
+                self.generate([{"role": "user", "content": f"Extract the key facts concisely:\n\n{c}"}],
+                              max_tokens=max_tokens_per_chunk, temperature=0.1)
+                for c in self._chunk_by_tokens(merged, budget=budget, overlap_chars=0, char_fallback=chunk_chars)
+            ]
         final = self.generate(
-            [{"role": "user", "content": f"{instruction}\n\n{merged}"}],
+            [{"role": "user", "content": f"{instruction}\n\n{'\n---\n'.join(partials)}"}],
             max_tokens=256,
             temperature=0.1,
         )
-        return {"chunks": len(chunks), "partials": partials, "summary": final}
+        return {"chunks": len(chunks), "partials": partials, "summary": final, "reduce_levels": levels}
+
+    def _map_budget(self) -> int:
+        """Input tokens a map/reduce request may use: window minus the answer and the template margin."""
+        return max(256, self._max_ctx - 256 - self._template_margin(1)) if self._max_ctx else 1500
+
+    def _chunk_by_tokens(self, text: str, budget: int, overlap_chars: int = 0, char_fallback: int = 3200) -> list[str]:
+        """Split `text` into consecutive pieces of at most `budget` tokens (piece-wise token counts,
+        each piece counted once and memoized). Falls back to the character budget without a tokenizer."""
+        if not text:
+            return []
+        pieces = [p for p in re.split(r"(?<=[.!?\u3002\uff01\uff1f\n])\s*", text) if p]
+        counts = [self._count_tokens(p) for p in pieces]
+        if not pieces or any(c < 0 for c in counts):
+            return [text[i:i + char_fallback] for i in range(0, len(text), char_fallback)]
+        out: list[str] = []
+        cur: list[str] = []
+        cur_n = 0
+        for p, n in zip(pieces, counts):
+            if n > budget:  # one huge piece: cut by characters at this piece's own chars-per-token ratio
+                if cur:
+                    out.append("".join(cur))
+                    cur, cur_n = [], 0
+                ratio = max(4, len(p) // max(1, n))
+                step = max(64, budget * ratio)
+                out.extend(p[i:i + step] for i in range(0, len(p), step))
+                continue
+            if cur and cur_n + n > budget:
+                out.append("".join(cur))
+                tail = cur[-1][-overlap_chars:] if overlap_chars else ""
+                cur = [tail] if tail else []
+                cur_n = self._count_tokens(tail) if tail else 0
+                cur_n = max(cur_n, 0)
+            cur.append(p)
+            cur_n += n
+        if cur:
+            out.append("".join(cur))
+        return out or [text]
 
 
 class VLMEngine:
@@ -1208,6 +1429,8 @@ class VLMEngine:
         self._hot_image: Optional[str] = None
         self._hot_turns = 0
         self._active_completion: Any = None
+        self.last_stats: dict[str, Any] = {}  # 8-C02: the worker's telemetry reads it on ANY engine
+        self._max_ctx = 2048
 
         t0 = time.perf_counter()
         if self.mock:
@@ -1227,7 +1450,34 @@ class VLMEngine:
         self.device.note_loaded_hef(self.hef_path, optimize_memory=optimize_memory_on_device)
         sh = self._vlm.input_frame_shape()
         self.frame_shape = (int(sh[0]), int(sh[1]), int(sh[2]) if len(sh) > 2 else 3)
+        try:
+            self._max_ctx = int(self._vlm.max_context_capacity())
+        except Exception:  # noqa: BLE001
+            pass
         self.load_s = time.perf_counter() - t0
+
+    def _guard(self, question: str, max_tokens: int, image_tokens: int = 0) -> int:
+        """8-C06: VLM context window check — live usage (the image KV once encoded) + question
+        + image tokens still to encode + template margin must leave room for at least one token."""
+        if self.mock or not self._max_ctx:
+            return max_tokens
+        try:
+            ctx = int(self._vlm.get_context_usage_size())
+            q = (len(self._vlm.tokenize(question)) + 48) if hasattr(self._vlm, "tokenize") else 0
+        except Exception:  # noqa: BLE001
+            return max_tokens
+        avail = self._max_ctx - ctx - q - image_tokens
+        if avail < 1:
+            raise ContextLengthError(
+                f"VLM prompt ({ctx} ctx + question/image tokens) exceeds context window ({self._max_ctx})"
+            )
+        return min(max_tokens, avail)
+
+    @staticmethod
+    def _frame_tokens(frame_shape: tuple) -> int:
+        # Qwen2/3-VL: 14-px patches merged 2x2 -> (h/28)*(w/28) tokens; x2 safety for other patch sizes
+        h, w = int(frame_shape[0]), int(frame_shape[1])
+        return 2 * max(1, (h // 28) * (w // 28))
 
     def save_context(self) -> Any:
         """Save VLM KV context (zero-copy read-only uint8 view via P8 when available)."""
@@ -1287,6 +1537,7 @@ class VLMEngine:
                 {"role": "user", "content": user_content},
             ]
         )
+        max_tokens = self._guard(question, max_tokens, image_tokens=0 if reuse_hot_stream else self._frame_tokens(self.frame_shape) * (len(frames) + 4 * len(vids)))
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         n_tok = 0
@@ -1449,6 +1700,7 @@ class VLMEngine:
             {"role": "system", "content": "Be concise and accurate."},
             {"role": "user", "content": [{"type": "image"}, {"type": "text", "text": question}]},
         ]
+        max_tokens = self._guard(question, max_tokens, image_tokens=self._frame_tokens(self.frame_shape))
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         chunks: list[str] = []
@@ -1501,6 +1753,7 @@ class VLMEngine:
         if self.mock:
             return {"model": self.model_name, "answer": f"[mock:{self.model_name}] Followup: {question[:60]}", "ttft_ms": 5.0, "total_ms": 10.0, "output_tokens": 5, "finish_reason": "stop"}
         prompt = [{"role": "user", "content": [{"type": "text", "text": question}]}]
+        max_tokens = self._guard(question, max_tokens)
         t0 = time.perf_counter()
         t_first: Optional[float] = None
         chunks: list[str] = []

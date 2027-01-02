@@ -11,6 +11,14 @@ Backends (create_transcriber):
 
 Audio decoding: 16 kHz mono float32. WAV (PCM 8/16/32) via the stdlib; anything else
 through PyAV (lazy import, clear error if absent).
+
+Language / task semantics (8-C10 / 8-D04, shared via ugen300.stt):
+  - language: "auto" (any case), "" or None -> language detection. faster-whisper gets
+    language=None, the ct2 prompt omits the <|xx|> language token, native Speech2Text gets
+    language=None (firmware auto-detect).
+  - task: only "transcribe" / "translate" accepted (validate_task, case-insensitive).
+    Whisper `translate` ALWAYS translates INTO ENGLISH regardless of `language`; responses
+    still echo the requested source `language` field (mock texts / verbose_json / plain json).
 """
 from __future__ import annotations
 
@@ -24,6 +32,7 @@ from typing import Any, Optional
 import numpy as np
 
 from .device import ROOT, UGenDevice, get_device
+from .stt import normalize_language, validate_task
 
 DEFAULT_HEF = ROOT / "custom_models/_downloads/whisper_small_enc_chunks/b00_05/build/wtsm_enc_b00_05.hef"
 DEFAULT_ORT_DIR = ROOT / "custom_models/_downloads/whisper_small_ort"
@@ -53,6 +62,27 @@ def _ort_session(onnx_path: Path):
     so.intra_op_num_threads = threads
     so.inter_op_num_threads = 1
     return ort.InferenceSession(str(onnx_path), so, providers=["CPUExecutionProvider"])
+
+
+def _load_hf_body(hf_root: Path = ROOT / "custom_models" / "whisper_fr_finetune"):
+    """8-N04: import export_whisper_small_chunks.Body with an explicit error.
+
+    The module only exists under custom_models/whisper_fr_finetune/ (it is NOT packaged);
+    reached ONLY when the npu-hybrid hf decoder is actually constructed, and raises an
+    ImportError naming the expected path instead of a bare ModuleNotFoundError.
+    """
+    try:
+        from export_whisper_small_chunks import Body  # type: ignore
+    except ImportError as e:
+        raise ImportError(
+            f"export_whisper_small_chunks (Body) not found: expected "
+            f"{Path(hf_root) / 'export_whisper_small_chunks.py'} (repo: "
+            "custom_models/whisper_fr_finetune/). Build the export or use --stt-backend host "
+            "/ prefer_ort=True, which do not need it."
+        ) from e
+    return Body
+
+
 DEFAULT_CT2 = ROOT / "custom_models/_downloads/fw_small_ct2"
 DEFAULT_TURBO_HEF_A = ROOT / "custom_models/_downloads/whisper_turbo_enc_chunks/b00_07/build/wturbo_enc_b00_07.hef"
 DEFAULT_TURBO_HEF_B = ROOT / "custom_models/_downloads/whisper_turbo_enc_chunks/b08_15/build/wturbo_enc_b08_15.hef"
@@ -147,8 +177,9 @@ class MockTranscriber:
         self.backend = "mock"
 
     def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
+        """Mock echo: the text echoes the source `language`; `task` is validated (8-C10)."""
         dur = len(audio) / 16000.0
-        task_name = str(task or "transcribe").lower()
+        task_name = validate_task(task)
         return {"text": f"[mock-transcriber] {language} {dur:.1f}s" + (" [translate]" if task_name == "translate" else ""),
                 "backend": "mock", "task": task_name, "audio_s": round(dur, 2), "x_rt": None}
 
@@ -166,10 +197,13 @@ class FasterWhisperTranscriber:
         self.backend = f"faster-whisper:{Path(path).name or path}"
 
     def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
+        """Host fallback. 8-D04: language "auto"/""/None -> language=None (faster-whisper
+        detection; "auto" used to raise ValueError: 'auto' is not a valid language code).
+        task="translate" always decodes into English regardless of `language` (see module doc)."""
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
-        task_name = "translate" if str(task or "transcribe").lower() == "translate" else "transcribe"
-        segments, _info = self.model.transcribe(audio, language=language, task=task_name, vad_filter=False)
+        task_name = validate_task(task)
+        segments, _info = self.model.transcribe(audio, language=normalize_language(language), task=task_name, vad_filter=False)
         seg_list = [
             {"start_sec": round(float(s.start), 3), "end_sec": round(float(s.end), 3), "text": s.text.strip()}
             for s in segments
@@ -277,7 +311,7 @@ class HybridWhisperTranscriber:
             self.proc = WhisperProcessor.from_pretrained(hf_model)
             enc = self.hf.model.encoder
             self._enc = enc
-            from export_whisper_small_chunks import Body
+            Body = _load_hf_body()
 
             self._blocks = Body(self.hf, 0, 12).eval()
 
@@ -335,10 +369,15 @@ class HybridWhisperTranscriber:
         return encs, speech_s
 
     def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
+        """Hybrid NPU+host STT. 8-C10: language "auto"/""/None -> detection (no <|xx|> token on
+        ct2, `language=` kwarg omitted on hf.generate); task validated, lowercased for hf.generate
+        — "translate" always decodes into English regardless of `language` (module doc)."""
         from .stt import join_windows_dedup, split_audio_smart
 
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
+        task_name = validate_task(task)
+        lang = normalize_language(language)
         segs = split_audio_smart(audio, max_sec=10.0) or [np.zeros(160000, dtype=np.float32)]
         texts = []
         stage_s = {"stem_npu_tail": 0.0, "decode": 0.0}
@@ -351,15 +390,18 @@ class HybridWhisperTranscriber:
             t1 = time.perf_counter()
             if self.ct2 is not None:
                 budget = max(32, min(224, int(spk * 13.0) + 8))
-                texts.append(self.ct2.decode(enc_out, language=language, max_length=budget, task=task))
+                texts.append(self.ct2.decode(enc_out, language=lang, max_length=budget, task=task_name))
             else:
                 import torch
                 from transformers.modeling_outputs import BaseModelOutput
 
-                ids = self.hf.generate(
-                    encoder_outputs=BaseModelOutput(last_hidden_state=torch.from_numpy(enc_out)),
-                    language=language, task=task, max_new_tokens=224,
-                )
+                gen_kw: dict[str, Any] = {
+                    "encoder_outputs": BaseModelOutput(last_hidden_state=torch.from_numpy(enc_out)),
+                    "task": task_name, "max_new_tokens": 224,
+                }
+                if lang is not None:
+                    gen_kw["language"] = lang
+                ids = self.hf.generate(**gen_kw)
                 texts.append(self.proc.batch_decode(ids, skip_special_tokens=True)[0])
             stage_s["decode"] += time.perf_counter() - t1
         text = join_windows_dedup(texts)
@@ -478,10 +520,14 @@ class Ct2DecodeTranscriber:
 
     def decode_windows(self, encs: list, speech_s: list[float], language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
         """encs: base64-encoded float32 [1,500,D] hidden states from the NPU worker,
-        or ready float32 ndarrays (the V5 zero-copy path resolves descriptors upstream)."""
+        or ready float32 ndarrays (the V5 zero-copy path resolves descriptors upstream).
+        8-C10: task validated (transcribe|translate); language "auto"/""/None -> no <|xx|>
+        token; "translate" always decodes into English regardless of `language`."""
         import base64
         from .stt import join_windows_dedup
 
+        task = validate_task(task)
+        lang = normalize_language(language)
         t0 = time.perf_counter()
         if self.mock:
             text = f"[mock-npu-ct2] {language} {task} {len(encs)} windows"
@@ -496,7 +542,7 @@ class Ct2DecodeTranscriber:
             d = self.hidden_dim if arr.size == 500 * self.hidden_dim else int(arr.size // 500)
             arr = arr.reshape(1, 500, d)
             budget = max(32, min(224, int(spk * 13.0) + 8))
-            texts.append(self._decoder().decode(arr, language=language, max_length=budget,
+            texts.append(self._decoder().decode(arr, language=lang, max_length=budget,
                                                repetition_penalty=self.rep_penalty, task=task))
         dt = time.perf_counter() - t0
         return {"text": join_windows_dedup(texts), "backend": self.backend, "windows": len(encs),
@@ -563,11 +609,15 @@ class NativeSpeech2TextTranscriber:
         self.device.note_loaded_hef(self.hef_path)
 
     def transcribe(self, audio: np.ndarray, language: str = "fr", task: str = "transcribe") -> dict[str, Any]:
+        """Native on-NPU Speech2Text. 8-C10: task validated; language "auto"/""/None -> the
+        firmware detects the language (generate_all_segments(language=None)). Whisper
+        `translate` semantics: output is always English regardless of `language`."""
         dur = len(audio) / 16000.0
         t0 = time.perf_counter()
-        task_name = str(task or "transcribe").lower()
+        task_name = validate_task(task)
+        lang = normalize_language(language)
         if self.mock:
-            label = "translate" if task_name == "translate" else language
+            label = "translate" if task_name == "translate" else (lang or "auto")
             segs = [{"start_sec": 0.0, "end_sec": round(dur, 2), "text": f"[mock-npu-genai] {label}"}]
             return {"text": segs[0]["text"], "segments": segs, "backend": self.backend,
                     "task": task_name, "audio_s": round(dur, 2), "s": 0.0, "x_rt": None}
@@ -579,7 +629,7 @@ class NativeSpeech2TextTranscriber:
         if pcm.size == 0:
             return {"text": "", "segments": [], "backend": self.backend,
                     "task": task_name, "audio_s": 0.0, "s": 0.0, "x_rt": None}
-        seg_infos = self._s2t.generate_all_segments(pcm, task=s2t_task, language=language)
+        seg_infos = self._s2t.generate_all_segments(pcm, task=s2t_task, language=lang)
         segments = [
             {
                 "start_sec": round(float(s.start_sec), 3),

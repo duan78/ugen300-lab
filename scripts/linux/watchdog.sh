@@ -33,7 +33,7 @@ while true; do
     if command -v hailortcli >/dev/null 2>&1 && ! hailortcli scan >/dev/null 2>&1; then
       echo "[watchdog] USB present but hailortcli scan failed — rebinding"
       rebind_usb
-      "$SCRIPT_DIR/recover_ugen300.sh" || true
+      "$SCRIPT_DIR/recover_ugen300.sh" --non-interactive || true
     fi
   else
     echo "[watchdog] UGen300 (0b05:1d6f/17ab) absent"

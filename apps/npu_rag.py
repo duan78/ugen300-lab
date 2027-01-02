@@ -48,17 +48,19 @@ def chunk_markdown(paths, chunk_chars=550, overlap=80):
 class NpuMiniLMEmbedder:
     """Zero-PyTorch embedder (ugen300.embeddings.NpuEmbedder). The torch/transformers
     reference check is optional (--torch-ref): transformers is imported lazily so the
-    default run has no torch dependency at all."""
+    default run has no torch dependency at all.
 
-    def __init__(self, vd, hef_path, bc, tables_npz=None, tokenizer_json=None):
-        from ugen300.device import get_device
+    8-N06: the UGenDevice object is passed AS IS to NpuEmbedder — no `dev._vdevice = vd`
+    hand-assignment. main() opens ONE VDevice via ugen300.device.get_device().vdevice and
+    shares it between the embedder and the LLM (bench_common.get_vdevice is not used)."""
+
+    def __init__(self, hef_path, device=None, tables_npz=None, tokenizer_json=None):
+        from ugen300.device import UGenDevice, get_device
         from ugen300.embeddings import NpuEmbedder
 
         tables_npz = tables_npz or ROOT / "custom_models/embed_tables/minilm_l6_v2_tables.npz"
         tokenizer_json = tokenizer_json or ROOT / "custom_models/embed_tables/minilm_l6_v2_tokenizer.json"
-        dev = bc.get_device() if hasattr(bc, "get_device") else get_device()
-        if getattr(dev, "_vdevice", None) is None and vd is not None:
-            dev._vdevice = vd
+        dev = device if isinstance(device, UGenDevice) else get_device()
         t0 = time.perf_counter()
         self.eng = NpuEmbedder(hef_path, tables_npz=tables_npz, tokenizer_json=tokenizer_json,
                                device=dev)
@@ -99,9 +101,13 @@ def main():
 
     import bench_common as bc
     from hailo_platform.genai import LLM
+    from ugen300.device import get_device
 
-    vd = bc.get_vdevice()
-    embedder = NpuMiniLMEmbedder(vd, a.emb_hef, bc)
+    # 8-N06: ONE VDevice opened via ugen300.device (bench/.LOCK acquired there), shared by
+    # the embedder and the LLM — no second VDevice and no dev._vdevice hand-assignment.
+    dev = get_device()
+    vd = dev.vdevice
+    embedder = NpuMiniLMEmbedder(a.emb_hef, device=dev)
     print(f"[rag] MiniLM-L6-v2 loaded on UGen300 in {embedder.load_s:.2f}s", flush=True)
 
     # Load LLM onto the EXACT SAME VDevice!

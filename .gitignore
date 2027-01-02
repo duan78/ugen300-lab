@@ -40,9 +40,11 @@ device_logs*.txt
 bench/.video_agent/
 /custom_models/_downloads/mobilenetv4_conv_small/build_1024/
 /custom_models/_downloads/mobilenetv4_conv_small/build_l2/
+/custom_models/_downloads/mobilenetv4_conv_small/build_e7_l2/
 
-# verrou inter-processus du module (ne pas publier)
+# verrous inter-processus du module (ne pas publier)
 bench/.LOCK
+bench/.RESTART_LOCK
 custom_models/whisper_fr_finetune/*.log
 custom_models/whisper_turbo/*.log
 bench/results/*.log
@@ -64,6 +66,7 @@ AUTOMATION_REPORT.md
 summary.html
 summary.json
 
-# Info machine générée par build_report() (run_all.py) — propre à la machine
+# Rapports machine générés localement — propres à la machine
 bench/results/host.json
+/hailo-report.md
 CLAUDE.md

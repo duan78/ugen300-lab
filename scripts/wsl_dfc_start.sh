@@ -3,8 +3,10 @@
 # at /ugen300 (not under /local: the whole suite lives in /local/workspace inside the image).
 set -euo pipefail
 NAME=ugen300_dfc
-# Workspace mount (override with UGEN300_ROOT=/mnt/<drive>/<path> on another machine).
-ROOT=${UGEN300_ROOT:-/mnt/c/Users/Arnaud/Desktop/ugen300}
+# Workspace mount: derived from THIS script's location (converted to a WSL path by wslpath);
+# override with UGEN300_ROOT=/mnt/<drive>/<path> on another machine (8-N06: no hard-coded path).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT=${UGEN300_ROOT:-$(wslpath "$SCRIPT_DIR/.." 2>/dev/null || echo "$SCRIPT_DIR/..")}
 docker rm -f "$NAME" >/dev/null 2>&1 || true
 docker run -d --name "$NAME" -v "$ROOT:/ugen300" -w /ugen300/custom_models \
   hailo_ai_sw_suite_2026-10:1 sleep infinity >/dev/null

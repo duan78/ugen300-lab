@@ -1,6 +1,8 @@
 """ugen300.stt - Streaming causal energy VAD & hybrid STT helpers (zero PyTorch).
 
 Provides:
+  - normalize_language() / validate_task(): 8-C10 request normalization shared by every STT
+    decoder ("auto"/empty -> language detection, no <|xx|> token; task transcribe|translate).
   - vad_energy_causal(): fixed-threshold + noise-floor energy VAD (safe on pure silence & streaming).
   - CTranslate2Decoder: wraps `ctranslate2.models.Whisper` to decode external NPU encoder outputs
     via StorageView with INT8 KV-cache (eliminates the 67-74% PyTorch FP32 decoder bottleneck!).
@@ -178,6 +180,33 @@ def vad_energy_causal(
     return out
 
 
+def normalize_language(language: Optional[str]) -> Optional[str]:
+    """8-C10: normalize a requested STT language.
+
+    None / "" / "auto" (any case) -> None (language detection: faster-whisper language=None,
+    no <|xx|> token on ct2, firmware auto-detect on native Speech2Text). Anything else is
+    returned stripped and lowercase ("fr", "en", "zh" two-letter codes as is).
+    """
+    if language is None:
+        return None
+    lang = str(language).strip()
+    if not lang or lang.lower() == "auto":
+        return None
+    return lang.lower()
+
+
+def validate_task(task: str) -> str:
+    """8-C10: accept only 'transcribe' / 'translate' (case-insensitive), else ValueError.
+
+    The returned task is lowercase, ready for the decoders (hf.generate, ct2, Speech2Text).
+    Note: Whisper `translate` always decodes INTO ENGLISH regardless of the language.
+    """
+    t = str(task or "").strip().lower()
+    if t not in ("transcribe", "translate"):
+        raise ValueError(f"unsupported task {task!r}: expected 'transcribe' or 'translate'")
+    return t
+
+
 class CTranslate2WhisperDecoder:
     """Fast INT8 KV-cached Whisper decoder accepting external NPU encoder_outputs via StorageView."""
 
@@ -218,15 +247,23 @@ class CTranslate2WhisperDecoder:
         no_repeat_ngram_size: int = 3,
         task: str = "transcribe",
     ) -> str:
-        """Decode [1, T, D] or [T, D] float32 encoder output to text (with anti-loop guards)."""
+        """Decode [1, T, D] or [T, D] float32 encoder output to text (with anti-loop guards).
+
+        8-D04: language ""/"auto"/None -> NO <|xx|> language token in the prompt (Whisper
+        detects the language itself) instead of forcing a `<|auto|>` id; task "translate"
+        always decodes into English regardless of the language.
+        """
         import ctranslate2
 
         enc = np.ascontiguousarray(encoder_output, dtype=np.float32)
         if enc.ndim == 2:
             enc = enc[None, :, :]
-        lang_id = self._tok_id(f"<|{language}|>", 50265)
+        lang = normalize_language(language)
         task_id = self.translate_id if task == "translate" else self.transcribe_id
-        prompt = [self.sot_id, lang_id, task_id, self.notimestamps_id]
+        prompt = [self.sot_id]
+        if lang is not None:
+            prompt.append(self._tok_id(f"<|{lang}|>", 50265))
+        prompt += [task_id, self.notimestamps_id]
         sv = ctranslate2.StorageView.from_array(enc)
         res = self.model.generate(
             sv,

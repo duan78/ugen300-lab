@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -69,7 +70,31 @@ def cmd_models_pull(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+_SERVE_FORWARD_FLAGS = (
+    "model", "host", "port", "kv_dir", "embed_hef", "embed_tables", "embed_tokenizer",
+    "lora", "stt_backend", "stt_model", "stt_pipeline", "api_key", "cors_origin",
+    "ipc_arena_mb", "certfile", "keyfile", "config",
+)
+
+
+def _serve_forward_argv(args: argparse.Namespace) -> list[str]:
+    """Rebuild a `python -m ugen300.server` argv from the parsed `serve` namespace."""
+    av: list[str] = []
+    for name in _SERVE_FORWARD_FLAGS:
+        v = getattr(args, name, None)
+        if v is None or v is False:
+            continue
+        av += [f"--{name.replace('_', '-')}", str(v)]
+    return av
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
+    if getattr(args, "certfile", None) or getattr(args, "keyfile", None) or getattr(args, "config", None):
+        # 8-D06: TLS + --config wiring lives in ugen300.server — re-exec it with the
+        # forwarded argv instead of duplicating (and diverging from) it here.
+        import subprocess
+        r = subprocess.run([sys.executable, "-m", "ugen300.server"] + _serve_forward_argv(args))
+        return int(r.returncode)
     from .server import create_server
     server, sup = create_server(
         host=args.host,
@@ -190,8 +215,11 @@ def cmd_recover(args: argparse.Namespace) -> int:  # noqa: ARG001
         )
         print((r.stdout + r.stderr).strip())
         return int(r.returncode)
-    except FileNotFoundError:
-        print("[ugen300] hailortcli not found on PATH", file=sys.stderr)
+    except subprocess.TimeoutExpired:
+        print("[ugen300] recover timed out after 60s", file=sys.stderr)
+        return 1
+    except OSError as e:  # covers FileNotFoundError: hailortcli not on PATH, spawn failure
+        print(f"[ugen300] recover failed: {type(e).__name__}: {e}", file=sys.stderr)
         return 1
 
 
@@ -250,35 +278,76 @@ def cmd_vlm(args: argparse.Namespace) -> int:
     return 0
 
 
-def _http_client_call(server_url: str, method: str, path: str, body: dict | None = None) -> int:
+def _public(obj):
+    """8-D06: strip internal IPC keys (_id/event) from anything we print."""
+    if isinstance(obj, dict):
+        return {k: _public(v) for k, v in obj.items() if k not in ("_id", "event")}
+    if isinstance(obj, list):
+        return [_public(v) for v in obj]
+    return obj
+
+
+def _http_client_call(server_url: str, method: str, path: str, body: dict | None = None,
+                      api_key: str | None = None, timeout: float = 60.0) -> int:
+    """8-D06: HTTP client commands must honor --api-key / UGEN_API_KEY, send the Bearer
+    header, and fail with ONE clean stderr line (never a traceback)."""
+    import socket
+    import urllib.error
     import urllib.request
     url = server_url.rstrip("/") + path
     data = json.dumps(body).encode("utf-8") if body is not None else None
     headers = {"Content-Type": "application/json"} if data is not None else {}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        print(resp.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        print(f"[ugen300] {method} {path} failed: HTTP {e.code} {e.reason}", file=sys.stderr)
+        return 1
+    except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as e:
+        print(f"[ugen300] {method} {path} failed: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
+    try:
+        print(json.dumps(_public(json.loads(raw)), indent=2, ensure_ascii=False))
+    except ValueError:
+        print(raw)
     return 0
 
 
+def _resolve_api_key(args: argparse.Namespace) -> str | None:
+    return getattr(args, "api_key", None) or os.environ.get("UGEN_API_KEY") or None
+
+
 def cmd_status(args: argparse.Namespace) -> int:
-    return _http_client_call(args.server, "GET", "/v1/telemetry")
+    # 8-D06: surface the live telemetry fields the server now exposes
+    return _http_client_call(args.server, "GET", "/v1/telemetry",
+                             api_key=_resolve_api_key(args), timeout=args.timeout)
 
 
 def cmd_swap(args: argparse.Namespace) -> int:
     body: dict = {"model": args.model}
     if args.lora is not None:
         body["lora"] = args.lora
-    return _http_client_call(args.server, "POST", "/v1/swap", body)
+    return _http_client_call(args.server, "POST", "/v1/swap", body,
+                             api_key=_resolve_api_key(args), timeout=args.timeout)
 
 
 def cmd_abort(args: argparse.Namespace) -> int:
-    return _http_client_call(args.server, "POST", "/v1/abort", {})
+    return _http_client_call(args.server, "POST", "/v1/abort", {},
+                             api_key=_resolve_api_key(args), timeout=args.timeout)
 
 
-def main(argv: list[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="ugen300", description="ASUS UGen300 (Hailo-10H) SDK & Server CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
+
+    # 8-D06: shared options for every HTTP client command (Bearer key + bounded wait)
+    net = argparse.ArgumentParser(add_help=False)
+    net.add_argument("--server", default="http://127.0.0.1:8470", help="ugen300 server base URL")
+    net.add_argument("--api-key", help="Bearer key (env fallback: UGEN_API_KEY)")
+    net.add_argument("--timeout", type=float, default=60.0, help="HTTP timeout in seconds (default 60)")
 
     sub.add_parser("doctor", help="Show live SoC telemetry and model counts").set_defaults(func=cmd_doctor)
 
@@ -314,6 +383,9 @@ def main(argv: list[str] | None = None) -> int:
     ps.add_argument("--cors-origin", default="*", help="Access-Control-Allow-Origin value (default: *)")
     ps.add_argument("--ipc-arena-mb", type=float, default=96.0,
                     help="Zero-copy shared-memory payload arena size in MB (0 disables)")
+    ps.add_argument("--certfile", help="optional TLS certificate PEM path (forwarded to ugen300.server, D-09 HTTPS)")
+    ps.add_argument("--keyfile", help="optional TLS private key PEM path (forwarded to ugen300.server)")
+    ps.add_argument("--config", help="optional JSON config file supplying defaults (forwarded to ugen300.server)")
     ps.set_defaults(func=cmd_serve)
 
     pv = sub.add_parser("bench-vision", help="Benchmark vision HEF with reused bindings + async pipeline")
@@ -349,7 +421,8 @@ def main(argv: list[str] | None = None) -> int:
 
     pt = sub.add_parser("transcribe", help="Transcribe or translate an audio file (json|text|srt|vtt)")
     pt.add_argument("audio")
-    pt.add_argument("--backend", default="npu-genai", choices=["mock", "host", "npu-hybrid", "npu-genai"])
+    pt.add_argument("--backend", default="npu-genai",
+                    choices=["mock", "host", "npu-hybrid", "npu-ct2", "npu-turbo-ct2", "npu-genai"])
     pt.add_argument("--language", default="fr")
     pt.add_argument("--task", default="transcribe", choices=["transcribe", "translate"])
     pt.add_argument("--format", default="json", choices=["json", "text", "srt", "vtt"])
@@ -373,20 +446,22 @@ def main(argv: list[str] | None = None) -> int:
     pvlm.add_argument("--stream", action="store_true")
     pvlm.set_defaults(func=cmd_vlm)
 
-    pst = sub.add_parser("status", help="Show live telemetry from a running ugen300 server")
-    pst.add_argument("--server", default="http://127.0.0.1:8470")
+    pst = sub.add_parser("status", parents=[net], help="Show live telemetry from a running ugen300 server")
     pst.set_defaults(func=cmd_status)
 
-    psw = sub.add_parser("swap", help="Hot-swap the active model on a running ugen300 server")
+    psw = sub.add_parser("swap", parents=[net], help="Hot-swap the active model on a running ugen300 server")
     psw.add_argument("model")
     psw.add_argument("--lora", default=None)
-    psw.add_argument("--server", default="http://127.0.0.1:8470")
     psw.set_defaults(func=cmd_swap)
 
-    pab = sub.add_parser("abort", help="Abort the in-flight generation on a running ugen300 server")
-    pab.add_argument("--server", default="http://127.0.0.1:8470")
+    pab = sub.add_parser("abort", parents=[net], help="Abort the in-flight generation on a running ugen300 server")
     pab.set_defaults(func=cmd_abort)
 
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = build_parser()
     args = ap.parse_args(argv)
     return int(args.func(args))
 

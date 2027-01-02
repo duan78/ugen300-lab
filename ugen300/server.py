@@ -18,9 +18,13 @@ from __future__ import annotations
 
 import hmac
 import json
+import math
 import os
 import queue
+import re
+import select
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -30,12 +34,12 @@ import uuid
 from . import ws
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from .device import ROOT, get_device, is_mock
 from .embeddings import NpuEmbedder
 from .ipc import ArenaFull, attach_arena, make_arena
-from .llm import KVCacheStore, LLMEngine, StopTokenFilter, ThinkSplitter, _clean_text
+from .llm import ContextLengthError, KVCacheStore, LLMEngine, StopTokenFilter, ThinkSplitter, _clean_text
 
 MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MB safety cap
 
@@ -77,6 +81,93 @@ def _estimate_audio_seconds(audio: bytes, filename: str) -> float:
 
 class ModelNotFoundError(ValueError):
     """Raised when a request names a model that is neither a known HEF nor an existing path."""
+
+
+class SwapValidationError(ValueError):
+    """8-C11: the swap target is not a loadable GenAI HEF (client error, param 'model')."""
+
+
+class UnsupportedTaskError(ValueError):
+    """8-C10: STT `task` is neither transcribe nor translate."""
+
+
+def _int_arg(val: Any, name: str) -> int:
+    """8-C03: an integer query field: absent/null -> 0, bool/float/garbage -> ValueError (400)."""
+    if val is None or val == "":
+        return 0
+    if isinstance(val, bool) or not isinstance(val, int):
+        raise ValueError(f"'{name}' must be an integer")
+    return int(val)
+
+
+class _BodyTooLarge(ValueError):
+    """Request body above MAX_REQUEST_BYTES -> HTTP 413."""
+
+
+class ClientGoneError(RuntimeError):
+    """8-N01: the HTTP peer went away while a non-stream request was running; it was cancelled."""
+
+
+_HOST_STT_BACKENDS = ("host", "faster-whisper", "fw")
+
+
+def _status_name_of(exc: BaseException) -> Optional[str]:
+    """Name the HailoRT status hidden in an exception: `status_code` attr or `HailoRTStatusException: N`."""
+    sc = getattr(exc, "status_code", None)
+    if not isinstance(sc, int):
+        m = re.search(r"HailoRTStatusException: (\d+)", str(exc))
+        sc = int(m.group(1)) if m else None
+    if sc is None:
+        return None
+    try:
+        from hailo_platform.pyhailort import _pyhailort
+
+        return str(_pyhailort.get_status_message(sc))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _error_response(e: BaseException, param: Optional[str] = None) -> tuple[int, dict[str, Any]]:
+    """7-C09/8-C11: ONE exception -> (HTTP status, OpenAI error body) mapping for every route."""
+    msg = str(e)
+    if isinstance(e, _BodyTooLarge):
+        return 413, {"error": {"message": msg, "type": "invalid_request_error", "code": "request_too_large"}}
+    named = _status_name_of(e)
+    if named and named not in msg:
+        msg = f"{msg} ({named})"  # B6-10: no raw status number reaches the client
+    if isinstance(e, ModelNotFoundError):
+        return 404, {"error": {"message": msg, "type": "invalid_request_error", "param": "model", "code": "model_not_found"}}
+    if isinstance(e, SwapValidationError):
+        return 400, {"error": {"message": msg, "type": "invalid_request_error", "param": "model", "code": "invalid_swap_target"}}
+    if isinstance(e, UnsupportedTaskError):
+        return 400, {"error": {"message": msg, "type": "invalid_request_error", "param": "task", "code": "unsupported_task"}}
+    if isinstance(e, ClientGoneError):
+        return 499, {"error": {"message": "client closed request", "type": "client_closed_request"}}
+    if isinstance(e, ContextLengthError) or "exceeds context window" in msg:
+        return 400, {"error": {"message": msg, "type": "invalid_request_error", "param": param, "code": "context_length_exceeded"}}
+    if isinstance(e, ValueError):
+        return 400, {"error": {"message": msg, "type": "invalid_request_error", "param": param}}
+    if isinstance(e, WorkerTimeout):
+        return 504, {"error": {"message": msg, "type": "server_error", "code": "generation_timeout"}}
+    if isinstance(e, RuntimeError) and ("no VLM resident" in msg or "no LLM resident" in msg or "wrong engine" in msg.lower()):
+        return 409, {"error": {"message": msg, "type": "invalid_request_error", "code": "wrong_engine_resident"}}
+    return 500, {"error": {"message": msg, "type": "server_error"}}
+
+
+def _sse_error_body(msg: str) -> dict[str, Any]:
+    """Error frame for an open SSE stream: classified by content (the HTTP status is already 200)."""
+    m = str(msg or "")
+    payload: dict[str, Any] = {"message": m, "type": "server_error"}
+    if "exceeds context window" in m or "ContextLengthError" in m:
+        payload["type"] = "invalid_request_error"
+        payload["code"] = "context_length_exceeded"
+    elif "does not exist" in m or "model_not_found" in m:
+        payload["type"] = "invalid_request_error"
+        payload["code"] = "model_not_found"
+    elif "not a GenAI" in m or "Target must be" in m or "Speech2Text" in m:
+        payload["type"] = "invalid_request_error"
+        payload["code"] = "invalid_swap_target"
+    return {"error": payload}
 
 
 class WorkerTimeout(RuntimeError):
@@ -403,8 +494,32 @@ def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional
     return fields
 
 
+_UINT32_MAX = 4294967295
+_MAX_TOKENS_LIMIT = 65536
+_ROLES = {"system", "user", "assistant", "tool", "function", "developer"}
+
+
+def _is_int(val: Any) -> bool:
+    return isinstance(val, int) and not isinstance(val, bool)
+
+
+def _is_num(val: Any) -> bool:
+    return isinstance(val, (int, float)) and not isinstance(val, bool)
+
+
+def _finite(val: Any) -> bool:
+    # 8-R04: math.isfinite() raises OverflowError on JSON ints with > 308 digits; an int is always finite
+    return isinstance(val, int) or (isinstance(val, float) and math.isfinite(val))
+
+
 def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
-    """Validate OpenAI /v1/chat/completions parameters (6-C03 / 7-C08). Returns (message, param) or None."""
+    """Validate OpenAI /v1/chat/completions parameters (6-C03 / 7-C08 / 8-C03).
+
+    `null` means "not provided" for every optional field (OpenAI SDKs send it), integer fields must
+    be real ints inside the C++ uint32 range, a zero penalty is accepted (= disabled) and fields
+    this server does not implement (`n`, `logprobs`, `tool_choice` other than auto/none, unknown
+    response_format types) are rejected with 400 instead of being ignored in silence.
+    Returns (message, param) or None."""
     import math
 
     if not isinstance(body, dict):
@@ -412,60 +527,86 @@ def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
     msgs = body.get("messages")
     if not isinstance(msgs, list) or len(msgs) == 0:
         return ("'messages' must be a non-empty list of objects", "messages")
-    for m in msgs:
+    for i, m in enumerate(msgs):
         if not isinstance(m, dict):
             return ("Each entry in 'messages' must be an object", "messages")
+        role = m.get("role")
+        if not isinstance(role, str) or role not in _ROLES:
+            return (f"messages[{i}].role must be one of {sorted(_ROLES)}", "messages")
+        content = m.get("content")
+        if content is not None and not isinstance(content, (str, list)):
+            return (f"messages[{i}].content must be a string, an array of parts or null", "messages")
     tools = body.get("tools")
     if tools is not None:
-        if not isinstance(tools, list) or not all(isinstance(t, dict) for t in tools):
-            return ("'tools' must be a list of objects", "tools")
+        if not isinstance(tools, list) or not tools:
+            return ("'tools' must be a non-empty list of objects", "tools")
+        for i, t in enumerate(tools):
+            fn = t.get("function") if isinstance(t, dict) else None
+            if not isinstance(t, dict) or t.get("type", "function") != "function" or not isinstance(fn, dict)                     or not isinstance(fn.get("name"), str) or not fn["name"]:
+                return (f"tools[{i}] must be {{'type': 'function', 'function': {{'name': ...}}}}", "tools")
+            params = fn.get("parameters")
+            if params is not None and not isinstance(params, dict):
+                return (f"tools[{i}].function.parameters must be an object (JSON schema)", "tools")
+    tc = body.get("tool_choice")
+    if tc is not None and tc not in ("auto", "none"):
+        return ("'tool_choice' supports only 'auto' or 'none' on this server", "tool_choice")
     if "stream" in body and body["stream"] is not None and not isinstance(body["stream"], bool):
         return ("'stream' must be a boolean", "stream")
-    if "max_tokens" in body and body["max_tokens"] is not None:
-        val = body["max_tokens"]
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-            return ("'max_tokens' must be a finite integer", "max_tokens")
-        if int(val) < 1:
-            return ("'max_tokens' must be >= 1", "max_tokens")
-    if "temperature" in body and body["temperature"] is not None:
-        val = body["temperature"]
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-            return ("'temperature' must be a finite number", "temperature")
-        if not (0.0 <= float(val) <= 2.0):
-            return ("'temperature' must be between 0.0 and 2.0", "temperature")
-    if "top_p" in body and body["top_p"] is not None:
-        val = body["top_p"]
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-            return ("'top_p' must be a finite number", "top_p")
-        if not (0.0 < float(val) <= 1.0):
-            return ("'top_p' must be in (0.0, 1.0]", "top_p")
-    if "top_k" in body and body["top_k"] is not None:
-        val = body["top_k"]
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-            return ("'top_k' must be a finite integer", "top_k")
-        if int(val) < 1 or int(val) > 200000:
-            return ("'top_k' must be in [1, 200000]", "top_k")
+    so = body.get("stream_options")
+    if so is not None and not isinstance(so, dict):
+        return ("'stream_options' must be an object", "stream_options")
+    for key in ("max_tokens", "max_completion_tokens"):
+        val = body.get(key)
+        if val is not None and (not _is_int(val) or not (1 <= val <= _MAX_TOKENS_LIMIT)):
+            return (f"'{key}' must be an integer in [1, {_MAX_TOKENS_LIMIT}]", key)
+    val = body.get("temperature")
+    if val is not None and (not _is_num(val) or not _finite(val) or not (0.0 <= float(val) <= 2.0)):
+        return ("'temperature' must be a number between 0.0 and 2.0", "temperature")
+    val = body.get("top_p")
+    if val is not None and (not _is_num(val) or not _finite(val) or not (0.0 < float(val) <= 1.0)):
+        return ("'top_p' must be a number in (0.0, 1.0]", "top_p")
+    val = body.get("top_k")
+    if val is not None and (not _is_int(val) or not (1 <= val <= 200000)):
+        return ("'top_k' must be an integer in [1, 200000]", "top_k")
     for pen in ("frequency_penalty", "presence_penalty"):
-        if pen in body and body[pen] is not None:
-            val = body[pen]
-            if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-                return (f"'{pen}' must be a finite number", pen)
-            if not (-2.0 <= float(val) <= 2.0):
-                return (f"'{pen}' must be between -2.0 and 2.0", pen)
-    if "seed" in body and body["seed"] is not None:
-        val = body["seed"]
-        if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
-            return ("'seed' must be a finite integer", "seed")
-        if int(val) < 0:
-            return ("'seed' must be >= 0", "seed")
+        val = body.get(pen)
+        if val is not None and (not _is_num(val) or not _finite(val) or not (-2.0 <= float(val) <= 2.0)):
+            return (f"'{pen}' must be a number between -2.0 and 2.0", pen)
+    val = body.get("seed")
+    if val is not None and (not _is_int(val) or not (0 <= val <= _UINT32_MAX)):
+        return (f"'seed' must be an integer in [0, {_UINT32_MAX}]", "seed")
+    val = body.get("n")
+    if val is not None and (not _is_int(val) or val != 1):
+        return ("'n' must be 1 (multiple choices are not supported)", "n")
+    val = body.get("logprobs")
+    if val:
+        return ("'logprobs' is not supported", "logprobs")
+    rf = body.get("response_format")
+    if rf is not None:
+        if not isinstance(rf, dict) or rf.get("type", "text") not in ("text", "json_object", "json_schema"):
+            return ("'response_format.type' must be 'text', 'json_object' or 'json_schema'", "response_format")
+        if rf.get("type") == "json_schema":
+            js = rf.get("json_schema")
+            if not isinstance(js, dict) or not isinstance(js.get("schema", {}), dict):
+                return ("'response_format.json_schema' must be an object with a 'schema'", "response_format")
+    pm = body.get("prefix_messages")
+    if pm is not None and (not isinstance(pm, list) or not all(isinstance(m, dict) for m in pm)):
+        return ("'prefix_messages' must be a list of message objects", "prefix_messages")
+    for owner, obj in (("required_keys", body), ("response_format.required_keys", body.get("response_format") if isinstance(body.get("response_format"), dict) else {})):
+        rk = obj.get("required_keys")
+        if rk is not None and (not isinstance(rk, list) or not all(isinstance(k, str) for k in rk)):
+            return (f"'{owner}' must be a list of strings", "required_keys")
+    et = body.get("enable_thinking")
+    if et is not None and not isinstance(et, bool) and et not in ("yes", "no", "true", "false", "auto"):
+        return ("'enable_thinking' must be a boolean", "enable_thinking")
     stop = body.get("stop")
     if stop is not None:
         if isinstance(stop, str):
             pass
-        elif isinstance(stop, list) and all(isinstance(s, str) for s in stop):
+        elif isinstance(stop, list) and 0 < len(stop) <= 4 and all(isinstance(s, str) for s in stop):
             pass
         else:
-            return ("'stop' must be a string or a list of strings", "stop")
+            return ("'stop' must be a string or a list of at most 4 strings", "stop")
     return None
 
 
@@ -477,10 +618,19 @@ def _is_hailo_fatal(e: BaseException) -> bool:
     Generic HailoRTException with NO status_code (Python/C++ validation) is never fatal.
     """
     sc = getattr(e, "status_code", None)
+    if not isinstance(sc, int) and e.args and isinstance(e.args[0], int) and type(e).__name__.startswith("Hailo"):
+        sc = e.args[0]  # 8-C12: raw HailoRTStatusException carries the code in args[0] only
     if isinstance(sc, int):
+        # 8-C12: the former list left zombie codes non-fatal: 4 NOT_IMPLEMENTED, 69/70/72
+        # *_NOT_ACTIVATED (model deactivated under us), 73 DEVICE_IN_USE, 83/84 (auto-destruct /
+        # firmware), and 6 INVALID_OPERATION which kills the LLM object (llm_concurrent_generate.json).
+        from .device import HAILO_RESPAWN_CODES
+
+        if sc in HAILO_RESPAWN_CODES:
+            return True
         non_fatal = {
-            2, 4, 6, 7, 9, 10, 26, 41, 61, 63, 65, 69, 70, 72, 73,
-            75, 76, 78, 79, 80, 82, 83, 84, 91, 92, 93, 94, 95,
+            2, 7, 9, 10, 26, 41, 61, 63, 65,
+            75, 76, 78, 79, 80, 82, 91, 92, 93, 94, 95,
         }
         return sc not in non_fatal
     n = type(e).__name__
@@ -495,6 +645,8 @@ def _is_hailo_fatal(e: BaseException) -> bool:
     ):
         return False
     return n.startswith("Hailo") or "hailo" in type(e).__module__.lower()
+
+
 
 
 _TASK_DEFAULT_HEF = {
@@ -1108,7 +1260,26 @@ def _vision_chat_answer(sup: "WorkerSupervisor", body: dict, question: str,
         target = sup.require_model_path(str(requested))
         if target != sup.active_path and str(requested) != sup.active_model:
             sup.swap_model(target)
-    return sup.vlm_analyze(image_b64, question)
+    mt = body.get("max_tokens") if body.get("max_tokens") is not None else body.get("max_completion_tokens")
+    temp = body.get("temperature")
+    return sup.vlm_analyze(image_b64, question,
+                           max_tokens=int(mt) if mt is not None else 128,
+                           temperature=float(temp) if temp is not None else 0.2)
+
+
+def _tool_names(tools: Any) -> set:
+    return {(t.get("function") or {}).get("name") for t in (tools or []) if isinstance(t, dict) and isinstance(t.get("function"), dict)}
+
+
+def _usage(stats: dict[str, Any]) -> dict[str, int]:
+    """OpenAI usage object from engine stats: prompt_tokens = context - output (8-F02)."""
+    out_tokens = int((stats or {}).get("output_tokens") or 0)
+    usage = {"completion_tokens": out_tokens, "prompt_tokens": 0, "total_tokens": out_tokens}
+    ctx_tokens = (stats or {}).get("context_tokens")
+    if isinstance(ctx_tokens, int):
+        usage["prompt_tokens"] = max(0, ctx_tokens - out_tokens)
+        usage["total_tokens"] = max(ctx_tokens, out_tokens)
+    return usage
 
 
 def _worker_main(
@@ -1243,6 +1414,7 @@ def _worker_main(
     infer_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-infer")
     # P-01 (validated on metal by S-25: Llama3.2-1B || Whisper-Small both ok:true on same VDevice)
     stt_exec = _cf.ThreadPoolExecutor(max_workers=1, thread_name_prefix="npu-stt")
+    aux_exec = _cf.ThreadPoolExecutor(max_workers=2, thread_name_prefix="aux")  # 8-C03: tokenize never blocks stdin
     # S-05: per-request cancellation tracking so cancelling B never kills A's active stream
     cancel_lock = threading.Lock()
     active_rid: list[Any] = [None]
@@ -1312,557 +1484,624 @@ def _worker_main(
                 send({"event": "error", "error": "bad json"})
                 continue
 
-            cmd = req.get("cmd")
-            req_id = req.get("_id")
-            if cmd == "shutdown":
-                try:
-                    kv.flush(timeout_s=5.0)
-                except Exception:  # noqa: BLE001
-                    pass
-                if stt_out_arena is not None:
-                    stt_out_arena.close()
-                send({"event": "bye"}, req_id)
-                os._exit(0)
-            elif cmd == "cancel":
-                # S-05: cancel a specific request by _id without killing another client's active stream
-                target_id = req.get("target_id", req_id)
-                cancelled = False
-                with cancel_lock:
-                    fut = queued_futures.pop(target_id, None)
-                    if fut is not None and fut.cancel():
-                        cancelled = True
-                        send({"event": "done", "stats": {"finish_reason": "cancelled"}}, target_id)
-                    elif active_rid[0] == target_id and engine is not None:
-                        try:
-                            cancelled = bool(engine.abort())
-                        except Exception:  # noqa: BLE001
-                            cancelled = False
-                send({"event": "cancelled", "cancelled": cancelled, "target_id": target_id}, req_id)
-            elif cmd == "abort":
-                # N2: barge-in on the in-flight chat stream (requires the rebuilt binding).
-                # The stream's stats/status land in the interrupted request's done event.
-                aborted = False
-                try:
-                    if engine is not None:
-                        aborted = bool(engine.abort())
-                except Exception as e:  # noqa: BLE001
-                    if _is_hailo_fatal(e):
-                        raise
-                    aborted = False
-                send({"event": "aborted", "aborted": aborted}, req_id)
-            elif cmd == "set_clock":
-                # S-01: execute NNC clock change inside the worker (which owns the USB lock & _ctrl)
-                try:
-                    mhz = int(req.get("mhz", 600))
-                    if mhz not in (300, 450, 600):
-                        send({"event": "error", "error": "mhz must be 300, 450, or 600"}, req_id)
-                    else:
-                        ok = bool(dev.set_nnc_clock_mhz(mhz))
-                        send({"event": "clock", "ok": ok, "nnc_mhz": mhz}, req_id)
-                except Exception as e:  # noqa: BLE001
-                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
-            elif cmd == "tokenize":
-                # D-03: expose token count / ids for 2048-token budget planning
-                if engine is None:
-                    send({"event": "error", "error": "no LLM model loaded"}, req_id)
-                else:
-                    text = str(req.get("text") or "")
+            try:
+                cmd = req.get("cmd")
+                req_id = req.get("_id")
+                if cmd == "shutdown":
                     try:
-                        if dev.mock:
-                            toks = list(range(max(1, len(text.split())))) if text.strip() else []
-                        elif hasattr(engine, "_llm") and hasattr(engine._llm, "tokenize"):
-                            toks = [int(t) for t in engine._llm.tokenize(text)]
-                        elif hasattr(engine, "_vlm") and hasattr(engine._vlm, "tokenize"):
-                            toks = [int(t) for t in engine._vlm.tokenize(text)]
+                        kv.flush(timeout_s=5.0)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    if stt_out_arena is not None:
+                        stt_out_arena.close()
+                    send({"event": "bye"}, req_id)
+                    os._exit(0)
+                elif cmd == "cancel":
+                    # S-05: cancel a specific request by _id without killing another client's active stream
+                    target_id = req.get("target_id", req_id)
+                    cancelled = False
+                    with cancel_lock:
+                        fut = queued_futures.pop(target_id, None)
+                        if fut is not None and fut.cancel():
+                            cancelled = True
+                            send({"event": "done", "stats": {"finish_reason": "cancelled"}}, target_id)
+                        elif active_rid[0] == target_id and engine is not None:
+                            try:
+                                cancelled = bool(engine.abort())
+                            except Exception:  # noqa: BLE001
+                                cancelled = False
+                    send({"event": "cancelled", "cancelled": cancelled, "target_id": target_id}, req_id)
+                elif cmd == "abort":
+                    # N2: barge-in on the in-flight chat stream (requires the rebuilt binding).
+                    # The stream's stats/status land in the interrupted request's done event.
+                    aborted = False
+                    try:
+                        if engine is not None:
+                            aborted = bool(engine.abort())
+                    except Exception as e:  # noqa: BLE001
+                        if _is_hailo_fatal(e):
+                            raise
+                        aborted = False
+                    send({"event": "aborted", "aborted": aborted}, req_id)
+                elif cmd == "set_clock":
+                    # S-01: execute NNC clock change inside the worker (which owns the USB lock & _ctrl)
+                    try:
+                        mhz = int(req.get("mhz", 600))
+                        if mhz not in (300, 450, 600):
+                            send({"event": "error", "error": "mhz must be 300, 450, or 600"}, req_id)
                         else:
-                            toks = []
-                        send({"event": "tokens", "tokens": toks, "count": len(toks)}, req_id)
+                            ok = bool(dev.set_nnc_clock_mhz(mhz))
+                            send({"event": "clock", "ok": ok, "nnc_mhz": mhz}, req_id)
                     except Exception as e:  # noqa: BLE001
                         send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
-            elif cmd == "complete":
-                # D-03: raw completion / FIM endpoint
-                if engine is None or engine_type != "llm":
-                    send({"event": "error", "error": "no LLM model loaded"}, req_id)
-                    continue
+                elif cmd == "tokenize":
+                    # D-03: expose token count / ids for 2048-token budget planning.
+                    # 8-C03: a 2-MiB tokenize took 24 s on the stdin thread and starved telemetry/cancel
+                    # -> runs on aux_exec, and oversized payloads are refused without tokenizing.
+                    if engine is None:
+                        send({"event": "error", "error": "no LLM model loaded"}, req_id)
+                    else:
+                        text = str(req.get("text") or "")
+                        if len(text.encode("utf-8", "replace")) > 256 * 1024:
+                            send({"event": "error", "error": "text too large for tokenize (256 KiB max)"}, req_id)
+                            continue
 
-                def _run_complete(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        prompt = str(_req.get("prompt") or "")
-                        suffix = _req.get("suffix")
-                        max_tok = int(_req.get("max_tokens", 128))
-                        temp = float(_req.get("temperature", 0.2))
-                        stop = _req.get("stop")
-                        if isinstance(stop, str):
-                            stop = [stop] if stop else []
-                        if suffix is not None:
-                            text = engine.complete_fim(prompt, str(suffix), max_tokens=max_tok)
-                        else:
-                            text = engine.generate_raw(prompt, max_tokens=max_tok, temperature=temp, stop=stop)
-                        send({"event": "completion", "text": text, "stats": engine.last_stats}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-
-                genai_exec.submit(_run_complete)
-            elif cmd == "telemetry":
-                send({
-                    "event": "telemetry",
-                    "active_model": engine.model_name if engine else None,
-                    "embedder_ready": embedder is not None,
-                    "telemetry": dev.telemetry().to_dict(),
-                    "kv_cache": kv.stats(),
-                    "last_stats": engine.last_stats if engine else {},
-                }, req_id)
-            elif cmd == "embed":
-                if embedder is None:
-                    send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"}, req_id)
-                    continue
-
-                def _run_embed(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        inputs = _req.get("input", [])
-                        if isinstance(inputs, str):
-                            inputs = [inputs]
-                        vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
-                        send({"event": "embeddings", "data": [v.tolist() for v in vecs]}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-
-                infer_exec.submit(_run_embed)
-            elif cmd == "multimodal_embed":
-                def _run_mm_embed(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    nonlocal mm_embedder
-                    try:
-                        if mm_embedder is None:
-                            from .multimodal import SigLIP2Embedder
-                            mm_embedder = SigLIP2Embedder(device=dev)
-                        mode = str(_req.get("mode") or "text").lower()
-                        if mode == "image":
-                            import numpy as _np
-                            if _req.get("img_shm") and arena is not None:
-                                d = _req["img_shm"]
-                                if d.get("rgb_shape"):
-                                    img = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
+                        def _run_tokenize(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                            text = str(_req.get("text") or "")
+                            try:
+                                if dev.mock:
+                                    toks = list(range(max(1, len(text.split())))) if text.strip() else []
+                                elif hasattr(engine, "_llm") and hasattr(engine._llm, "tokenize"):
+                                    toks = [int(t) for t in engine._llm.tokenize(text)]
+                                elif hasattr(engine, "_vlm") and hasattr(engine._vlm, "tokenize"):
+                                    toks = [int(t) for t in engine._vlm.tokenize(text)]
                                 else:
-                                    img = _decode_image_raw(bytes(arena.get(d)))
-                            else:
-                                img = _decode_image_b64(_req.get("image_b64", ""))
-                            vec = mm_embedder.embed_image(img)
-                            send({"event": "multimodal_embeddings", "dim": int(vec.size),
-                                  "data": [vec.tolist()]}, _rid)
-                        else:
-                            texts = _req.get("input", [])
-                            if isinstance(texts, str):
-                                texts = [texts]
-                            vecs = mm_embedder.embed_texts(texts)
-                            send({"event": "multimodal_embeddings", "dim": int(mm_embedder.dim),
-                                  "data": [v.tolist() for v in vecs]}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                                    toks = []
+                                send({"event": "tokens", "tokens": toks, "count": len(toks)}, _rid)
+                            except Exception as e:  # noqa: BLE001
+                                send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
 
-                infer_exec.submit(_run_mm_embed)
-            elif cmd == "transcribe":
-                def _run_transcribe(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        import base64
+                        aux_exec.submit(_run_tokenize)
+                elif cmd == "complete":
+                    # D-03: raw completion / FIM endpoint
+                    if engine is None or engine_type != "llm":
+                        send({"event": "error", "error": "no LLM model loaded"}, req_id)
+                        continue
 
-                        if _req.get("audio_shm") and arena is not None:
-                            audio = bytes(arena.get(_req["audio_shm"]))
-                        else:
-                            audio = base64.b64decode(_req.get("audio_b64", ""))
-                        filename = str(_req.get("filename") or "audio.wav")
-                        language = str(_req.get("language") or "fr")
-                        stt_task = str(_req.get("task") or "transcribe").lower()
-                        from .transcribe import load_audio
-
-                        pcm = load_audio(audio, filename)
-                        tr = get_transcriber()
+                    def _run_complete(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
                         try:
-                            res = tr.transcribe(pcm, language=language, task=stt_task)
-                        except TypeError:
-                            res = tr.transcribe(pcm, language=language)
-                        res["language"] = language
-                        send({"event": "transcription", **res}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-
-                stt_exec.submit(_run_transcribe)
-            elif cmd == "stt_encode":
-                # P-01/S2: encode on stt_exec so stdin stays non-blocking during long clips
-                def _run_stt_encode(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        import base64
-
-                        import numpy as np
-
-                        if _req.get("audio_shm") and arena is not None:
-                            audio = bytes(arena.get(_req["audio_shm"]))
-                        else:
-                            audio = base64.b64decode(_req.get("audio_b64", ""))
-                        filename = str(_req.get("filename") or "audio.wav")
-                        from .transcribe import load_audio
-
-                        pcm = load_audio(audio, filename)
-                        t0 = time.perf_counter()
-                        if dev.mock:
-                            encs = [np.zeros((1, 500, 768), dtype=np.float32) for _ in range(2)]
-                            speech_s = [5.0, 5.0]
-                            backend = "mock-encode"
-                        else:
-                            tr = get_transcriber()
-                            encs, speech_s = tr.encode_windows(pcm)
-                            backend = getattr(tr, "backend", "npu-hybrid")
-                        enc_descs: Optional[list[dict[str, Any]]] = None
-                        if stt_out_arena is not None and encs:
-                            stt_out_arena.free_all()
-                            _placed: list[dict[str, Any]] = []
-                            try:
-                                for e in encs:
-                                    _placed.append(stt_out_arena.put(e.astype(np.float32, copy=False)))
-                                enc_descs = _placed
-                            except ArenaFull:
-                                for d in _placed:
-                                    try:
-                                        stt_out_arena.release(d)
-                                    except Exception:  # noqa: BLE001
-                                        pass
-                                enc_descs = None
-                        base_msg = {
-                            "speech_s": [round(s, 3) for s in speech_s],
-                            "audio_s": round(len(pcm) / 16000.0, 2),
-                            "encode_s": round(time.perf_counter() - t0, 3),
-                            "backend": backend,
-                        }
-                        if enc_descs is not None:
-                            send({"event": "stt_embeddings", "enc_shm": enc_descs, **base_msg}, _rid)
-                        else:
-                            send({"event": "stt_embeddings",
-                                  "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
-                                          for e in encs], **base_msg}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-
-                stt_exec.submit(_run_stt_encode)
-            elif cmd == "stt_encode_stream":
-                # P-01: pipelined STT on stt_exec so stdin stays free for chat/vision/telemetry
-                def _run_stt_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        import base64
-
-                        import numpy as np
-
-                        if _req.get("audio_shm") and arena is not None:
-                            audio = bytes(arena.get(_req["audio_shm"]))
-                        else:
-                            audio = base64.b64decode(_req.get("audio_b64", ""))
-                        filename = str(_req.get("filename") or "audio.wav")
-                        from .transcribe import load_audio
-
-                        pcm = load_audio(audio, filename)
-                        t0 = time.perf_counter()
-                        if stt_out_arena is not None:
-                            stt_out_arena.free_all()
-                        if dev.mock:
-                            win_iter = iter([(np.zeros((1, 500, 768), dtype=np.float32), 5.0) for _ in range(2)])
-                            backend = "mock-encode"
-                        else:
-                            tr = get_transcriber()
-                            if hasattr(tr, "iter_encode_windows"):
-                                win_iter = tr.iter_encode_windows(pcm)
+                            prompt = str(_req.get("prompt") or "")
+                            suffix = _req.get("suffix")
+                            max_tok = int(_req.get("max_tokens", 128))
+                            temp = float(_req.get("temperature", 0.2))
+                            stop = _req.get("stop")
+                            if isinstance(stop, str):
+                                stop = [stop] if stop else []
+                            if suffix is not None:
+                                text = engine.complete_fim(prompt, str(suffix), max_tokens=max_tok)
                             else:
-                                _es, _sp = tr.encode_windows(pcm)
-                                win_iter = zip(_es, _sp)
-                            backend = getattr(tr, "backend", "npu-hybrid")
-                        n_win = 0
-                        for e, spk in win_iter:
-                            desc = None
-                            if stt_out_arena is not None:
+                                text = engine.generate_raw(prompt, max_tokens=max_tok, temperature=temp, stop=stop)
+                            send({"event": "completion", "text": text, "stats": engine.last_stats}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    with cancel_lock:
+                        queued_futures[req_id] = genai_exec.submit(_run_complete)
+                elif cmd == "telemetry":
+                    # 8-C02: VLMEngine had no last_stats -> AttributeError on the stdin thread -> the
+                    # outer BaseException handler -> os._exit(1): one GET /v1/telemetry killed the VLM worker.
+                    try:
+                        tel = dev.telemetry().to_dict()
+                    except Exception as e:  # noqa: BLE001
+                        tel = {"error": f"{type(e).__name__}: {e}"}
+                    try:
+                        kv_s = kv.stats()
+                    except Exception as e:  # noqa: BLE001
+                        kv_s = {"error": f"{type(e).__name__}: {e}"}
+                    send({
+                        "event": "telemetry",
+                        "active_model": engine.model_name if engine else None,
+                        "engine_type": engine_type,
+                        "embedder_ready": embedder is not None,
+                        "queue_depth": int(req.get("queue_depth", 0)),
+                        "telemetry": tel,
+                        "kv_cache": kv_s,
+                        "last_stats": getattr(engine, "last_stats", {}) or {},
+                    }, req_id)
+                elif cmd == "embed":
+                    if embedder is None:
+                        send({"event": "error", "error": "no embedder configured (pass --embed-hef/--embed-tables/--embed-tokenizer)"}, req_id)
+                        continue
+
+                    def _run_embed(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        try:
+                            inputs = _req.get("input", [])
+                            if isinstance(inputs, str):
+                                inputs = [inputs]
+                            vecs = embedder.embed_async(inputs, depth=min(8, max(1, len(inputs))))
+                            send({"event": "embeddings", "data": [v.tolist() for v in vecs]}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    infer_exec.submit(_run_embed)
+                elif cmd == "multimodal_embed":
+                    def _run_mm_embed(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        nonlocal mm_embedder
+                        try:
+                            if mm_embedder is None:
+                                from .multimodal import SigLIP2Embedder
+                                mm_embedder = SigLIP2Embedder(device=dev)
+                            mode = str(_req.get("mode") or "text").lower()
+                            if mode == "image":
+                                import numpy as _np
+                                if _req.get("img_shm") and arena is not None:
+                                    d = _req["img_shm"]
+                                    if d.get("rgb_shape"):
+                                        img = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
+                                    else:
+                                        img = _decode_image_raw(bytes(arena.get(d)))
+                                else:
+                                    img = _decode_image_b64(_req.get("image_b64", ""))
+                                vec = mm_embedder.embed_image(img)
+                                send({"event": "multimodal_embeddings", "dim": int(vec.size),
+                                      "data": [vec.tolist()]}, _rid)
+                            else:
+                                texts = _req.get("input", [])
+                                if isinstance(texts, str):
+                                    texts = [texts]
+                                vecs = mm_embedder.embed_texts(texts)
+                                send({"event": "multimodal_embeddings", "dim": int(mm_embedder.dim),
+                                      "data": [v.tolist() for v in vecs]}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    infer_exec.submit(_run_mm_embed)
+                elif cmd == "transcribe":
+                    def _run_transcribe(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        try:
+                            import base64
+
+                            if _req.get("audio_shm") and arena is not None:
+                                audio = bytes(arena.get(_req["audio_shm"]))
+                            else:
+                                audio = base64.b64decode(_req.get("audio_b64", ""))
+                            filename = str(_req.get("filename") or "audio.wav")
+                            language = str(_req.get("language") or "fr")
+                            stt_task = str(_req.get("task") or "transcribe").lower()
+                            from .transcribe import load_audio
+
+                            pcm = load_audio(audio, filename)
+                            tr = get_transcriber()
+                            res = tr.transcribe(pcm, language=language, task=stt_task)  # 8-R04: no silent fallback
+                            res["language"] = language
+                            send({"event": "transcription", **res}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    stt_exec.submit(_run_transcribe)
+                elif cmd == "stt_encode":
+                    # P-01/S2: encode on stt_exec so stdin stays non-blocking during long clips
+                    def _run_stt_encode(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        try:
+                            import base64
+
+                            import numpy as np
+
+                            if _req.get("audio_shm") and arena is not None:
+                                audio = bytes(arena.get(_req["audio_shm"]))
+                            else:
+                                audio = base64.b64decode(_req.get("audio_b64", ""))
+                            filename = str(_req.get("filename") or "audio.wav")
+                            from .transcribe import load_audio
+
+                            pcm = load_audio(audio, filename)
+                            t0 = time.perf_counter()
+                            if dev.mock:
+                                encs = [np.zeros((1, 500, 768), dtype=np.float32) for _ in range(2)]
+                                speech_s = [5.0, 5.0]
+                                backend = "mock-encode"
+                            else:
+                                tr = get_transcriber()
+                                encs, speech_s = tr.encode_windows(pcm)
+                                backend = getattr(tr, "backend", "npu-hybrid")
+                            enc_descs: Optional[list[dict[str, Any]]] = None
+                            if stt_out_arena is not None and encs:
+                                stt_out_arena.free_all()
+                                _placed: list[dict[str, Any]] = []
                                 try:
-                                    desc = stt_out_arena.put(e.astype(np.float32, copy=False))
+                                    for e in encs:
+                                        _placed.append(stt_out_arena.put(e.astype(np.float32, copy=False)))
+                                    enc_descs = _placed
                                 except ArenaFull:
-                                    desc = None
-                            msg_w: dict[str, Any] = {
-                                "event": "stt_window",
-                                "index": n_win,
-                                "speech_s": round(float(spk), 3),
+                                    for d in _placed:
+                                        try:
+                                            stt_out_arena.release(d)
+                                        except Exception:  # noqa: BLE001
+                                            pass
+                                    enc_descs = None
+                            base_msg = {
+                                "speech_s": [round(s, 3) for s in speech_s],
+                                "audio_s": round(len(pcm) / 16000.0, 2),
+                                "encode_s": round(time.perf_counter() - t0, 3),
+                                "backend": backend,
                             }
-                            if desc is not None:
-                                msg_w["enc_shm"] = desc
+                            if enc_descs is not None:
+                                send({"event": "stt_embeddings", "enc_shm": enc_descs, **base_msg}, _rid)
                             else:
-                                msg_w["enc"] = base64.b64encode(
-                                    e.astype(np.float32, copy=False).tobytes()).decode("ascii")
-                            send(msg_w, _rid)
-                            n_win += 1
-                        send({
-                            "event": "stt_stream_done",
-                            "n_windows": n_win,
-                            "audio_s": round(len(pcm) / 16000.0, 2),
-                            "encode_s": round(time.perf_counter() - t0, 3),
-                            "backend": backend,
-                        }, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                                send({"event": "stt_embeddings",
+                                      "enc": [base64.b64encode(e.astype(np.float32).tobytes()).decode("ascii")
+                                              for e in encs], **base_msg}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
 
-                stt_exec.submit(_run_stt_stream)
-            elif cmd == "rerank":
-                # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef) on infer_exec (P3)
-                def _run_rerank(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    nonlocal reranker
-                    try:
-                        q = str(_req.get("query") or "")
-                        docs = [str(d) for d in (_req.get("documents") or [])]
-                        top_n = int(_req.get("top_n") or 0)
-                        if reranker is None:
-                            from .rerank import NpuReranker
+                    stt_exec.submit(_run_stt_encode)
+                elif cmd == "stt_encode_stream":
+                    # P-01: pipelined STT on stt_exec so stdin stays free for chat/vision/telemetry
+                    def _run_stt_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        try:
+                            import base64
 
-                            reranker = NpuReranker(device=dev)  # auto: b8 HEF when present, base otherwise
-                        res = {"results": reranker.rank_async(q, docs, top_n or None, depth=8),
-                               "model": reranker.model_name}
-                        if reranker.mock:
-                            res["mock"] = True
-                        send({"event": "rerank", **res}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                            import numpy as np
 
-                infer_exec.submit(_run_rerank)
-            elif cmd == "vision_infer":
-                # V1 business tasks on infer_exec (P3) so stdin stays 100% non-blocking
-                def _run_vision(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        import numpy as _np
+                            if _req.get("audio_shm") and arena is not None:
+                                audio = bytes(arena.get(_req["audio_shm"]))
+                            else:
+                                audio = base64.b64decode(_req.get("audio_b64", ""))
+                            filename = str(_req.get("filename") or "audio.wav")
+                            from .transcribe import load_audio
 
-                        img_raw = None
-                        img_arr = None
-                        if _req.get("img_shm") and arena is not None:
-                            try:
-                                d = _req["img_shm"]
-                                if d.get("rgb_shape"):
-                                    img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
+                            pcm = load_audio(audio, filename)
+                            t0 = time.perf_counter()
+                            if stt_out_arena is not None:
+                                stt_out_arena.free_all()
+                            if dev.mock:
+                                win_iter = iter([(np.zeros((1, 500, 768), dtype=np.float32), 5.0) for _ in range(2)])
+                                backend = "mock-encode"
+                            else:
+                                tr = get_transcriber()
+                                if hasattr(tr, "iter_encode_windows"):
+                                    win_iter = tr.iter_encode_windows(pcm)
                                 else:
-                                    img_raw = bytes(arena.get(d))
-                            except Exception:  # noqa: BLE001
-                                img_raw = None
-                        res = _vision_task_impl(_req, dev, vision_engines, img_raw=img_raw, img_arr=img_arr)
-                        send({"event": "vision", **res}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-
-                infer_exec.submit(_run_vision)
-            elif cmd == "vlm_analyze":
-                if engine is None or engine_type != "vlm":
-                    send({"event": "error",
-                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
-                    continue
-
-                def _run_vlm_analyze(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    try:
-                        import numpy as np
-
-                        if _req.get("img_shm") and arena is not None:
-                            try:
-                                d = _req["img_shm"]
-                                if d.get("rgb_shape"):
-                                    img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
+                                    _es, _sp = tr.encode_windows(pcm)
+                                    win_iter = zip(_es, _sp)
+                                backend = getattr(tr, "backend", "npu-hybrid")
+                            n_win = 0
+                            for e, spk in win_iter:
+                                desc = None
+                                if stt_out_arena is not None:
+                                    try:
+                                        desc = stt_out_arena.put(e.astype(np.float32, copy=False))
+                                    except ArenaFull:
+                                        desc = None
+                                msg_w: dict[str, Any] = {
+                                    "event": "stt_window",
+                                    "index": n_win,
+                                    "speech_s": round(float(spk), 3),
+                                }
+                                if desc is not None:
+                                    msg_w["enc_shm"] = desc
                                 else:
-                                    img = _decode_image_raw(bytes(arena.get(d)))
-                            except Exception:  # noqa: BLE001
+                                    msg_w["enc"] = base64.b64encode(
+                                        e.astype(np.float32, copy=False).tobytes()).decode("ascii")
+                                send(msg_w, _rid)
+                                n_win += 1
+                            send({
+                                "event": "stt_stream_done",
+                                "n_windows": n_win,
+                                "audio_s": round(len(pcm) / 16000.0, 2),
+                                "encode_s": round(time.perf_counter() - t0, 3),
+                                "backend": backend,
+                            }, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    stt_exec.submit(_run_stt_stream)
+                elif cmd == "rerank":
+                    # E6: cross-encoder rerank on the NPU (ms_marco_reranker.hef) on infer_exec (P3)
+                    def _run_rerank(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        nonlocal reranker
+                        try:
+                            q = str(_req.get("query") or "")
+                            docs = [str(d) for d in (_req.get("documents") or [])]
+                            top_n = int(_req.get("top_n") or 0)
+                            if reranker is None:
+                                from .rerank import NpuReranker
+
+                                reranker = NpuReranker(device=dev)  # auto: b8 HEF when present, base otherwise
+                            res = {"results": reranker.rank_async(q, docs, top_n or None, depth=8),
+                                   "model": reranker.model_name}
+                            if reranker.mock:
+                                res["mock"] = True
+                            send({"event": "rerank", **res}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    infer_exec.submit(_run_rerank)
+                elif cmd == "vision_infer":
+                    # V1 business tasks on infer_exec (P3) so stdin stays 100% non-blocking
+                    def _run_vision(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        try:
+                            import numpy as _np
+
+                            img_raw = None
+                            img_arr = None
+                            if _req.get("img_shm") and arena is not None:
+                                try:
+                                    d = _req["img_shm"]
+                                    if d.get("rgb_shape"):
+                                        img_arr = arena.get_array(d, _np.uint8, tuple(d["rgb_shape"]))
+                                    else:
+                                        img_raw = bytes(arena.get(d))
+                                except Exception:  # noqa: BLE001
+                                    img_raw = None
+                            res = _vision_task_impl(_req, dev, vision_engines, img_raw=img_raw, img_arr=img_arr)
+                            send({"event": "vision", **res}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    infer_exec.submit(_run_vision)
+                elif cmd == "vlm_analyze":
+                    if engine is None or engine_type != "vlm":
+                        send({"event": "error",
+                              "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
+                        continue
+
+                    def _run_vlm_analyze(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        try:
+                            import numpy as np
+
+                            if _req.get("img_shm") and arena is not None:
+                                try:
+                                    d = _req["img_shm"]
+                                    if d.get("rgb_shape"):
+                                        img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
+                                    else:
+                                        img = _decode_image_raw(bytes(arena.get(d)))
+                                except Exception:  # noqa: BLE001
+                                    img = _decode_image_b64(_req.get("image_b64", ""))
+                            else:
                                 img = _decode_image_b64(_req.get("image_b64", ""))
-                        else:
-                            img = _decode_image_b64(_req.get("image_b64", ""))
-                        res = engine.analyze(img, str(_req.get("question") or "Describe the image."),
-                                             max_tokens=int(_req.get("max_tokens", 128)),
-                                             temperature=float(_req.get("temperature", 0.2)),
-                                             reuse_hot=bool(_req.get("reuse_hot", True)))
-                        send({"event": "vlm", **res}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                            res = engine.analyze(img, str(_req.get("question") or "Describe the image."),
+                                                 max_tokens=int(_req.get("max_tokens", 128)),
+                                                 temperature=float(_req.get("temperature", 0.2)),
+                                                 reuse_hot=bool(_req.get("reuse_hot", True)))
+                            send({"event": "vlm", **res}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
 
-                genai_exec.submit(_run_vlm_analyze)
-            elif cmd == "vlm_stream":
-                # X1: real token-by-token VLM streaming on genai_exec (optional videos)
-                if engine is None or engine_type != "vlm":
-                    send({"event": "error",
-                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
-                    continue
+                    def _run_vlm_analyze_wrapped() -> None:
+                        with cancel_lock:
+                            queued_futures.pop(req_id, None)
+                            active_rid[0] = req_id
+                        try:
+                            _run_vlm_analyze()
+                        finally:
+                            with cancel_lock:
+                                if active_rid[0] == req_id:
+                                    active_rid[0] = None
 
-                def _run_vlm_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
                     with cancel_lock:
-                        queued_futures.pop(_rid, None)
-                        active_rid[0] = _rid
-                    try:
-                        import numpy as np
+                        queued_futures[req_id] = genai_exec.submit(_run_vlm_analyze_wrapped)
+                elif cmd == "vlm_stream":
+                    # X1: real token-by-token VLM streaming on genai_exec (optional videos)
+                    if engine is None or engine_type != "vlm":
+                        send({"event": "error",
+                              "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
+                        continue
 
-                        img = None
-                        if _req.get("img_shm") and arena is not None:
-                            try:
-                                d = _req["img_shm"]
-                                if d.get("rgb_shape"):
-                                    img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
-                                else:
-                                    img = _decode_image_raw(bytes(arena.get(d)))
-                            except Exception:  # noqa: BLE001
-                                img = _decode_image_b64(_req.get("image_b64", "")) if _req.get("image_b64") else None
-                        elif _req.get("image_b64"):
-                            img = _decode_image_b64(_req["image_b64"])
-                        videos_b64 = _req.get("videos_b64")
-                        videos = [[_decode_image_b64(fb) for fb in seq] for seq in videos_b64] if videos_b64 else None
-                        for chunk in engine.stream(
-                            img,
-                            str(_req.get("question") or "Describe the image."),
-                            max_tokens=int(_req.get("max_tokens", 128)),
-                            temperature=float(_req.get("temperature", 0.2)),
-                            clear=bool(_req.get("clear", True)),
-                            videos=videos,
-                        ):
-                            if chunk:
-                                send({"event": "chunk", "kind": "content", "delta": chunk}, _rid)
-                        send({"event": "done", "stats": getattr(engine, "last_stats", {})}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                    def _run_vlm_stream(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        with cancel_lock:
+                            queued_futures.pop(_rid, None)
+                            active_rid[0] = _rid
+                        try:
+                            import numpy as np
 
-                genai_exec.submit(_run_vlm_stream)
-            elif cmd == "vlm_followup":
-                # N3: text-only question on the image already encoded in the live context (on genai_exec)
-                if engine is None or engine_type != "vlm":
-                    send({"event": "error",
-                          "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
-                    continue
-
-                def _run_vlm_followup(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    with cancel_lock:
-                        queued_futures.pop(_rid, None)
-                        active_rid[0] = _rid
-                    try:
-                        res = engine.ask_followup(str(_req.get("question") or "Describe the image."),
-                                                  max_tokens=int(_req.get("max_tokens", 128)),
-                                                  temperature=float(_req.get("temperature", 0.2)))
-                        send({"event": "vlm", **res}, _rid)
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-
-                genai_exec.submit(_run_vlm_followup)
-            elif cmd == "chat":
-                if engine is None:
-                    send({"event": "error", "error": "no LLM model loaded"}, req_id)
-                    continue
-                if engine_type == "vlm":
-                    # B4: avoid TypeError crashing against VLMEngine.stream(image_rgb, question, ...)
-                    send({"event": "error",
-                          "error": "wrong_engine_resident: active model is a VLM; send image_url or POST /v1/swap to an LLM"}, req_id)
-                    continue
-
-                def _run_chat(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
-                    with cancel_lock:
-                        queued_futures.pop(_rid, None)
-                        active_rid[0] = _rid
-                    try:
-                        stop = _req.get("stop")
-                        if isinstance(stop, str):
-                            stop = [stop] if stop else []
-                        if _req.get("json_mode"):
-                            msgs = _req.get("messages") or []
-                            if not msgs:
-                                send({"event": "error", "error": "messages must be non-empty in json_mode"}, _rid)
-                                return
-                            last_user = str(msgs[-1].get("content", ""))
-                            if _req.get("prefill_json", False):
-                                res = engine.generate_json_prefilled(
-                                    last_user,
-                                    required_keys=_req.get("required_keys"),
-                                    max_tokens=int(_req.get("max_tokens", 192)),
-                                )
-                            else:
-                                res = engine.generate_json(
-                                    last_user,
-                                    required_keys=_req.get("required_keys"),
-                                    max_tokens=int(_req.get("max_tokens", 192)),
-                                )
-                            content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
-                            send({"event": "chunk", "kind": "content", "delta": content}, _rid)
-                            send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res}, _rid)
-                        else:
-                            splitter = ThinkSplitter()
-                            stop_list = list(engine.default_stop_tokens) + list(stop or [])
-                            scrubbers = {
-                                "reasoning": StopTokenFilter(stop_list),
-                                "content": StopTokenFilter(stop_list),
-                            }
+                            img = None
+                            if _req.get("img_shm") and arena is not None:
+                                try:
+                                    d = _req["img_shm"]
+                                    if d.get("rgb_shape"):
+                                        img = arena.get_array(d, np.uint8, tuple(d["rgb_shape"]))
+                                    else:
+                                        img = _decode_image_raw(bytes(arena.get(d)))
+                                except Exception:  # noqa: BLE001
+                                    img = _decode_image_b64(_req.get("image_b64", "")) if _req.get("image_b64") else None
+                            elif _req.get("image_b64"):
+                                img = _decode_image_b64(_req["image_b64"])
+                            videos_b64 = _req.get("videos_b64")
+                            videos = [[_decode_image_b64(fb) for fb in seq] for seq in videos_b64] if videos_b64 else None
                             for chunk in engine.stream(
-                                _req["messages"],
-                                max_tokens=int(_req.get("max_tokens", 256)),
+                                img,
+                                str(_req.get("question") or "Describe the image."),
+                                max_tokens=int(_req.get("max_tokens", 128)),
                                 temperature=float(_req.get("temperature", 0.2)),
-                                prefix_messages=_req.get("prefix_messages"),
-                                stop=stop,
-                                seed=_req.get("seed"),
-                                tools=_req.get("tools"),
-                                enable_thinking=_req.get("enable_thinking"),
-                                top_p=_req.get("top_p"),
-                                top_k=_req.get("top_k"),
-                                frequency_penalty=_req.get("frequency_penalty"),
+                                clear=bool(_req.get("clear", True)),
+                                videos=videos,
                             ):
-                                for kind, text in splitter.feed(chunk):
+                                if chunk:
+                                    send({"event": "chunk", "kind": "content", "delta": chunk}, _rid)
+                            send({"event": "done", "stats": getattr(engine, "last_stats", {})}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    def _run_vlm_stream_wrapped() -> None:
+                        try:
+                            _run_vlm_stream()
+                        finally:
+                            with cancel_lock:
+                                if active_rid[0] == req_id:
+                                    active_rid[0] = None
+
+                    with cancel_lock:
+                        queued_futures[req_id] = genai_exec.submit(_run_vlm_stream_wrapped)
+                elif cmd == "vlm_followup":
+                    # N3: text-only question on the image already encoded in the live context (on genai_exec)
+                    if engine is None or engine_type != "vlm":
+                        send({"event": "error",
+                              "error": "no VLM resident (POST /v1/swap with a -vl HEF first; one GenAI per VDevice)"}, req_id)
+                        continue
+
+                    def _run_vlm_followup(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        with cancel_lock:
+                            queued_futures.pop(_rid, None)
+                            active_rid[0] = _rid
+                        try:
+                            res = engine.ask_followup(str(_req.get("question") or "Describe the image."),
+                                                      max_tokens=int(_req.get("max_tokens", 128)),
+                                                      temperature=float(_req.get("temperature", 0.2)))
+                            send({"event": "vlm", **res}, _rid)
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+
+                    def _run_vlm_followup_wrapped() -> None:
+                        try:
+                            _run_vlm_followup()
+                        finally:
+                            with cancel_lock:
+                                if active_rid[0] == req_id:
+                                    active_rid[0] = None
+
+                    with cancel_lock:
+                        queued_futures[req_id] = genai_exec.submit(_run_vlm_followup_wrapped)
+                elif cmd == "chat":
+                    if engine is None:
+                        send({"event": "error", "error": "no LLM model loaded"}, req_id)
+                        continue
+                    if engine_type == "vlm":
+                        # B4: avoid TypeError crashing against VLMEngine.stream(image_rgb, question, ...)
+                        send({"event": "error",
+                              "error": "wrong_engine_resident: active model is a VLM; send image_url or POST /v1/swap to an LLM"}, req_id)
+                        continue
+
+                    def _run_chat(_req: dict[str, Any] = req, _rid: Any = req_id) -> None:
+                        with cancel_lock:
+                            queued_futures.pop(_rid, None)
+                            active_rid[0] = _rid
+                        send({"event": "started"}, _rid)
+                        try:
+                            stop = _req.get("stop")
+                            if isinstance(stop, str):
+                                stop = [stop] if stop else []
+                            if _req.get("json_mode"):
+                                msgs = _req.get("messages") or []
+                                if not msgs:
+                                    send({"event": "error", "error": "messages must be non-empty in json_mode"}, _rid)
+                                    return
+                                last_user = str(msgs[-1].get("content", ""))
+                                if _req.get("prefill_json", False):
+                                    res = engine.generate_json_prefilled(
+                                        last_user,
+                                        required_keys=_req.get("required_keys"),
+                                        max_tokens=int(_req.get("max_tokens", 192)),
+                                    )
+                                else:
+                                    res = engine.generate_json(
+                                        last_user,
+                                        required_keys=_req.get("required_keys"),
+                                        max_tokens=int(_req.get("max_tokens", 192)),
+                                    )
+                                content = json.dumps(res["data"], ensure_ascii=False) if res["data"] is not None else res["raw"]
+                                send({"event": "chunk", "kind": "content", "delta": content}, _rid)
+                                send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats(), "json_result": res}, _rid)
+                            else:
+                                splitter = ThinkSplitter()
+                                stop_list = list(engine.default_stop_tokens) + list(stop or [])
+                                scrubbers = {
+                                    "reasoning": StopTokenFilter(stop_list),
+                                    "content": StopTokenFilter(stop_list),
+                                }
+                                for chunk in engine.stream(
+                                    _req["messages"],
+                                    max_tokens=int(_req.get("max_tokens", 256)),
+                                    temperature=float(_req.get("temperature", 0.2)),
+                                    prefix_messages=_req.get("prefix_messages"),
+                                    stop=stop,
+                                    seed=_req.get("seed"),
+                                    tools=_req.get("tools"),
+                                    enable_thinking=_req.get("enable_thinking"),
+                                    top_p=_req.get("top_p"),
+                                    top_k=_req.get("top_k"),
+                                    frequency_penalty=_req.get("frequency_penalty"),
+                                ):
+                                    for kind, text in splitter.feed(chunk):
+                                        clean = scrubbers[kind].feed(text)
+                                        if clean:
+                                            send({"event": "chunk", "kind": kind, "delta": clean}, _rid)
+                                for kind, text in splitter.flush():
                                     clean = scrubbers[kind].feed(text)
                                     if clean:
                                         send({"event": "chunk", "kind": kind, "delta": clean}, _rid)
-                            for kind, text in splitter.flush():
-                                clean = scrubbers[kind].feed(text)
-                                if clean:
-                                    send({"event": "chunk", "kind": kind, "delta": clean}, _rid)
-                            for kind, sc in scrubbers.items():
-                                tail = sc.flush()
-                                if tail:
-                                    send({"event": "chunk", "kind": kind, "delta": tail}, _rid)
-                            send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()}, _rid)
-                        engine.start_pending_build()
-                    except Exception as e:  # noqa: BLE001
-                        if _is_hailo_fatal(e):
-                            send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
-                            os._exit(1)
-                        send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
-                    finally:
-                        with cancel_lock:
-                            if active_rid[0] == _rid:
-                                active_rid[0] = None
+                                for kind, sc in scrubbers.items():
+                                    tail = sc.flush()
+                                    if tail:
+                                        send({"event": "chunk", "kind": kind, "delta": tail}, _rid)
+                                send({"event": "done", "stats": engine.last_stats, "kv_cache": kv.stats()}, _rid)
+                            engine.start_pending_build()
+                        except Exception as e:  # noqa: BLE001
+                            if _is_hailo_fatal(e):
+                                send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"}, _rid)
+                                os._exit(1)
+                            send({"event": "error", "error": f"{type(e).__name__}: {e}"}, _rid)
+                        finally:
+                            with cancel_lock:
+                                if active_rid[0] == _rid:
+                                    active_rid[0] = None
 
-                # O1/S-05: run GenAI on genai_exec with per-request cancel tracking
-                with cancel_lock:
-                    fut = genai_exec.submit(_run_chat)
-                    queued_futures[req_id] = fut
-            else:
-                send({"event": "error", "error": f"unknown cmd: {cmd}"})
+                    # O1/S-05: run GenAI on genai_exec with per-request cancel tracking
+                    send({"event": "queued"}, req_id)
+                    with cancel_lock:
+                        fut = genai_exec.submit(_run_chat)
+                        queued_futures[req_id] = fut
+                else:
+                    send({"event": "error", "error": f"unknown cmd: {cmd}"})
+            except Exception as e:  # noqa: BLE001  (8-C02: a non-fatal error must not kill the worker)
+                if _is_hailo_fatal(e):
+                    raise
+                try:
+                    send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id if "req_id" in locals() else None)
+                except Exception:  # noqa: BLE001
+                    pass
     except BaseException as e:  # noqa: BLE001  (SystemExit/KeyboardInterrupt must not run HailoRT destructors)
+        if not _is_hailo_fatal(e) and not isinstance(e, (SystemExit, KeyboardInterrupt)) and "req_id" in locals():
+            # defensive: the per-line handler above already catches this; never exit on a Python error
+            try:
+                send({"event": "error", "error": f"{type(e).__name__}: {e}"}, req_id)
+            except Exception:  # noqa: BLE001
+                pass
+            return
         try:
             send({"event": "error", "error": f"worker fatal: {type(e).__name__}: {e}"})
         except Exception:  # noqa: BLE001
@@ -2024,10 +2263,7 @@ def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] 
                         audio = base64.b64decode(req.get("audio_b64", ""))
                     pcm = load_audio(audio, str(req.get("filename") or "audio.wav"))
                     stt_task = str(req.get("task") or "transcribe").lower()
-                    try:
-                        res = tr.transcribe(pcm, language=str(req.get("language") or "fr"), task=stt_task)
-                    except TypeError:
-                        res = tr.transcribe(pcm, language=str(req.get("language") or "fr"))
+                    res = tr.transcribe(pcm, language=str(req.get("language") or "fr"), task=stt_task)
                     send({"event": "transcription", **res})
                 except Exception as e:  # noqa: BLE001
                     if _is_hailo_fatal(e):
@@ -2158,6 +2394,8 @@ class WorkerSupervisor:
     def _discover_models(self) -> list[dict[str, Any]]:
         dev = get_device()
         cat = dev.list_models()
+        cat = {k: [i for i in v if not str(i.get("name", "")).lower().startswith("smollm2_135m_4l")]
+               for k, v in cat.items() if isinstance(v, list)}  # 8-C09: no __prefill/__tbt networks
         # C5 (FULL-AUDIT): include BOTH llm and vlm models so /v1/models, /v1/swap,
         # /v1/vlm/analyze and multimodal /v1/chat/completions resolve VLMs by id.
         out = [
@@ -2406,31 +2644,36 @@ class WorkerSupervisor:
         """6-C07 / 7-C06 (R-04): validate swap target by HEF content BEFORE stopping a healthy worker."""
         p = Path(target)
         if p.suffix.lower() != ".hef":
-            raise ValueError(f"Target must be a .hef file: {target}")
+            raise SwapValidationError(f"Target must be a .hef file: {target}")
         if p.name.lower().startswith("whisper"):
-            raise ValueError(f"Target HEF is a Speech2Text model, not an LLM/VLM: {p.name}")
+            raise SwapValidationError(f"Target HEF is a Speech2Text model, not an LLM/VLM: {p.name}")
         norm_parts = {part.lower() for part in p.parts}
         if ("zoo_bench" in norm_parts or "vision" in norm_parts) and "genai" not in norm_parts:
-            raise ValueError(f"Target HEF is not a GenAI LLM/VLM model: {p.name}")
-        # Content check via HEF parser (never opens a VDevice) when file exists and not mock
-        if not is_mock() and p.is_file():
+            raise SwapValidationError(f"Target HEF is not a GenAI LLM/VLM model: {p.name}")
+        # 8-C09: the content check comes FIRST whenever the file exists; the directory heuristic above
+        # only runs for a path that cannot be opened (mock / CI). A name-based catalogue match
+        # ("smollm" in a network name) accepted SmolLM2-135M, whose HEF has NO __prefill/__tbt
+        # GenAI networks: the swap then killed the healthy worker and left no resident model.
+        if p.is_file():
             try:
                 from hailo_platform import HEF
-
+            except ImportError:
+                return  # no parser in this environment (mock build): nothing more to verify
+            try:
                 ng_names = [n.lower() for n in HEF(str(p)).get_network_group_names()]
-                is_genai = any(
-                    any(k in n for k in ("__prefill", "__tbt", "base_model__", "llama", "qwen", "gemma", "deepseek", "llm", "vlm", "phi", "mistral", "smollm"))
-                    for n in ng_names
-                )
-                if not is_genai:
-                    raise ValueError(f"Target HEF is not a GenAI LLM/VLM model (networks={ng_names}): {p.name}")
-            except ValueError:
-                raise
             except Exception as e:  # noqa: BLE001
-                raise ValueError(f"Invalid or unreadable HEF ({p.name}): {e}") from e
+                raise SwapValidationError(f"Invalid or unreadable HEF ({p.name}): {e}") from e
+            joined = " ".join(ng_names)
+            if "__prefill" not in joined or "__tbt" not in joined:
+                raise SwapValidationError(
+                    f"Target HEF is not a GenAI LLM/VLM model (needs __prefill + __tbt networks, got {ng_names}): {p.name}")
+        elif is_mock():
+            return
 
     def swap_model(self, name_or_path: str, lora_name: Optional[str] = None) -> dict[str, Any]:
         target = self.require_model_path(name_or_path)
+        if Path(target).name.lower().startswith("smollm2_135m_4l"):
+            raise SwapValidationError("smollm2_135m_4L is not a GenAI LLM (no __prefill/__tbt networks): it cannot be resident")
         self._validate_swap_target(target)
         self._acquire_write()
         try:
@@ -2455,6 +2698,11 @@ class WorkerSupervisor:
                     self.lora_name = old_lora
                     self.active_path = old_path
                     self.active_model = old_model
+                    # 8-C09: a failed swap must not leave NO resident model -> respawn the previous one
+                    try:
+                        self._spawn_worker_unlocked(old_path)
+                    except Exception as e2:  # noqa: BLE001
+                        print(f"[ugen300] rollback respawn failed too: {type(e2).__name__}: {e2}", file=sys.stderr, flush=True)
                     raise
         finally:
             self._release_write()
@@ -2491,8 +2739,63 @@ class WorkerSupervisor:
             raise RuntimeError(_worker_exit_cause(self._proc, self._stderr_tail))
         return line
 
-    def _worker_request_mux(self, payload: dict[str, Any], event: str, timeout_s: float) -> dict[str, Any]:
-        """O1/B2/P-14: multiplexed IPC request — runs alongside chat_stream, synchronized against swap_model."""
+    def _read_q_alive(self, q: "queue.Queue[Optional[str]]", timeout_s: float,
+                      is_alive: Optional[Callable[[], bool]], rid: Any) -> str:
+        """_read_q polled in 250 ms slices: when `is_alive()` turns False (peer gone) the request is
+        cancelled by _id and ClientGoneError is raised instead of letting the NPU finish for nobody."""
+        deadline = time.monotonic() + timeout_s
+        last_poll = 0.0
+        while True:
+            rem = deadline - time.monotonic()
+            if rem <= 0:
+                raise WorkerTimeout(
+                    f"NPU worker did not answer within {timeout_s:.0f}s (stalled generation or wedged USB)"
+                )
+            # the peer is polled on EVERY turn (at most every 250 ms), not only when the queue is
+            # empty: during decode a chunk arrives every ~90 ms and the Empty branch never ran
+            # (measured on the module: a 200-token generation ran to its end after the client left)
+            if is_alive is not None and time.monotonic() - last_poll >= 0.25:
+                last_poll = time.monotonic()
+                try:
+                    gone = not is_alive()
+                except Exception:  # noqa: BLE001
+                    gone = False
+                if gone:
+                    self.cancel(rid)
+                    self._drain_after_cancel(q)
+                    raise ClientGoneError("client disconnected") from None
+            try:
+                line = q.get(timeout=min(rem, 0.25))
+                break
+            except queue.Empty:
+                continue
+        if line is None:
+            raise RuntimeError(_worker_exit_cause(self._proc, self._stderr_tail))
+        return line
+
+    def _drain_after_cancel(self, q: "queue.Queue[Optional[str]]", budget_s: float = 3.0) -> bool:
+        """After a cancel: consume the remainder so the IPC stays synchronized. False = worker stopped."""
+        deadline = time.monotonic() + budget_s
+        drained = False
+        try:
+            while True:
+                rem = deadline - time.monotonic()
+                if rem <= 0:
+                    break
+                ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
+                if ev in ("done", "error"):
+                    drained = True
+                    break
+        except Exception:  # noqa: BLE001
+            drained = False
+        if not drained:
+            self._stop_worker_unlocked()  # the reply stream lost sync: respawn (same rule as chat_stream)
+        return drained
+
+    def _worker_request_mux(self, payload: dict[str, Any], event: str, timeout_s: float,
+                            is_alive: Optional[Callable[[], bool]] = None) -> dict[str, Any]:
+        """O1/B2/P-14: multiplexed IPC request — runs alongside chat_stream, synchronized against swap_model.
+        8-N01: `is_alive` lets long non-stream calls (completions, vlm_analyze) be cancelled on disconnect."""
         track_busy = payload.get("cmd") != "telemetry"
         self._acquire_read()
         if track_busy:
@@ -2505,9 +2808,11 @@ class WorkerSupervisor:
             rid, q = self._alloc_req()
             try:
                 self._write_stdin({"_id": rid, **payload})
-                msg = json.loads(self._read_q(q, timeout_s=timeout_s))
+                msg = json.loads(self._read_q_alive(q, timeout_s, is_alive, rid))
                 if msg.get("event") != event:
                     raise RuntimeError(msg.get("error", f"{event} failed"))
+                msg.pop("_id", None)
+                msg.pop("event", None)  # 8-F01: IPC bookkeeping never reaches an HTTP body
                 return msg
             finally:
                 self._free_req(rid)
@@ -2526,7 +2831,8 @@ class WorkerSupervisor:
         return self._worker_request_mux({"cmd": "tokenize", "text": text}, event="tokens", timeout_s=15.0)
 
     def complete(self, prompt: str, suffix: Optional[str] = None, max_tokens: int = 128,
-                 temperature: float = 0.2, stop: Optional[list[str]] = None) -> dict[str, Any]:
+                 temperature: float = 0.2, stop: Optional[list[str]] = None,
+                 is_alive: Optional[Callable[[], bool]] = None) -> dict[str, Any]:
         """D-03: raw completion / FIM via the resident LLMEngine."""
         payload: dict[str, Any] = {
             "cmd": "complete", "prompt": prompt, "max_tokens": int(max_tokens),
@@ -2534,7 +2840,8 @@ class WorkerSupervisor:
         }
         if suffix is not None:
             payload["suffix"] = str(suffix)
-        return self._worker_request_mux(payload, event="completion", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
+        return self._worker_request_mux(payload, event="completion", timeout_s=GEN_FIRST_LINE_TIMEOUT_S,
+                                        is_alive=is_alive)
 
     def embed(self, inputs: list[str] | str) -> list[list[float]]:
         return self._worker_request_mux({"cmd": "embed", "input": inputs}, event="embeddings", timeout_s=120.0)["data"]
@@ -2625,6 +2932,7 @@ class WorkerSupervisor:
             except Exception:  # noqa: BLE001
                 pass
 
+        self._stt_stderr_tail = getattr(self, "_stt_stderr_tail", None) or __import__("collections").deque(maxlen=50)
         threading.Thread(target=_drain_stt_stderr, daemon=True).start()
 
         # 7-R03: capture LOCAL stt_q so an old dying pump can never push None into a new worker's queue
@@ -2744,7 +3052,8 @@ class WorkerSupervisor:
 
     def vlm_stream(self, image_b64: str, question: str, max_tokens: int = 128,
                    temperature: float = 0.2, clear: bool = True,
-                   videos_b64: Optional[list[list[str]]] = None) -> Iterator[dict[str, Any]]:
+                   videos_b64: Optional[list[list[str]]] = None,
+                   is_alive: Optional[Callable[[], bool]] = None) -> Iterator[dict[str, Any]]:
         """X1: real token-by-token VLM streaming via multiplexed worker IPC."""
         import base64
 
@@ -2754,7 +3063,7 @@ class WorkerSupervisor:
         }
         if videos_b64:
             payload["videos_b64"] = videos_b64
-        desc = self._put_rgb(image_b64) if image_b64 else None
+        desc = self._put_rgb(image_b64, max_dim=1024) if image_b64 else None  # 8-O06: VLM input is 448 px
         if desc is None and image_b64:
             desc = self._put_payload(base64.b64decode(image_b64))
         if desc is not None:
@@ -2762,8 +3071,12 @@ class WorkerSupervisor:
         elif image_b64:
             payload["image_b64"] = image_b64
         self._acquire_read()
+        self._enter_queue()
+        entered = False
         try:
             with self._lock:
+                self._leave_queue()
+                entered = True
                 self._ensure_worker_unlocked()
                 rid, q = self._alloc_req()
                 finished = False
@@ -2771,7 +3084,12 @@ class WorkerSupervisor:
                     self._write_stdin({"_id": rid, **payload})
                     first = True
                     while True:
-                        line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                        try:
+                            line = self._read_q_alive(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S,
+                                                      is_alive, rid)
+                        except ClientGoneError:
+                            finished = True
+                            raise
                         first = False
                         msg = json.loads(line)
                         ev = msg.get("event")
@@ -2786,19 +3104,11 @@ class WorkerSupervisor:
                         # 6-C01 (S-05): cancel only this request by _id instead of global pipe abort
                         if not self.cancel(rid):
                             self.abort()
-                        deadline = time.monotonic() + 3.0
-                        try:
-                            while True:
-                                rem = deadline - time.monotonic()
-                                if rem <= 0:
-                                    break
-                                ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
-                                if ev in ("done", "error"):
-                                    break
-                        except Exception:  # noqa: BLE001
-                            pass
+                        self._drain_after_cancel(q)  # 8-C07: a lost reply stream respawns the worker
                     self._free_req(rid)
         finally:
+            if not entered:
+                self._leave_queue()
             self._release_payload(desc)
             self._release_read()
 
@@ -2903,6 +3213,35 @@ class WorkerSupervisor:
             "language": language,
         }
 
+    @staticmethod
+    def _normalize_language(language: Optional[str]) -> str:
+        """8-R03: 'FR'/'fr_fr'/'auto'/None -> a code the STT backends accept (engine helper when present)."""
+        lang = "" if language is None else str(language).strip()
+        try:
+            from .stt import normalize_language  # engine-side normalizer; defensive import
+
+            out = normalize_language(lang or None)
+            if out:
+                lang = str(out)
+        except Exception:  # noqa: BLE001
+            pass
+        if lang.lower() in ("", "auto", "none"):
+            return "auto"
+        return lang.lower().replace("_", "-").split("-")[0] or "auto"
+
+    def _stt_stderr_note(self) -> str:
+        """8-R08: last lines of the STT process stderr, for the error body (never empty after a spawn)."""
+        try:
+            import collections
+
+            tail = self.__dict__.get("_stt_stderr_tail")
+            if tail is None:
+                tail = collections.deque(maxlen=50)
+                self._stt_stderr_tail = tail
+            return (" | " + " / ".join(list(tail)[-3:])) if len(tail) else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
     def _stop_stt_worker_unlocked(self) -> None:
         """S-19: kill and clean up the auxiliary STT process so late replies never serve the next caller."""
         proc = self._stt_proc
@@ -2929,7 +3268,12 @@ class WorkerSupervisor:
         process (safe alongside LLM streaming); npu-hybrid/npu-genai/mock run in the NPU worker."""
         import base64
 
-        timeout_s = max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024)
+        # 8-C10: validate for EVERY backend (the host path fell through to mock on bad input)
+        task = str(task or "transcribe").strip().lower()
+        if task not in ("transcribe", "translate"):
+            raise UnsupportedTaskError(f"unsupported task '{task}' (expected transcribe or translate)")
+        language = self._normalize_language(language)
+        timeout_s = min(max(GEN_FIRST_LINE_TIMEOUT_S, 120.0) + len(audio) / (250 * 1024), 900.0)  # bounded deadline
 
         if self.stt_backend in ("npu-ct2", "npu-turbo-ct2"):
             # 2.2 adaptive routing (`--stt-pipeline auto|on|off`): pipelined window stream only
@@ -3055,7 +3399,8 @@ class WorkerSupervisor:
                 "language": language,
             }
 
-        if self._stt_proc is not None or self.stt_backend == "host":
+        breaker_open = self._stt_breaker_open()
+        if (self._stt_proc is not None or self.stt_backend == "host") and not breaker_open:
             audio_desc = self._put_payload(audio)
             payload: dict[str, Any] = {"cmd": "transcribe", "filename": filename, "language": language, "task": task}
             if audio_desc is not None:
@@ -3078,15 +3423,25 @@ class WorkerSupervisor:
                         raise WorkerTimeout(f"STT worker did not answer within {timeout_s:.0f}s")
                     if not line:
                         self._stop_stt_worker_unlocked()
-                        raise RuntimeError("STT worker closed unexpectedly (EOF)")
-                    msg = json.loads(line)
+                        raise RuntimeError("STT worker closed unexpectedly (EOF)" + self._stt_stderr_note())
+                    try:
+                        msg = json.loads(line)
+                    except ValueError as e:
+                        self._stop_stt_worker_unlocked()  # 8-R08: garbage on stdout = wedged STT process
+                        raise RuntimeError(f"STT worker sent invalid JSON ({e})" + self._stt_stderr_note()) from e
                     if msg.get("event") != "transcription":
-                        raise RuntimeError(msg.get("error", "transcription failed"))
+                        raise RuntimeError(str(msg.get("error") or "transcription failed") + self._stt_stderr_note())
+                    msg.pop("_id", None)
+                    msg.pop("event", None)
+                    self.__dict__["_stt_failures"] = 0  # 8-N03: a success closes the breaker
                     return msg
+            except (WorkerTimeout, RuntimeError) as e:  # 8-N03: circuit breaker on the host STT process
+                self._stt_record_failure(type(e).__name__)
+                breaker_open = True
             finally:
                 self._release_payload(audio_desc)
 
-        # npu-hybrid / npu-genai / mock: inside the NPU worker (which owns the VDevice)
+        # npu-hybrid / npu-genai / mock (or host STT tripped): inside the NPU worker (owns the VDevice)
         audio_desc = self._put_payload(audio)
         payload = {"cmd": "transcribe", "filename": filename, "language": language, "task": task}
         if audio_desc is not None:
@@ -3094,9 +3449,35 @@ class WorkerSupervisor:
         else:
             payload["audio_b64"] = base64.b64encode(audio).decode("ascii")
         try:
-            return self._worker_request_mux(payload, event="transcription", timeout_s=timeout_s)
+            res = self._worker_request_mux(payload, event="transcription", timeout_s=timeout_s)
         finally:
             self._release_payload(audio_desc)
+        if breaker_open:
+            res = {**res, "stt_degraded": f"host STT unavailable ({self.__dict__.get('_stt_last_failure', 'circuit open')}), answered by the NPU worker"}
+        return res
+
+    STT_BREAKER_TRIP = 3
+    STT_BREAKER_OPEN_S = 60.0
+
+    def _stt_breaker_open(self) -> bool:
+        d = self.__dict__
+        until = d.get("_stt_open_until", 0.0)
+        if until and time.monotonic() >= until:
+            d["_stt_open_until"] = 0.0  # half-open: one probe request goes to the host process again
+            d["_stt_failures"] = self.STT_BREAKER_TRIP - 1
+            return False
+        return bool(until)
+
+    def _stt_record_failure(self, why: str) -> None:
+        """8-N03: after STT_BREAKER_TRIP consecutive failures the host STT process is left alone for
+        STT_BREAKER_OPEN_S and requests go to the NPU worker path (never 5 retries x 120 s in a row)."""
+        d = self.__dict__
+        d["_stt_failures"] = int(d.get("_stt_failures", 0)) + 1
+        d["_stt_last_failure"] = why
+        if d["_stt_failures"] >= self.STT_BREAKER_TRIP:
+            d["_stt_open_until"] = time.monotonic() + self.STT_BREAKER_OPEN_S
+            print(f"[ugen300] STT circuit open for {self.STT_BREAKER_OPEN_S:.0f}s after {d['_stt_failures']} failures ({why})",
+                  file=sys.stderr, flush=True)
 
     def _put_payload(self, data: bytes) -> Optional[dict[str, Any]]:
         """V5: copy bytes into the shared arena; None -> caller falls back to base64."""
@@ -3129,7 +3510,9 @@ class WorkerSupervisor:
                 "recover_count": self.recover_count,
             }
         try:
-            data = self._worker_request_mux({"cmd": "telemetry"}, event="telemetry", timeout_s=5.0)
+            data = self._worker_request_mux({"cmd": "telemetry", "queue_depth": int(getattr(self, "_queue_depth", 0))},
+                                            event="telemetry", timeout_s=5.0)
+            data.pop("event", None)
             data["recover_count"] = self.recover_count
             data["worker_alive"] = True
             data["ipc"] = self._arena.stats_snapshot() if self._arena else None
@@ -3139,9 +3522,12 @@ class WorkerSupervisor:
             self._last_telemetry = data
             return self._last_telemetry
         except WorkerTimeout:
-            return {**self._last_telemetry, "busy": True, "stalled": True, "recover_count": self.recover_count}
+            return {**self._last_telemetry, "busy": True, "stalled": True, "worker_alive": self._proc is not None and self._proc.poll() is None,
+                    "queue_depth": int(getattr(self, "_queue_depth", 0)), "recover_count": self.recover_count}
         except RuntimeError:
-            return {**self._last_telemetry, "busy": self._is_busy(), "recover_count": self.recover_count}
+            return {**self._last_telemetry, "busy": self._is_busy(),
+                    "worker_alive": self._proc is not None and self._proc.poll() is None,
+                    "queue_depth": int(getattr(self, "_queue_depth", 0)), "recover_count": self.recover_count}
 
     def abort(self) -> bool:
         """N2 barge-in: ask the worker to abort its in-flight generation. Fire-and-forget
@@ -3173,7 +3559,16 @@ class WorkerSupervisor:
         finally:
             self._free_req(cid)
 
-    def chat_stream(self, req: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    def _enter_queue(self) -> None:
+        with self.__dict__.setdefault("_queue_lock", threading.Lock()):
+            self.__dict__["_queue_depth"] = self.__dict__.get("_queue_depth", 0) + 1
+
+    def _leave_queue(self) -> None:
+        with self.__dict__.setdefault("_queue_lock", threading.Lock()):
+            self.__dict__["_queue_depth"] = max(0, self.__dict__.get("_queue_depth", 0) - 1)
+
+    def chat_stream(self, req: dict[str, Any],
+                    is_alive: Optional[Callable[[], bool]] = None) -> Iterator[dict[str, Any]]:
         requested = req.get("model")
         if requested:
             target = self.require_model_path(requested)  # unknown model -> ModelNotFoundError, worker untouched
@@ -3181,16 +3576,11 @@ class WorkerSupervisor:
                 self.swap_model(target)
         self._acquire_read()
         try:
-            q_lock = getattr(self, "_queue_lock", None)
-            if q_lock is not None:
-                with q_lock:
-                    self._queue_depth += 1
+            self._enter_queue()
             entered = False
             try:
                 with self._lock:
-                    if q_lock is not None:
-                        with q_lock:
-                            self._queue_depth = max(0, self._queue_depth - 1)
+                    self._leave_queue()
                     entered = True
                     self._ensure_worker_unlocked()
                     rid, q = self._alloc_req()
@@ -3199,9 +3589,17 @@ class WorkerSupervisor:
                     first = True
                     try:
                         while True:
-                            line = self._read_q(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S)
+                            try:
+                                line = self._read_q_alive(q, GEN_FIRST_LINE_TIMEOUT_S if first else GEN_LINE_STALL_TIMEOUT_S,
+                                                          is_alive, rid)
+                            except ClientGoneError:
+                                finished = True  # cancelled + drained by _read_q_alive; nothing more to read
+                                raise
                             first = False
                             msg = json.loads(line)
+                            if msg.get("event") in ("queued", "started"):  # 8-C05: progress events (handler-side comments)
+                                yield msg
+                                continue
                             if msg.get("event") == "done":
                                 finished = True
                                 self._last_telemetry["last_stats"] = msg.get("stats", {})
@@ -3220,26 +3618,11 @@ class WorkerSupervisor:
                             # 6-C01 (S-05): cancel only this request by _id instead of global pipe abort
                             if not self.cancel(rid):
                                 self.abort()
-                            deadline = time.monotonic() + 3.0
-                            drained = False
-                            try:
-                                while True:
-                                    rem = deadline - time.monotonic()
-                                    if rem <= 0:
-                                        break
-                                    ev = json.loads(self._read_q(q, max(0.05, rem))).get("event")
-                                    if ev in ("done", "error"):
-                                        drained = True
-                                        break
-                            except Exception:  # noqa: BLE001
-                                drained = False
-                            if not drained:
-                                self._stop_worker_unlocked()
+                            self._drain_after_cancel(q)
                         self._free_req(rid)
             finally:
-                if not entered and q_lock is not None:
-                    with q_lock:
-                        self._queue_depth = max(0, self._queue_depth - 1)
+                if not entered:
+                    self._leave_queue()
         finally:
             self._release_read()
 
@@ -3294,14 +3677,42 @@ def create_server(
     stt_model: Optional[str] = None,
     stt_pipeline: str = "auto",
     ipc_arena_mb: float = 96.0,
+    admin_key: Optional[str] = None,
+    max_connections: int = 128,
 ) -> tuple[ThreadingHTTPServer, WorkerSupervisor]:
     # S-08: resolve UGEN_API_KEY inside create_server() so `ugen300 serve` and library callers honor it too
     api_key = api_key or os.environ.get("UGEN_API_KEY") or None
+    admin_key = admin_key or os.environ.get("UGEN_ADMIN_KEY") or None
+    max_connections = int(os.environ.get("UGEN_MAX_CONNS", str(max_connections or 128)))
     sup_ref: list[WorkerSupervisor] = []
 
     class _Server(ThreadingHTTPServer):
         allow_reuse_address = (os.name != "nt")  # S-20: prevent double-bind on Windows
         request_queue_size = 64  # R-01: larger backlog than default 5
+
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            self._conn_sem = threading.BoundedSemaphore(max(max_connections, 2))
+            super().__init__(*args, **kwargs)
+
+        def process_request(self, request: Any, client_address: Any) -> None:
+            # 8-F04: bounded thread count — above the cap the socket is closed at once (no thread spawned)
+            if not self._conn_sem.acquire(blocking=False):
+                try:
+                    request.close()
+                except OSError:
+                    pass
+                return
+            try:
+                super().process_request(request, client_address)
+            except Exception:  # noqa: BLE001
+                self._conn_sem.release()
+                raise
+
+        def process_request_thread(self, request: Any, client_address: Any) -> None:
+            try:
+                super().process_request_thread(request, client_address)
+            finally:
+                self._conn_sem.release()
 
     class Handler(BaseHTTPRequestHandler):
         disable_nagle_algorithm = True
@@ -3316,13 +3727,33 @@ def create_server(
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
 
+        def _bearer_ok(self, key: str) -> bool:
+            auth = self.headers.get("Authorization", "")
+            # R-02: compare UTF-8 bytes so non-ASCII headers never raise TypeError
+            return hmac.compare_digest(auth.encode("utf-8", "replace"), f"Bearer {key}".encode("utf-8"))
+
         def _authorized(self) -> bool:
             """API key check for /v1/* when --api-key / UGEN_API_KEY is set (dashboard & /health stay open)."""
             if not api_key or not self.path.startswith("/v1/"):
                 return True
-            auth = self.headers.get("Authorization", "")
-            # R-02: compare UTF-8 bytes so non-ASCII headers never raise TypeError
-            return hmac.compare_digest(auth.encode("utf-8", "replace"), f"Bearer {api_key}".encode("utf-8"))
+            return self._bearer_ok(api_key) or bool(admin_key) and self._bearer_ok(admin_key)
+
+        def _admin_authorized(self) -> bool:
+            """8-F05: swap / clock / abort need --admin-key (UGEN_ADMIN_KEY) when one is set; the plain
+            API key no longer grants model swaps or clock changes. Without an admin key: as before."""
+            if not admin_key:
+                return True
+            if self._bearer_ok(admin_key):
+                return True
+            return hmac.compare_digest((self.headers.get("X-Admin-Key") or "").encode("utf-8", "replace"),
+                                       admin_key.encode("utf-8"))
+
+        def _require_admin(self) -> bool:
+            if self._admin_authorized():
+                return True
+            self._send_json(403, {"error": {"message": "admin key required", "type": "invalid_request_error",
+                                            "code": "admin_key_required"}})
+            return False
 
         def _send_json(self, code: int, obj: Any) -> None:
             data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
@@ -3332,14 +3763,68 @@ def create_server(
             self.send_header("X-Request-Id", self.headers.get("X-Request-Id") or uuid.uuid4().hex[:16])
             self._cors_headers()
             self.end_headers()
-            self.wfile.write(data)
+            try:
+                self.wfile.write(data)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass  # 8-N01: peer already gone (the request itself was cancelled upstream)
+
+        def _request_id(self) -> str:
+            return self.headers.get("X-Request-Id") or uuid.uuid4().hex[:16]
+
+        def _sse_write(self, payload: Optional[dict[str, Any]]) -> None:
+            """One SSE frame; None = the terminal `data: [DONE]`."""
+            if payload is None:
+                self.wfile.write(b"data: [DONE]\n\n")
+            else:
+                self.wfile.write(("data: " + json.dumps(payload, ensure_ascii=False) + "\n\n").encode("utf-8"))
+            try:
+                self.wfile.flush()
+            except (OSError, ValueError):
+                pass
+
+        def _client_gone(self) -> bool:
+            """True once the HTTP peer closed its side (readable + EOF). Polled, never blocking."""
+            try:
+                r, _, _ = select.select([self.connection], [], [], 0)
+                if not r:
+                    return False
+                return self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
+
+        def _peer_alive(self) -> bool:
+            return not self._client_gone()
 
         def _read_json(self) -> dict[str, Any]:
-            length = int(self.headers.get("Content-Length", "0"))
+            try:
+                length = int(self.headers.get("Content-Length", "0") or 0)
+            except ValueError:
+                self.close_connection = True
+                raise ValueError("invalid Content-Length")
+            if length < 0:
+                self.close_connection = True
+                raise ValueError("invalid Content-Length")
             if length > MAX_REQUEST_BYTES:
-                raise ValueError(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
+                # 8-C03: uniform 413 + close (the unread body would otherwise be parsed as the next request).
+                # The body is drained first: closing a Windows socket with unread data sends an RST
+                # and the client never sees the 413.
+                self.close_connection = True
+                try:
+                    self.connection.settimeout(2.0)
+                    remaining = min(length, MAX_REQUEST_BYTES + 8 * 1024 * 1024)
+                    while remaining > 0:
+                        chunk = self.rfile.read(min(65536, remaining))
+                        if not chunk:
+                            break
+                        remaining -= len(chunk)
+                except (OSError, ValueError):
+                    pass
+                raise _BodyTooLarge(f"Request body too large ({length} > {MAX_REQUEST_BYTES})")
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
+            body = json.loads(raw.decode("utf-8"))
+            if not isinstance(body, dict):  # 8-C03: a JSON list/string root is a 400, never a 500
+                raise ValueError("request body must be a JSON object")
+            return body
 
         def do_OPTIONS(self) -> None:  # noqa: N802
             self.send_response(204)
@@ -3478,6 +3963,17 @@ def create_server(
             elif self.path == "/health":
                 # R-03: reflect real worker liveness in /health
                 worker_alive = sup._proc is not None and sup._proc.poll() is None
+                if not worker_alive and sup.auto_recover and sup.active_path and not sup._lock.locked():
+                    # 8-C08: a dead worker is respawned by the first liveness check instead of
+                    # waiting for the next generation request; bounded so /health stays fast
+                    if sup._lock.acquire(timeout=1.0):
+                        try:
+                            sup._ensure_worker_unlocked()
+                        except Exception:  # noqa: BLE001
+                            pass
+                        finally:
+                            sup._lock.release()
+                    worker_alive = sup._proc is not None and sup._proc.poll() is None
                 self._send_json(200 if worker_alive else 503, {
                     "ok": worker_alive,
                     "worker_alive": worker_alive,
@@ -3493,6 +3989,9 @@ def create_server(
                 # R-13: zero-RPC read from cached supervisor snapshot
                 self._send_json(200, sup._last_telemetry.get("kv_cache", {}))
             elif self.path == "/metrics":
+                if api_key and not self._bearer_ok(api_key):  # 8-F05: metrics expose model/RAM/thermal state
+                    self._send_json(401, {"error": {"message": "Invalid API key", "type": "invalid_request_error", "code": "invalid_api_key"}})
+                    return
                 # D-09: Prometheus text exposition format (zero blocking RPC)
                 tel = sup._last_telemetry.get("telemetry") or {}
                 kv_s = sup._last_telemetry.get("kv_cache") or {}
@@ -3531,6 +4030,8 @@ def create_server(
                 self.send_response(200)
                 self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
+                self.send_header("X-Request-Id", self._request_id())
+                self._cors_headers()
                 self.end_headers()
                 self.wfile.write(data)
             elif self.path == "/v1/vision/tasks":
@@ -3589,6 +4090,7 @@ def create_server(
                     if response_format == "text":
                         data = text.encode("utf-8")
                         self.send_response(200)
+                        self.send_header("X-Request-Id", self._request_id())
                         self.send_header("Content-Type", "text/plain; charset=utf-8")
                         self.send_header("Content-Length", str(len(data)))
                         self._cors_headers()
@@ -3620,7 +4122,7 @@ def create_server(
                                           "ugen300_stt": {k: v for k, v in res.items()
                                                           if k not in ("text", "event", "language")}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             # P9: accept raw image/* binary uploads on /v1/vision/infer and /v1/vlm/analyze
@@ -3653,7 +4155,7 @@ def create_server(
                     payload.update({k: v for k, v in res.items() if k != "event"})
                     self._send_json(200, payload)
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if parsed_path == "/v1/vlm/analyze" and req_ctype.startswith("image/"):
@@ -3680,7 +4182,7 @@ def create_server(
                                           "ugen300_stats": {k: v for k, v in res.items()
                                                             if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             # S-26: accept multipart/form-data on /v1/vision/infer, /v1/vlm/analyze, /v1/multimodal/embed
@@ -3744,13 +4246,13 @@ def create_server(
                 except ValueError as e:
                     self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             try:
                 body = self._read_json()
             except Exception as e:  # noqa: BLE001
-                self._send_json(400, {"error": f"invalid request: {e}"})
+                self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/rerank":
@@ -3763,12 +4265,11 @@ def create_server(
                         "'query' and a non-empty 'documents' list are required", "type": "invalid_request_error"}})
                     return
                 documents = [str(d) for d in documents[:200]]
-                top_n = int(body.get("top_n") or 0)
                 try:
-                    res = sup.rerank(query, documents, top_n)
-                    self._send_json(200, res)
+                    res = sup.rerank(query, documents, _int_arg(body.get("top_n"), "top_n"))
+                    self._send_json(200, {k: v for k, v in res.items() if k not in ("event", "_id")})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/tokenize":
@@ -3781,16 +4282,18 @@ def create_server(
                 else:
                     self._send_json(400, {"error": {"message": "Provide non-empty 'text' or 'messages'", "type": "invalid_request_error", "param": "text"}})
                     return
-                # 7-O05: cap payload size so huge texts cannot stall genai_exec
-                if len(text.encode("utf-8")) > 2 * 1024 * 1024:
-                    self._send_json(413, {"error": {"message": "text exceeds 2 MiB limit", "type": "invalid_request_error", "param": "text"}})
+                # 7-O05/8-C03: cap payload size so huge texts cannot stall genai_exec (the worker
+                # refuses anything above 256 KiB: 8-C05 keeps /v1/tokenize off the stdin thread)
+                if len(text.encode("utf-8")) > 256 * 1024:
+                    self._send_json(413, {"error": {"message": "text exceeds 256 KiB limit", "type": "invalid_request_error",
+                                                    "param": "text", "code": "request_too_large"}})
                     return
                 try:
                     res = sup.tokenize(text)
                     self._send_json(200, {"object": "tokens", "tokens": res.get("tokens", []),
                                           "count": int(res.get("count", 0))})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/completions":
@@ -3805,6 +4308,7 @@ def create_server(
                         max_tokens=int(body.get("max_tokens", 128)),
                         temperature=float(body.get("temperature", 0.2)),
                         stop=body.get("stop"),
+                        is_alive=self._peer_alive,
                     )
                     stats = res.get("stats") or {}
                     self._send_json(200, {
@@ -3817,7 +4321,7 @@ def create_server(
                         "ugen300_stats": stats,
                     })
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/vision/infer":
@@ -3861,7 +4365,7 @@ def create_server(
                     self._send_json(200, {"object": "list", "model": "siglip2-b-32-256",
                                           "mode": mode, "dim": res.get("dim", 768), "data": data})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/vlm/analyze":
@@ -3892,7 +4396,7 @@ def create_server(
                     # worker-level typed errors (e.g. "no VLM resident") -> 409, not a crash
                     self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/vlm/followup":
@@ -3911,7 +4415,7 @@ def create_server(
                 except RuntimeError as e:
                     self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/embeddings":
@@ -3936,10 +4440,12 @@ def create_server(
                         data = [{"object": "embedding", "index": i, "embedding": v} for i, v in enumerate(vecs)]
                     self._send_json(200, {"object": "list", "model": body.get("model", "ugen300-embed"), "data": data})
                 except Exception as e:  # noqa: BLE001
-                    self._send_json(500, {"error": str(e)})
+                    self._send_json(*_error_response(e))
                 return
 
             if self.path == "/v1/swap":
+                if not self._require_admin():
+                    return
                 if not body.get("model"):
                     self._send_json(400, {"ok": False, "error": {"message": "'model' is required", "type": "invalid_request_error"}})
                     return
@@ -3956,6 +4462,8 @@ def create_server(
                 return
 
             if self.path == "/v1/abort":
+                if not self._require_admin():
+                    return
                 # N2 barge-in: abort the in-flight generation (fire-and-forget; the
                 # interrupted SSE stream ends with finish_reason "aborted")
                 accepted = sup.abort()
@@ -3963,6 +4471,8 @@ def create_server(
                 return
 
             if self.path == "/v1/clock":
+                if not self._require_admin():
+                    return
                 # S-01: route through the worker (which owns bench/.LOCK & _ctrl), never open a 2nd VDevice here!
                 try:
                     mhz = int(body.get("mhz", 600))
@@ -3981,32 +4491,53 @@ def create_server(
                     msg, param = v_err
                     self._send_json(400, {"error": {"message": msg, "type": "invalid_request_error", "param": param}})
                     return
-                stream = bool(body.get("stream", False))
+                stream = bool(body.get("stream") or False)
                 rf = body.get("response_format") or {}
-                json_mode = isinstance(rf, dict) and rf.get("type") == "json_object"
+                rf_type = str(rf.get("type", "text")) if isinstance(rf, dict) else "text"
+                json_mode = rf_type in ("json_object", "json_schema")
+                # 8-F03: a JSON schema is honoured through the keys it requires (generate_json retry path)
+                required_keys = rf.get("required_keys") if isinstance(rf, dict) and isinstance(rf.get("required_keys"), list) else None
+                if rf_type == "json_schema" and not required_keys:
+                    schema = (rf.get("json_schema") or {}).get("schema") if isinstance(rf.get("json_schema"), dict) else {}
+                    _req_keys = schema.get("required")  # 8-C03: a malformed `required` is a 400, never a 500
+                    if _req_keys is not None and not isinstance(_req_keys, list):
+                        self._send_json(400, {"error": {"message": "response_format.json_schema.schema.required must be a list of strings",
+                                                        "type": "invalid_request_error", "param": "response_format"}})
+                        return
+                    required_keys = [str(k) for k in _req_keys] if _req_keys else None
                 stop = body.get("stop")
                 if isinstance(stop, str):
                     stop = [stop] if stop else []
                 enable_thinking = body.get("enable_thinking")
+                if isinstance(enable_thinking, str):
+                    enable_thinking = enable_thinking in ("yes", "true", "auto")
                 if enable_thinking is None and body.get("reasoning_effort") == "none":
                     enable_thinking = False
+                tools = body.get("tools")
+                if body.get("tool_choice") == "none":
+                    tools = None  # 8-C09: the client asked for plain text
+                max_tokens = body.get("max_tokens")
+                if max_tokens is None:
+                    max_tokens = body.get("max_completion_tokens")  # 8-F01: the current OpenAI name
+                temp = body.get("temperature")
                 req = {
                     "model": body.get("model"),
                     "messages": body.get("messages", []),
-                    "max_tokens": int(body.get("max_tokens", 256)),
-                    "temperature": float(body.get("temperature", 0.2)),
+                    "max_tokens": int(max_tokens or 256),
+                    "temperature": float(temp) if temp is not None else 0.2,
                     "top_p": body.get("top_p"),
                     "top_k": body.get("top_k"),
-                    "frequency_penalty": body.get("frequency_penalty"),
+                    "frequency_penalty": body.get("frequency_penalty") or None,  # 0 = disabled (8-R05)
                     "prefix_messages": body.get("prefix_messages"),
                     "stop": stop,
                     "seed": body.get("seed"),
-                    "tools": body.get("tools"),
+                    "tools": tools,
                     "enable_thinking": enable_thinking,
                     "json_mode": json_mode,
                     "prefill_json": bool(rf.get("prefill", True)) if isinstance(rf, dict) else False,
-                    "required_keys": rf.get("required_keys") if isinstance(rf, dict) else None,
+                    "required_keys": required_keys,
                 }
+                include_usage = bool((body.get("stream_options") or {}).get("include_usage")) if isinstance(body.get("stream_options"), dict) else False
                 cid = f"chatcmpl-{uuid.uuid4().hex[:12]}"
                 created = int(time.time())
                 model_id = body.get("model") or sup.active_model or "ugen300"
@@ -4056,28 +4587,21 @@ def create_server(
                                     self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
                                     self.wfile.flush()
                                 elif ev.get("event") == "error":
-                                    emsg = str(ev.get("error") or "")
-                                    epayload: dict[str, Any] = {"message": emsg, "type": "invalid_request_error" if "exceeds context window" in emsg else "server_error"}
-                                    if "exceeds context window" in emsg:
-                                        epayload["code"] = "context_length_exceeded"
-                                    self.wfile.write(f"data: {json.dumps({'error': epayload})}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                                    self.wfile.flush()
+                                    self._sse_write(_sse_error_body(ev.get("error")))
+                                    self._sse_write(None)  # [DONE]
                         except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                             pass
+                        except Exception as sse_err:  # noqa: BLE001 — 7-N01: never leave a 200 body empty
+                            try:
+                                self._sse_write(_sse_error_body(str(sse_err)))
+                                self._sse_write(None)
+                            except OSError:
+                                pass
                         return
                     try:
                         res = _vision_chat_answer(sup, body, question, image_b64)
-                    except ModelNotFoundError as e:
-                        self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
-                        return
-                    except RuntimeError as e:
-                        if "no VLM resident" in str(e):
-                            self._send_json(409, {"error": {"message": str(e), "type": "invalid_request_error", "code": "wrong_engine_resident"}})
-                        else:
-                            self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error"}})
-                        return
                     except Exception as e:  # noqa: BLE001
-                        self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                        self._send_json(*_error_response(e))
                         return
                     answer = str(res.get("answer", ""))
                     finish = str(res.get("finish_reason", "stop"))
@@ -4108,38 +4632,51 @@ def create_server(
                         self.close_connection = True
                         finish_reason = None
                         stats: dict[str, Any] = {}
+                        # 8-F04: with tools the text is buffered and re-emitted as delta.tool_calls
+                        buffer_tools = bool(req.get("tools"))
+                        buffered: list[str] = []
+
+                        def _chunk(delta: dict[str, Any], finish: Optional[str] = None) -> None:
+                            pkt = {"id": cid, "object": "chat.completion.chunk", "created": created, "model": model_id,
+                                   "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+                            self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                            self.wfile.flush()
+
                         try:
-                            for ev in sup.chat_stream(req):
-                                if ev.get("event") == "chunk":
-                                    key = "reasoning_content" if ev.get("kind") == "reasoning" else "content"
-                                    pkt = {
-                                        "id": cid,
-                                        "object": "chat.completion.chunk",
-                                        "created": created,
-                                        "model": model_id,
-                                        "choices": [{"index": 0, "delta": {key: ev["delta"]}, "finish_reason": None}],
-                                    }
-                                    self.wfile.write(f"data: {json.dumps(pkt, ensure_ascii=False)}\n\n".encode("utf-8"))
+                            for ev in sup.chat_stream(req, is_alive=self._peer_alive):
+                                evn = ev.get("event")
+                                if evn in ("queued", "started"):  # 8-O09: SSE comment, ignored by clients, visible on the wire
+                                    self.wfile.write(f": {evn}\n\n".encode("utf-8"))
                                     self.wfile.flush()
-                                elif ev.get("event") == "done":
+                                elif evn == "chunk":
+                                    key = "reasoning_content" if ev.get("kind") == "reasoning" else "content"
+                                    if buffer_tools and key == "content":
+                                        buffered.append(ev["delta"])
+                                    else:
+                                        _chunk({key: ev["delta"]})
+                                elif evn == "done":
                                     stats = ev.get("stats", {})
                                     finish_reason = stats.get("finish_reason", "stop")
-                                    end_pkt = {
-                                        "id": cid,
-                                        "object": "chat.completion.chunk",
-                                        "created": created,
-                                        "model": model_id,
-                                        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
-                                    }
-                                    self.wfile.write(f"data: {json.dumps(end_pkt)}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                                    self.wfile.flush()
-                                elif ev.get("event") == "error":
-                                    emsg = str(ev.get("error") or "")
-                                    epayload: dict[str, Any] = {"message": emsg, "type": "invalid_request_error" if "exceeds context window" in emsg else "server_error"}
-                                    if "exceeds context window" in emsg:
-                                        epayload["code"] = "context_length_exceeded"
-                                    self.wfile.write(f"data: {json.dumps({'error': epayload})}\n\ndata: [DONE]\n\n".encode("utf-8"))
-                                    self.wfile.flush()
+                                    if buffer_tools:
+                                        from .llm import parse_tool_call
+                                        hit = parse_tool_call(_clean_text("".join(buffered)), allowed_names=_tool_names(req.get("tools")))
+                                        if hit:
+                                            tc, prose = hit
+                                            args = tc["arguments"] if isinstance(tc["arguments"], str) else json.dumps(tc["arguments"], ensure_ascii=False)
+                                            _chunk({"role": "assistant", "content": prose or None})
+                                            _chunk({"tool_calls": [{"index": 0, "id": f"call_{uuid.uuid4().hex[:8]}", "type": "function",
+                                                                    "function": {"name": tc["name"], "arguments": args}}]})
+                                            finish_reason = "tool_calls"
+                                        else:
+                                            _chunk({"role": "assistant", "content": _clean_text("".join(buffered))})
+                                    _chunk({}, finish_reason)
+                                    if include_usage:  # 8-F02
+                                        self.wfile.write(f"data: {json.dumps({'id': cid, 'object': 'chat.completion.chunk', 'created': created, 'model': model_id, 'choices': [], 'usage': _usage(stats)})}\n\n".encode("utf-8"))
+                                        self.wfile.flush()
+                                    self._sse_write(None)
+                                elif evn == "error":
+                                    self._sse_write(_sse_error_body(ev.get("error")))
+                                    self._sse_write(None)
                         except (BrokenPipeError, ConnectionResetError, TimeoutError, OSError):
                             pass
                         except Exception as sse_err:  # noqa: BLE001
@@ -4157,7 +4694,7 @@ def create_server(
                     reasoning_parts: list[str] = []
                     stats = {}
                     err: Optional[str] = None
-                    for ev in sup.chat_stream(req):
+                    for ev in sup.chat_stream(req, is_alive=self._peer_alive):
                         if ev.get("event") == "chunk":
                             if ev.get("kind") == "reasoning":
                                 reasoning_parts.append(ev["delta"])
@@ -4176,39 +4713,24 @@ def create_server(
                     content_clean = _clean_text("".join(parts))
                     msg_out: dict[str, Any] = {"role": "assistant", "content": content_clean}
                     finish_reason = stats.get("finish_reason", "stop")
-                    # D-02/6-C15: parse Qwen, plain JSON, and Llama tool call formats into OpenAI message.tool_calls
+                    # D-02/6-C15/8-C09: one parser for Llama <|python_tag|>, Qwen and Qwen3 tool-call formats
                     if req.get("tools"):
-                        from .llm import parse_qwen_tool_call
-                        tc = parse_qwen_tool_call(content_clean)
-                        if not (tc and isinstance(tc, dict) and tc.get("name")):
-                            try:
-                                cand = json.loads(content_clean)
-                                if isinstance(cand, dict) and cand.get("name"):
-                                    if "arguments" in cand:
-                                        tc = cand
-                                    elif "parameters" in cand:
-                                        tc = {"name": cand["name"], "arguments": cand["parameters"]}
-                            except Exception:  # noqa: BLE001
-                                tc = None
-                        if tc and isinstance(tc, dict) and tc.get("name"):
-                            msg_out["content"] = None
+                        from .llm import parse_tool_call
+
+                        hit = parse_tool_call(content_clean, allowed_names=_tool_names(req.get("tools")))
+                        if hit:
+                            tc, prose = hit
+                            args = tc["arguments"] if isinstance(tc["arguments"], str) else json.dumps(tc["arguments"], ensure_ascii=False)
+                            msg_out["content"] = prose or None  # 8-C09: keep legit assistant text around the call
                             msg_out["tool_calls"] = [{
                                 "id": f"call_{uuid.uuid4().hex[:8]}",
                                 "type": "function",
-                                "function": {
-                                    "name": str(tc["name"]),
-                                    "arguments": json.dumps(tc.get("arguments", {}), ensure_ascii=False),
-                                },
+                                "function": {"name": tc["name"], "arguments": args},
                             }]
                             finish_reason = "tool_calls"
                     if reasoning_parts:
                         msg_out["reasoning_content"] = _clean_text("".join(reasoning_parts))
-                    out_tokens = int(stats.get("output_tokens") or 0)
-                    ctx_tokens = stats.get("context_tokens")
-                    usage = {"completion_tokens": out_tokens}
-                    if isinstance(ctx_tokens, int):
-                        usage["total_tokens"] = ctx_tokens
-                        usage["prompt_tokens"] = max(0, ctx_tokens - out_tokens)
+                    usage = _usage(stats)
                     self._send_json(
                         200,
                         {
@@ -4227,17 +4749,8 @@ def create_server(
                         },
                     )
                     return
-                except ModelNotFoundError as e:
-                    self._send_json(404, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model", "code": "model_not_found"}})
-                    return
-                except ValueError as e:
-                    self._send_json(400, {"error": {"message": str(e), "type": "invalid_request_error", "param": "model"}})
-                    return
-                except WorkerTimeout as e:
-                    self._send_json(504, {"error": {"message": str(e), "type": "server_error", "code": "generation_timeout"}})
-                    return
-                except RuntimeError as e:
-                    self._send_json(500, {"error": {"message": str(e), "type": "server_error"}})
+                except Exception as e:  # noqa: BLE001 — 7-C09/8-C11: one error mapper for the whole route
+                    self._send_json(*_error_response(e))
                     return
 
             self._send_json(404, {"error": "not found"})
@@ -4294,11 +4807,25 @@ def main() -> None:
                     help="zero-copy payload arena size in MB (0 disables; UGEN_IPC_SHM=0 too)")
     ap.add_argument("--certfile", help="optional TLS certificate PEM path (D-09 HTTPS)")
     ap.add_argument("--keyfile", help="optional TLS private key PEM path (D-09 HTTPS)")
-    ap.add_argument("--config", help="optional JSON config file supplying defaults (D-09)")
+    ap.add_argument("--config", help="optional JSON config file supplying defaults (D-09; allowlisted keys)")
+    ap.add_argument("--admin-key", help="optional key for /v1/swap, /v1/clock, /v1/abort (8-F05; UGEN_ADMIN_KEY)")
+    ap.add_argument("--max-connections", type=int, default=128, help="max simultaneous HTTP connections (8-F04)")
     a = ap.parse_args()
 
     if a.config:
+        # 8-F06: allowlist — a config file must never switch the internal worker modes, the bind host
+        # beyond what the operator typed, or the TLS material
+        allowed = {
+            "port", "model", "kv-dir", "embed-hef", "embed-tables", "embed-tokenizer", "api-key", "admin-key",
+            "cors-origin", "lora", "stt-backend", "stt-model", "stt-pipeline", "ipc-arena-mb",
+            "certfile", "keyfile",
+        }
         cfg = json.loads(Path(a.config).read_text(encoding="utf-8"))
+        if not isinstance(cfg, dict):
+            raise SystemExit("--config file must contain a JSON object")
+        rejected = sorted(set(cfg) - allowed)
+        if rejected:
+            raise SystemExit(f"--config: keys not allowed: {', '.join(rejected)} (allowed: {', '.join(sorted(allowed))})")
         for k, v in cfg.items():
             attr = k.replace("-", "_")
             if hasattr(a, attr) and getattr(a, attr) in (None, "", ap.get_default(attr)):
@@ -4323,6 +4850,14 @@ def main() -> None:
         )
         return
 
+    # 8-F07: a bad/missing certificate must abort BEFORE the worker (and the NPU) is started
+    tls_ctx = None
+    if a.certfile:
+        import ssl
+
+        tls_ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls_ctx.load_cert_chain(certfile=a.certfile, keyfile=a.keyfile)
+
     server, sup = create_server(
         host=a.host,
         port=a.port,
@@ -4338,13 +4873,12 @@ def main() -> None:
         stt_model=a.stt_model,
         stt_pipeline=a.stt_pipeline,
         ipc_arena_mb=a.ipc_arena_mb,
+        admin_key=a.admin_key or os.environ.get("UGEN_ADMIN_KEY") or None,
+        max_connections=a.max_connections,
     )
     scheme = "http"
-    if a.certfile:
-        import ssl
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(certfile=a.certfile, keyfile=a.keyfile)
-        server.socket = ctx.wrap_socket(server.socket, server_side=True)
+    if tls_ctx is not None:
+        server.socket = tls_ctx.wrap_socket(server.socket, server_side=True)
         scheme = "https"
     print(f"[ugen300] OpenAI API + Web UI listening on {scheme}://{a.host}:{a.port} (active={sup.active_model})", flush=True)
 

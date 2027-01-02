@@ -17,7 +17,7 @@
 >
 > Références d'installation (déjà faites lors de la campagne du 19/12/2026, à revérifier) :
 > [UBUNTU.md](UBUNTU.md) · [HAILORT-5.5.0-UPGRADE.md](HAILORT-5.5.0-UPGRADE.md).
-> État courant du projet : [`UGEN300-AUDIT-6.md`](UGEN300-AUDIT-6.md) (archive historique `REMAINING_WORKSTREAMS.md` supprimée après clôture).
+> État courant du projet (source de vérité unique) : **[`docs/STATUS.md`](STATUS.md)** (archives d'audits : [`UGEN300-AUDIT-5.md`](UGEN300-AUDIT-5.md), [`UGEN300-AUDIT-6.md`](UGEN300-AUDIT-6.md), [`UGEN300-AUDIT-7.md`](UGEN300-AUDIT-7.md), [`UGEN300-AUDIT-8.md`](UGEN300-AUDIT-8.md)).
 
 ---
 

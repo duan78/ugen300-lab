@@ -21,8 +21,9 @@ class TestAudit6Fixes(unittest.TestCase):
         # Generic HailoRTException with no status_code must NOT kill the worker
         HailoRTException = type("HailoRTException", (Exception,), {"__module__": "hailo_platform.pyhailort"})
         self.assertFalse(server._is_hailo_fatal(HailoRTException("tools must be a list of dicts")))
-        # Non-fatal status codes (argument / not-found / invalid HEF)
-        for sc in (2, 4, 6, 79, 91, 92, 94, 95):
+        # Non-fatal status codes (argument / not-found / invalid HEF). 8-C12: 4 (NOT_IMPLEMENTED)
+        # and 6 (INVALID_OPERATION, kills the LLM object) moved to the respawn set.
+        for sc in (2, 79, 91, 92, 94, 95):
             self.assertFalse(server._is_hailo_fatal(_FakeHailoErr("bad arg", status_code=sc)), f"sc={sc}")
         # Fatal hardware/communication status codes
         for sc in (62, 71, 74, 77, 81, 96, 97, 98):

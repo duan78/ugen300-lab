@@ -1058,7 +1058,7 @@ class TestImageUrlChat(unittest.TestCase):
             self.assertEqual(code, 200)
             self.assertIn("Image analyzed", d["choices"][0]["message"]["content"])
             self.assertEqual(sup.active_engine_type if hasattr(sup, "active_engine_type")
-                             else sup.telemetry().get("engine_type"), None)  # shape free
+                             else sup.telemetry().get("engine_type"), "vlm")  # 8-C02: engine_type reported live
         finally:
             sup.shutdown()
             server.shutdown()

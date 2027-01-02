@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # post_soak_chain.sh - E4/E5/E6/V5-server chains, run after the M4 soak releases the module.
-# Sequential (one owner of the module at a time). Logs to /c/Users/Arnaud/AppData/Local/Temp/ugen_audit/post_soak.log
+# Sequential (one owner of the module at a time). Logs to ${TMP:-/tmp}/ugen_audit/post_soak.log
+# (override the work dir with UGEN_AUDIT_TMP). 8-N06: repo root derived from ${BASH_SOURCE[0]}.
 set -u
-cd /c/Users/Arnaud/Desktop/ugen300
-T=/c/Users/Arnaud/AppData/Local/Temp/ugen_audit
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+T="${UGEN_AUDIT_TMP:-${TMP:-/tmp}/ugen_audit}"
+mkdir -p "$T"
 P=".venv/Scripts/python.exe"
 
 log() { echo "[$(date +%H:%M:%S)] $*" | tee -a "$T/post_soak.log"; }
@@ -18,9 +21,9 @@ while powershell -NoProfile -Command "if (Get-CimInstance Win32_Process | Where-
 done
 sleep 5
 
-srv_up() { # wait for /health on $1
+srv_up() { # wait for /health on $1 (-f: a 5xx body is NOT a healthy server)
   for i in $(seq 1 60); do
-    if curl -s -o /dev/null -m 3 "http://127.0.0.1:$1/health"; then return 0; fi
+    if curl -sf -o /dev/null -m 3 "http://127.0.0.1:$1/health"; then return 0; fi
     sleep 2
   done
   return 1

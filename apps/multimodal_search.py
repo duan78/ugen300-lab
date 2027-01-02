@@ -12,18 +12,25 @@ Modes:
   --validate    : run the built-in query set against bench/assets and report top-1/top-5.
   --head host   : apply text final_layer_norm + head host-side (variant for tower-interface
                   probing; default keeps the raw HEF output).
+  --server URL  : use the HTTP API of a running `ugen300 serve` (which owns the VDevice)
+                  instead of opening one here (8-N06): /v1/multimodal/embed for both towers
+                  (mode=image via image_b64, mode=text via input). --head is ignored.
 
 Usage:
   python apps/multimodal_search.py --index
   python apps/multimodal_search.py --query "a house"
+  python apps/multimodal_search.py --query "a house" --tag linux
   python apps/multimodal_search.py --validate
+  python apps/multimodal_search.py --query "a house" --server http://127.0.0.1:8499
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -63,6 +70,8 @@ class MultimodalSearch:
 
         self.device = device or get_device()
         self.head_mode = head
+        # True -> this process opened the VDevice and must exit via ugen300.device.exit_now.
+        self.owns_device = True
         z = np.load(TABLES)
         self._tok_emb = z["token_embeddings"].astype(np.float32)
         self._pos_emb = z["position_embeddings"].astype(np.float32)
@@ -174,6 +183,57 @@ class MultimodalSearch:
         return v
 
 
+class ServerMultimodalSearch:
+    """8-N06: --server mode — SigLIP-2 embeddings via the HTTP API of a running
+    `ugen300 serve` (which owns the VDevice), urllib only: no hailo_platform import and no
+    VDevice in this process, so the app can run while the server holds the module.
+
+    Routes used (both exist server-side): POST /v1/multimodal/embed with mode=image +
+    image_b64, or mode=text + input=[text]. The server returns L2-normalized vectors, as
+    the SDK path does. Note: --head host (local final_layer_norm+head) has no server route,
+    so embed_text_post falls back to the server text embedding.
+    """
+
+    owns_device = False
+
+    def __init__(self, base_url: str, api_key: str = "") -> None:
+        self.base_url = base_url.rstrip("/")
+        self.api_key = api_key or os.environ.get("UGEN_API_KEY", "")
+        self.head_mode = "server"
+        self.mock = False
+
+    def _post_json(self, path: str, payload: dict, timeout: float = 300.0) -> dict:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        req = urllib.request.Request(self.base_url + path, data=json.dumps(payload).encode("utf-8"),
+                                     headers=headers, method="POST")
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+
+    def embed_text(self, query: str) -> np.ndarray:
+        res = self._post_json("/v1/multimodal/embed", {"mode": "text", "input": [query]})
+        return _l2(np.asarray(res["data"][0]["embedding"], dtype=np.float32))
+
+    # the host head variant is a local computation; the server text embedding is the raw-HEF
+    # equivalent, so --head host degenerates to it in --server mode
+    embed_text_post = embed_text
+
+    def embed_image(self, img_path: Path) -> np.ndarray:
+        import base64
+
+        b64 = base64.b64encode(Path(img_path).read_bytes()).decode("ascii")
+        res = self._post_json("/v1/multimodal/embed", {"mode": "image", "image_b64": b64})
+        return _l2(np.asarray(res["data"][0]["embedding"], dtype=np.float32))
+
+
+def _finish(ms) -> None:
+    """Exit skipping HailoRT destructors — only when THIS process opened the VDevice."""
+    if getattr(ms, "owns_device", False) and not ms.mock:
+        from ugen300.device import exit_now
+        exit_now(0)
+
+
 def _out(name: str, tag: str) -> Path:
     """bench/results/<name>[_<tag>].<ext> (tag from --tag, e.g. linux)."""
     stem, dot, ext = name.partition(".")
@@ -227,14 +287,21 @@ def main() -> None:
                          "does not overwrite the Windows campaign files")
     ap.add_argument("--head", default="npu", choices=["npu", "host"],
                     help="apply text final_layer_norm+head host-side instead of raw HEF output")
+    ap.add_argument("--server", metavar="URL", default="",
+                    help="use the HTTP API of a running `ugen300 serve` (e.g. "
+                         "http://127.0.0.1:8499) instead of opening the VDevice in this "
+                         "process; --index/--query/--validate go through /v1/multimodal/embed")
+    ap.add_argument("--api-key", default="",
+                    help="API key for --server (env UGEN_API_KEY)")
     a = ap.parse_args()
 
-    ms = MultimodalSearch(head=a.head)
-    from ugen300.device import exit_now
+    if a.server:
+        ms = ServerMultimodalSearch(a.server, a.api_key)
+    else:
+        ms = MultimodalSearch(head=a.head)
     if a.index:
         build_index(ms, a.tag)
-        if not ms.mock:
-            exit_now(0)
+        _finish(ms)
         return
     if a.validate:
         files, vecs = load_index(ms, a.tag)
@@ -256,16 +323,14 @@ def main() -> None:
         out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
         print(f"[msearch] saved {out_path} "
               f"(top1={out['top1_recall']} top5={out['top5_recall']})", flush=True)
-        if not ms.mock:
-            exit_now(0)
+        _finish(ms)
         return
     if a.query:
-        files, vecs = load_index(ms)
+        files, vecs = load_index(ms, a.tag)
         q = ms.embed_text_post(a.query) if a.head == "host" else ms.embed_text(a.query)
         for f, c in rank(files, vecs, q, top_k=a.top_k):
             print(f"{c:8.4f}  {f}")
-        if not ms.mock:
-            exit_now(0)
+        _finish(ms)
         return
     ap.error("one of --index / --query / --validate is required")
 

@@ -12,8 +12,12 @@
   <img src="https://img.shields.io/badge/HailoRT-5.5.0_(rebuilt_binding)-8A2BE2" alt="HailoRT 5.5.0 rebuilt"/>
   <img src="https://img.shields.io/badge/edge-AI_on_USB_2.5W-8A2BE2" alt="bus-powered"/>
   <img src="https://img.shields.io/badge/bench-510_JSON_results-orange" alt="510 results"/>
-  <img src="https://img.shields.io/badge/tests-214_passing-green" alt="214 tests"/>
+  <img src="https://img.shields.io/badge/tests-325_passing-green" alt="325 tests"/>
 </p>
+
+<p align="center"><sub>
+Current status, canonical counts &amp; active backlog: <a href="docs/STATUS.md"><b><code>docs/STATUS.md</code></b></a> ·
+</sub></p>
 
 <p align="center"><sub>
 <b>Why not stock Hailo?</b> Stock stops at raw HEFs and a basic LLM wrapper — with frozen GIL transfers, 387 MB RAM spikes on KV load, no <code>abort()</code>, per-frame DMA allocations, and silent native crashes. <b>ugen300-lab</b> fixes the binding itself, eliminates PyTorch from every hot path, and ships measured, reproducible speedups.
@@ -41,7 +45,7 @@ This repo ships **a custom-rebuilt `pyhailort 5.5.0` binding, a production OpenA
 | **OCR invoice** | **`246 ms` warm** — full-canvas v6 detection, **`×8.7`** vs sync-FLOAT32 | `ocr_full_det.json` |
 | **Multimodal text→image search (SigLIP-2)** | Both towers on NPU: **top-1 `100 %` / top-5 `100 %`**, zero PyTorch | `siglip2_multimodal_search.json` |
 | **12 min mixed-load endurance (LLM + Vision + STT)** | **459 requests, 0 errors, 0 disconnects, 600 MHz constant, 41.6 °C flat** | `thermal_endurance_600mhz.json` |
-| **CI & stability** | **`214/214` unit tests passing** (`skipped=2`, `MOCKUGEN=1`), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`** | `tests/` · `validate_rebuilt_wheel.py` |
+| **CI & stability** | **`325/325` unit tests passing** (`skipped=2`, `MOCKUGEN=1`), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`** | `tests/` · `validate_rebuilt_wheel.py` · [`docs/STATUS.md`](docs/STATUS.md) |
 
 > Everything below was **measured on the module itself** unless marked **[H] host-only**.
 
@@ -63,7 +67,7 @@ Stock Hailo gives you the driver/runtime (HailoRT), a model zoo of precompiled H
 | **OCR pipeline** | sync FLOAT32: `2 132 ms`/invoice | async + native UINT8 I/O: `967 ms`; **full-canvas v6 det: `246 ms` warm (`×4.0` vs tiled, 24 vs 17 regions)** | **×8.7 total** | `ocr_async_unlock.json` · `ocr_full_det.json` |
 | **KV context save / load** | stock binding: `720 ms` / `923 ms` **with the interpreter frozen** and a `list(blob)` conversion peaking at **387 MB** for a 48 MB blob | rebuilt binding (`py::buffer` + GIL released + `py::bytes`): **`304–352 ms` / `296–313 ms`**, interpreter free, RAM spike gone; KV hits **`−655 ms`** end-to-end | **−58 %/−68 %** | `gil_genai.json` · `kv_deferred_build.json` |
 | **Repeated system-prompt TTFT** | full re-prefill every request (`695 ms` TTFT) | **recalibrated auto-prefix** (**`450 / 600 / 600`** chars after G3+G1): TTFT **`340 ms` (`2.04×`)**; **deferred snapshot build** between requests: 2nd sighting **`−2.0 s`**, `UGEN_KV_DEFER=0` restores legacy | **×2.04 TTFT, −2.0 s** | `auto_prefix_kv.json` · `auto_prefix_kv_calibration.json` |
-| **KV snapshot reload (long context)** | cold prefill: Qwen3-4B `19.90 s`, Llama-1B `4.69 s` | save/load_context + zlib disk store + the fast binding: **`5.38 s` / `1.49 s`** | **×3.2–3.7** | `kv_snapshot_llama32_1b.json` |
+| **KV snapshot reload (long context)** | cold prefill: Qwen3-4B `19.90 s`, Llama-1B `4.69 s` | save/load_context + `KVCacheStore` (RAM + optional disk store / mmap) + the fast binding: **`5.38 s` / `1.49 s`** | **×3.2–3.7** | `kv_snapshot_llama32_1b.json` |
 | **Image upscale (SPANF ×4, HTTP e2e)** | PNG base64 response: `262.6 ms`, 5.07 MB | `out_format=jpeg`: **`153.1 ms`, 0.74 MB** (NPU infer itself: 109.6 ms) | **×1.7 e2e, −85 % payload** | `upscale_http.json` |
 | **VLM follow-up question** | re-encode the image every turn (`1 463 ms` TTFT) | hot-image KV reuse: **`627 ms`** | **×2.35** | `vlm_embeddings_cache.json` |
 | **Vision hot loop** | sync API: yolov8s `52.9 fps`, squeezenet `570 fps` | async16 + pooled bindings: **`163.2 fps` / `1 358 fps`** | **×2.4–4.5** | `unlock_clock_sweep.json` · `async_pipeline.json` |
@@ -101,7 +105,7 @@ clean venv (`_dl/hailort-550/testvenv`) before touching `.venv`:
 
 | Capability | Stock | **`ugen300`** |
 |---|---|---|
-| OpenAI-compatible server | none (hailo-ollama = generate only, zero duration metrics in 0.5.1) | HTTP/1.1 keep-alive + live multiplexed `/v1/telemetry`: `/v1/chat/completions` (+stream, `top_p`/`top_k`/`frequency_penalty`, tools, seed, JSON mode, `enable_thinking`, real SSE `VLMEngine.stream()` + `videos_b64`), `/v1/embeddings`, `/v1/multimodal/embed` (SigLIP-2 768-D), `/v1/rerank`, `/v1/audio/transcriptions` & `/v1/audio/translations` (`npu-genai` `Whisper-{Tiny..Medium}.hef`, `SRT`/`VTT`/`verbose_json`), `/v1/vision/infer` (raw `image/*` upload, 11 tasks, OCR v6 det+rec + deskew, presets `denoise`/`lowlight`/`upscale_x2`/`upscale_x4`), `GET /v1/vision/tasks`, `/v1/vlm/analyze` + `/v1/vlm/followup` (multi-image KV cache), `/v1/clock`, `/v1/ws/live` (binary `opcode=2`, VLM/embed/rerank/multimodal/STT), Web UI (`<think>`, image upload, NNC clock) |
+| OpenAI-compatible server | none (hailo-ollama = generate only, zero duration metrics in 0.5.1) | HTTP/1.1 keep-alive + live multiplexed `/v1/telemetry`: `/v1/chat/completions` (+stream, `top_p`/`top_k`/`frequency_penalty`, tools, seed, JSON mode, `enable_thinking`, real SSE `VLMEngine.stream()`), `/v1/completions`, `/v1/tokenize`, `/v1/embeddings`, `/v1/multimodal/embed` (SigLIP-2 768-D), `/v1/rerank`, `/v1/audio/transcriptions` & `/v1/audio/translations` (`npu-genai` `Whisper-{Tiny..Medium}.hef`, `npu-ct2`/`npu-turbo-ct2`, `SRT`/`VTT`/`verbose_json`), `/v1/vision/infer` (raw `image/*` upload, 11 tasks, OCR v6 det+rec + CTC, presets `denoise`/`lowlight`/`upscale_x2`/`upscale_x4`), `GET /v1/vision/tasks`, `/v1/vlm/analyze` + `/v1/vlm/followup` (multi-image KV cache), `/v1/clock`, `/v1/swap`, `/v1/abort`, `/metrics`, `/v1/ws/live` (binary `opcode=2`, VLM/embed/rerank/multimodal/STT), Web UI (`<think>`, image upload, NNC clock) — see [API & CLI reference](#api--cli-reference) & [`docs/STATUS.md`](docs/STATUS.md) |
 | Zero-copy host↔worker IPC | base64 JSON (25 MB payload ≈ 210 ms) | single-writer shared-memory arena: **`4.0 ms` (−98 %)**; flattened-buffer `put()` (×7.2 on a 4K frame) + `get_array()` zero-copy views, single-release ownership, attach-side `resource_tracker` fix (`ipc.py`) |
 | Text→image search | none | `ugen300.multimodal.SigLIP2Embedder` (both towers on NPU, `dma_array` + AVX2 `quantize_f32_to_u16`): image 64.4 fps, text 29 ms/query, **top-1 100 %** (`siglip2_multimodal_search.json`) |
 | Native HailoRT semantics exposed | undocumented/unusable from stock tools | on-device stop tokens, `finish_reason` from `generation_status`, `usage` from context size, NNC clock knob (300/450/600 MHz — 600 is the stock **ceiling**, firmware rejects 610–3000 MHz) |
@@ -124,7 +128,7 @@ clean venv (`_dl/hailort-550/testvenv`) before touching `.venv`:
 | Host RAM bloat | PyTorch/transformers resident in every path | **zero-PyTorch hot paths** (STT, embeddings, rerank, multimodal search, voice QA — `torch` absent from `sys.modules`, asserted) |
 | Planted/shadowed modules in the CWD | workers inherit `sys.path[0]` → a stray `json.py` **is imported** (verified) | every child spawns with **`-P` + explicit PYTHONPATH**; the planted-module witness is no longer imported |
 | Wrong KV prefix poisons answers | continuing on a dirty context diverges (5/6 in the needle test) | correctness guard: resident prefix reused only while the device context starts exactly at it; deferred snapshot build runs **between requests** with an inline fallback, `UGEN_KV_DEFER=0` restores legacy |
-| Test coverage | none | **214 unit tests** (`skipped=2`, `MOCKUGEN=1`, hardware-free, Win+Linux), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked by `bench/check_readme_numbers.py` |
+| Test coverage | none | **325 unit tests** (`skipped=2`, `MOCKUGEN=1`, hardware-free, Win+Linux), **14/14** rebuilt-wheel checks, **0 `ResourceWarning`**, **0 `BufferError`**, README & status numbers auto-checked by `bench/check_readme_numbers.py` |
 
 ### 5. Head-to-head: `ugen300 serve` vs `hailo-ollama 0.5.1` (same module, same HEFs)
 
@@ -190,6 +194,59 @@ Worker internals: KV deferred snapshot build (background, `UGEN_KV_DEFER=0` = le
 prefix reuse, incremental prefill on exact extensions, hot-image VLM reuse, lazy reranker preload
 (`UGEN_PRELOAD_RERANK`).
 
+## API & CLI reference
+
+Full single-page reference & current state: **[`docs/STATUS.md`](docs/STATUS.md)**.
+
+### HTTP & WebSocket routes
+
+| Method | Route | Summary |
+|---|---|---|
+| `GET` | `/` (`/index.html`) | Built-in Web UI (chat, image upload, live telemetry, NNC clock, `<think>` view) |
+| `GET` | `/health` | Liveness & worker health (`status`, `worker_alive`, `recover_count`) |
+| `GET` | `/metrics` | Prometheus metrics (`ugen300_queue_depth`, `ugen300_busy`, request counters) |
+| `GET` | `/v1/models` | OpenAI-compatible model catalog listing |
+| `GET` | `/v1/telemetry` | Live SoC telemetry (temp, NNC clock, DRAM, NPU util, `busy`, `inflight`, `queue_depth`, `worker_alive`) |
+| `GET` | `/v1/kv/stats` | KV-cache store statistics (RAM hits/misses/bytes, disk entries) |
+| `GET` | `/v1/vision/tasks` | Catalog of the 11 `/v1/vision/infer` tasks and restore/upscale presets |
+| `WS` | `/v1/ws/live` | RFC 6455 WebSocket (binary `opcode=2`; alternating `chat`/`vlm`/`vision`/`embed`/`rerank`/`multimodal`/`stt`/`abort`) |
+| `POST` | `/v1/chat/completions` | OpenAI chat completions (SSE streaming + non-stream, sampling, `tools`, `seed`, `response_format`, `enable_thinking`, `image_url` VLM) |
+| `POST` | `/v1/completions` | OpenAI text completions |
+| `POST` | `/v1/tokenize` | Token count for raw `text` or `messages` (256 KiB cap → 413) |
+| `POST` | `/v1/embeddings` | Zero-PyTorch NPU dense text embeddings (`all-MiniLM-L6-v2`, `e5-small`) |
+| `POST` | `/v1/multimodal/embed` | SigLIP-2 768-D text + image multimodal embeddings (JSON, raw image, or multipart) |
+| `POST` | `/v1/rerank` | Cross-encoder document reranking (`ms-marco` NPU reranker) |
+| `POST` | `/v1/vision/infer` | Vision inference (JSON / raw `image/*` / multipart; 11 tasks: `detect`, `pose`, `face`, `segment`, `instance_seg`, `depth`, `ocr`, `restore`, `upscale`, `clip_embed`, `hand`) |
+| `POST` | `/v1/vlm/analyze` | VLM image analysis with multi-image KV cache (JSON, raw image, or multipart) |
+| `POST` | `/v1/vlm/followup` | Follow-up text question reusing hot-image VLM KV context |
+| `POST` | `/v1/audio/transcriptions` | Speech-to-text (`json`/`text`/`srt`/`vtt`/`verbose_json`; `host`, `npu-ct2`, `npu-turbo-ct2`, `npu-hybrid`, `npu-genai`) |
+| `POST` | `/v1/audio/translations` | Speech-to-English translation (same backends & output formats) |
+| `POST` | `/v1/swap` | Hot-swap active GenAI model (with HEF header validation before respawn) |
+| `POST` | `/v1/abort` | Abort / barge-in the active generation |
+| `POST` | `/v1/clock` | Set Hailo-10H NNC clock frequency (`300`, `450`, or `600` MHz) |
+
+### CLI commands (`ugen300`)
+
+| Command | Summary |
+|---|---|
+| `ugen300 doctor` | Show live SoC telemetry and model counts |
+| `ugen300 models` | List discovered `.hef` models (`--kind`, `--limit`) |
+| `ugen300 models pull` | Download missing HEFs from `models/manifest.json` with SHA-256 verification |
+| `ugen300 models manifest` | (Re)build `models/manifest.json` from local `models/` tree |
+| `ugen300 serve` | Start OpenAI-compatible HTTP/SSE/WS server + Web UI (`--model`, `--port`, `--kv-dir`, `--stt-backend`, `--api-key`, `--cors-origin`, `--ipc-arena-mb`) |
+| `ugen300 bench-vision` | Benchmark a vision HEF with pooled bindings + async sliding window |
+| `ugen300 bench-kv` | Benchmark native `save_context()` / `load_context()` KV speedup |
+| `ugen300 inspect` | Zero-OOM HEF v0–v3 binary metadata inspector (no USB device needed) |
+| `ugen300 clock` | Set NNC clock frequency (`300` / `450` / `600` MHz) |
+| `ugen300 export-embed` | Export HF BERT/E5 static embedding tables to `.npz` |
+| `ugen300 recover` | Non-elevated firmware reboot via `hailortcli fw-control reset --reset-type reboot` |
+| `ugen300 transcribe` | Transcribe or translate an audio file (`--backend`, `--language`, `--task`, `--format`) |
+| `ugen300 vision` | Run a vision task on an image (`--task`, `--hef`, `--preset`, `--score-thresh`, `--embed`) |
+| `ugen300 vlm` | Analyze an image with a VLM HEF (`--max-tokens`, `--temperature`, `--stream`) |
+| `ugen300 status` | Fetch `GET /v1/telemetry` from a running server (`--server`) |
+| `ugen300 swap` | Hot-swap the active model on a running server (`model`, `--lora`, `--server`) |
+| `ugen300 abort` | Abort the in-flight generation on a running server (`--server`) |
+
 ## What's inside
 
 ```
@@ -204,11 +261,11 @@ ugen300-lab/
 │                     # chunked Whisper turbo (hybrid + QuaRot blocked-proof)
 ├── bench/repros/     # LOCAL-ONLY minimal repros of 2 native HailoRT 5.5.0 crashes (do not publish)
 ├── scripts/          # watchdog.py (auto-restart wedged module), serve_supervised.py, linux/ helpers
-├── tests/            # 214 unit tests (MOCKUGEN=1) incl. import-order guard, arena views, full-audit, next-wave, audit-6/7 & rebuilt-binding acceptance
+├── tests/            # 325 unit tests (MOCKUGEN=1) incl. import-order guard, arena views, full-audit, next-wave, audit-5/6/7/8 & rebuilt-binding acceptance
 ├── repos/            # cloned ASUS ugen300-demos
 ├── notes/            # archives: status docs + reports/
 ├── MODEL_INVENTORY.md# full inventory incl. broken / hailo-8-only community HEFs
-├── docs/             # deep audits (PYHAILORT-5.5.0-DEEP-AUDIT, UGEN300-FULL-AUDIT, UGEN300-AUDIT-5), patches & guides
+├── docs/             # STATUS.md (current state), deep audits (PYHAILORT-5.5.0-DEEP-AUDIT, UGEN300-FULL-AUDIT, UGEN300-AUDIT-5..8), patches & guides
 └── JOURNAL.md        # full timeline of experiments
 ```
 
@@ -333,25 +390,31 @@ The `pnputil` restart is automated by `scripts/watchdog.py` (non-elevated `hailo
 - **Whisper large-v3-turbo chunked**: the zero-PyTorch split server above is the fastest validated path (15.5× RT). The 100 % HEF QuaRot path is **proven blocked** on Hailo-10H (cos 0.2, WER 100 %).
 - **DFC 5.5.0 compiler wall (documented, repro classes)**: frozen-v4 Kokoro encoder (module cos 0.18 vs the compiler's own emulator 0.84), Keras rank-5 exports (Moonshine) unmappable, per-layer drift with no hidden threshold, level-2 GPU path collapses on-module (0/128) — **4 datapoints posted to the Hailo forum** (`arnaud_boyer`, pending moderation) and detailed in [`FIRMWARE_AND_UNLOCK_ANALYSIS.md`](FIRMWARE_AND_UNLOCK_ANALYSIS.md).
 
-## Install status (2027-01-02)
+## Install status
+
+Live state, canonical counts/hashes, and active backlog are tracked in **[`docs/STATUS.md`](docs/STATUS.md)** (verified by `bench/check_readme_numbers.py`).
 
 | Item | Status |
 |---|---|
-| HailoRT 5.5.0 driver + runtime (Windows x64) | installed in `C:\Program Files\HailoRT`; **rebuilt `pyhailort` with `abort()` + G3 fast `load_context` + G1 GIL release + Lots D–G + C1–C3 + B-01/B6-03/B6-04/B6-05 fixes** (`pyd_sha256=b6118e3a…`, validated **14/14**, see `bench/validate_rebuilt_wheel.py`, patch `docs/patches/`, Linux script `scripts/linux/build_pyhailort_wheel.sh`) |
+| HailoRT 5.5.0 driver + runtime (Windows x64) | installed in `C:\Program Files\HailoRT`; **rebuilt `pyhailort` with `abort()` + G3 fast `load_context` + G1 GIL release + Lots D–G + C1–C3 + B-01/B6-03/B6-04/B6-05 fixes** (`pyd_sha256=b6118e3a…`, wheel `bcecc07a…`, validated **14/14**, see `bench/validate_rebuilt_wheel.py`, patch `docs/patches/pyhailort-5.5.0-ugen300.patch`, Linux script `scripts/linux/build_pyhailort_wheel.sh`) |
 | HailoRT 5.5.0 driver + runtime (Ubuntu 24.04 x64) | official debs `hailort_5.5.0` + `hailort-usb-driver_5.5.0`, firmware 5.5.0 flashed |
 | Module firmware | 5.5.0 (mandatory ASUS provisioning on a new module) |
-| Python | `.venv` (3.12), pinned `requirements.txt`, 2 profiles: INFERENCE (host: hailort+numpy+opencv) / TOOLING (+torch/transformers/onnx/whisper, host-only paths) |
+| Python packaging (`pyproject.toml`) | `.venv` (3.12); minimal install `pip install -e .`, optional extras `[vision]`, `[embeddings]`, `[stt]`, `[export]`, `[full]` (incl. `torch`/`transformers`), and `[hailo-platform]` (documents the local rebuilt wheel — not on PyPI, kept out of `dependencies` so `pip install` stays portable; build locally via `scripts/linux/build_pyhailort_wheel.sh` or `scripts/windows/build_pyhailort_wheel.bat`) |
 | Results | **510 JSON** (Windows + Ubuntu 5.5.0 campaigns, incl. the 2027-01-01/02 perf batches) + aggregated reports in `bench/results/` |
-| Tests | **214 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README numbers auto-checked (`bench/check_readme_numbers.py`) |
+| Tests | **325 unit tests** (`skipped=2`, `MOCKUGEN=1`), **0 `ResourceWarning`**, **0 `BufferError`**, README & status numbers auto-checked (`bench/check_readme_numbers.py`) |
 | Docker | persistent `ugen300_dfc` container (DFC 5.5.0) |
 
 ## Roadmap
 
-Live status & audits: **[`docs/PYHAILORT-5.5.0-DEEP-AUDIT.md`](docs/PYHAILORT-5.5.0-DEEP-AUDIT.md)** ·
-**[`docs/UGEN300-FULL-AUDIT.md`](docs/UGEN300-FULL-AUDIT.md)** ·
-**[`docs/UGEN300-AUDIT-5.md`](docs/UGEN300-AUDIT-5.md)**.
+**Current state & active backlog**: **[`docs/STATUS.md`](docs/STATUS.md)** (tracking [`docs/UGEN300-AUDIT-8.md`](docs/UGEN300-AUDIT-8.md)).
+Historical audit archives: [`docs/PYHAILORT-5.5.0-DEEP-AUDIT.md`](docs/PYHAILORT-5.5.0-DEEP-AUDIT.md) ·
+[`docs/UGEN300-FULL-AUDIT.md`](docs/UGEN300-FULL-AUDIT.md) ·
+[`docs/UGEN300-AUDIT-5.md`](docs/UGEN300-AUDIT-5.md) ·
+[`docs/UGEN300-AUDIT-6.md`](docs/UGEN300-AUDIT-6.md) ·
+[`docs/UGEN300-AUDIT-7.md`](docs/UGEN300-AUDIT-7.md) ·
+[`docs/UGEN300-AUDIT-8.md`](docs/UGEN300-AUDIT-8.md).
 
-- **Awaiting decisions**: auto-restart USB without elevation (V7: scheduled task / SYSTEM service / manual replug) and boot services (P3) — one session each once picked.
+- **Non-elevated USB recovery**: shipped (`ugen300 recover` / `hailortcli fw-control reset --reset-type reboot`); optional boot-service installers (`scripts/windows/install_service.ps1` / `scripts/linux/ugen300-server.service`) remain opt-in.
 - **Box-side validations** (when the module returns to Ubuntu): vision-shard serving table K=1/2/4, `UGEN_ORT_THREADS=8` on the box CPU, `paddle_ocr_v6_small_detection.hef` copy (zoo URL re-download works).
 - **External unlocks**: forum reply (4 failures + 4 asks posted, pending moderation) or DFC > 5.5.0 — would reopen Kokoro cos > 0.90, the LLM compile path, batched rerank scoring.
 - DeepSeek-R1 strict-JSON retry re-pass (P1) · OCR recognizer upgrade (v5 rec is the remaining quality bottleneck, same DFC chain as the det) · optional predictive KV prefetch (deferred build already covers the main case).
