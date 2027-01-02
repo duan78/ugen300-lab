@@ -320,3 +320,13 @@ Relecture ciblée sur `main @ 7afe211` : **les constats critiques sont confirmé
 - `7-N09` / `6-C16` (`ugen300/server.py`) : `self._stt_stderr_tail` (`collections.deque(maxlen=50)`) séparée de `_stderr_tail` NPU avec `try/except` par ligne ; en-tête `X-Request-Id` ajouté sur les réponses SSE (`/v1/chat/completions`, LLM et VLM).
 - `7-N04` (`bench/validate_rebuilt_wheel.py`) : `wheel_sha256` enregistré dans `meta` de `bench/results/validate_rebuilt_wheel.json`.
 - **Validation** : `py_compile` OK, suite complète **`212/212 OK`** (`skipped=2`, `MOCKUGEN=1`, 52,9 s), `bench/check_readme_numbers.py` **vert**.
+
+## 15. Clôture complémentaire (2027-01-02)
+
+- `7-N06` (`pyproject.toml`) : `onnxruntime>=1.17` et `soundfile>=0.12` ajoutés aux extras `stt` et `full`.
+- `6-N09` (`ugen300/server.py`) : arrêt propre du sous-processus STT si `swap_model` échoue dans `WorkerSupervisor.__init__`.
+- `7-O01` / `6-C06` (`ugen300/server.py`) : `queue_depth` et `worker_alive` exposés dans `/v1/telemetry`, jauge `ugen300_queue_depth` ajoutée dans `/metrics`.
+- `6-C16` (`ugen300/server.py`) : `/v1/tokenize` accepte désormais `messages` (aplatissement de `content`) et renvoie HTTP `400` si ni `text` ni `messages` ne sont fournis.
+- **Validation** : suite complète **`212/212 OK`** (`skipped=2`, `MOCKUGEN=1`, 55,3 s), `bench/check_readme_numbers.py` **vert**.
+
+**État global** : tous les bugs P0/P1/P2 critiques et régressions des audits 5, 6 et 7 sont traités, validés en tests unitaires (`212/212`) et sur matériel (`14/14` wheel propre + sondes métal Audit 6 & 7 vertes). Seuls subsistent les chantiers d'évolution optionnels (nouvelles fonctionnalités type TTS Kokoro, anneau SHM STT, benchs optionnels P-04 / `/8`, diagnostics USB/HEF).

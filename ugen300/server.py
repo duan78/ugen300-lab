@@ -2123,6 +2123,8 @@ class WorkerSupervisor:
         self._stt_proc: Optional[subprocess.Popen[str]] = None
         self._stt_q: "queue.Queue[Optional[str]]" = queue.Queue()
         self._stt_lock = threading.Lock()
+        self._queue_depth = 0
+        self._queue_lock = threading.Lock()
         self.stt_ready = False
         self._resolve_stt_architecture()
         self.recover_count = 0
@@ -2139,6 +2141,11 @@ class WorkerSupervisor:
             elif is_mock():
                 self.swap_model("mock-llm.hef")
         except Exception:
+            # 6-N09: ensure STT subprocess is never orphaned if initial swap_model fails
+            try:
+                self._stop_stt_worker_unlocked()
+            except Exception:  # noqa: BLE001
+                pass
             if self._arena is not None:
                 self._arena.close()
                 self._arena = None
@@ -3109,13 +3116,21 @@ class WorkerSupervisor:
     def telemetry(self) -> dict[str, Any]:
         # P-02/P-14: multiplexed live telemetry with accurate busy flag for both streaming & muxed ops
         if self._proc is None or self._proc.poll() is not None:
-            return {**self._last_telemetry, "active_model": None, "recover_count": self.recover_count}
+            return {
+                **self._last_telemetry,
+                "active_model": None,
+                "worker_alive": False,
+                "queue_depth": int(getattr(self, "_queue_depth", 0)),
+                "recover_count": self.recover_count,
+            }
         try:
             data = self._worker_request_mux({"cmd": "telemetry"}, event="telemetry", timeout_s=5.0)
             data["recover_count"] = self.recover_count
+            data["worker_alive"] = True
             data["ipc"] = self._arena.stats_snapshot() if self._arena else None
             data["busy"] = self._is_busy()
             data["inflight"] = self._inflight
+            data["queue_depth"] = int(getattr(self, "_queue_depth", 0))
             self._last_telemetry = data
             return self._last_telemetry
         except WorkerTimeout:
@@ -3470,6 +3485,9 @@ def create_server(
                     "# HELP ugen300_busy Whether any NPU request is currently in flight.",
                     "# TYPE ugen300_busy gauge",
                     f"ugen300_busy {1 if sup._is_busy() else 0}",
+                    "# HELP ugen300_queue_depth Number of chat requests waiting for the NPU lock.",
+                    "# TYPE ugen300_queue_depth gauge",
+                    f"ugen300_queue_depth {int(getattr(sup, '_queue_depth', 0))}",
                     "# HELP ugen300_recover_total Total automatic worker recoveries.",
                     "# TYPE ugen300_recover_total counter",
                     f"ugen300_recover_total {sup.recover_count}",
@@ -3735,7 +3753,15 @@ def create_server(
                 return
 
             if self.path == "/v1/tokenize":
-                text = str(body.get("text") or "")
+                raw_text = body.get("text")
+                msgs = body.get("messages")
+                if isinstance(raw_text, str) and raw_text:
+                    text = raw_text
+                elif isinstance(msgs, list) and msgs and all(isinstance(m, dict) for m in msgs):
+                    text = "\n".join(str(m.get("content", "")) for m in msgs)
+                else:
+                    self._send_json(400, {"error": {"message": "Provide non-empty 'text' or 'messages'", "type": "invalid_request_error", "param": "text"}})
+                    return
                 # 7-O05: cap payload size so huge texts cannot stall genai_exec
                 if len(text.encode("utf-8")) > 2 * 1024 * 1024:
                     self._send_json(413, {"error": {"message": "text exceeds 2 MiB limit", "type": "invalid_request_error", "param": "text"}})
