@@ -312,3 +312,11 @@ Relecture ciblée sur `main @ 7afe211` : **les constats critiques sont confirmé
 - `7-N05` : `platform/pyproject.toml` inclus dans `scripts/windows/make_pyhailort_patch.sh`.
 - `7-C11` : méthode morte `_decode_stt_stream_done` supprimée.
 - **Validation** : suite complète **`212/212 OK`** (`skipped=2`, `MOCKUGEN=1`, 52,9 s), `bench/check_readme_numbers.py` **vert**.
+
+## 14. Durcissement Lot 2 (2027-01-02)
+
+- `7-N02` / `6-N03` (`scripts/serve_supervised.py`) : handler `SIGTERM` arrêtant proprement l'arbre de processus (`_kill_process_tree`), appels `subprocess.run(..., timeout=120)` gardés contre `FileNotFoundError`/`TimeoutExpired`/`OSError`.
+- `7-N02` / `6-N04` (`scripts/watchdog.py`) : boucle principale entourée de `try/except Exception` (ne meurt plus sur une panne transitoire) et appels `subprocess.run` gardés dans `restart()`.
+- `7-N09` / `6-C16` (`ugen300/server.py`) : `self._stt_stderr_tail` (`collections.deque(maxlen=50)`) séparée de `_stderr_tail` NPU avec `try/except` par ligne ; en-tête `X-Request-Id` ajouté sur les réponses SSE (`/v1/chat/completions`, LLM et VLM).
+- `7-N04` (`bench/validate_rebuilt_wheel.py`) : `wheel_sha256` enregistré dans `meta` de `bench/results/validate_rebuilt_wheel.json`.
+- **Validation** : `py_compile` OK, suite complète **`212/212 OK`** (`skipped=2`, `MOCKUGEN=1`, 52,9 s), `bench/check_readme_numbers.py` **vert**.

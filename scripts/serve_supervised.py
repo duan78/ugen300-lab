@@ -73,14 +73,20 @@ def usb_restart() -> str:
         sh = ROOT / "scripts" / "linux" / "recover_ugen300.sh"
         if not sh.exists():
             return f"skip ({sh.name} missing)"
-        r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=120)
-        return (r.stdout + r.stderr).strip()[-200:] or "done"
+        try:
+            r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=120)
+            return (r.stdout + r.stderr).strip()[-200:] or "done"
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+            return f"linux reset failed: {e}"
     ps1 = ROOT / "scripts" / "restart_device.ps1"
     if not ps1.exists():
         return f"skip ({ps1.name} missing)"
-    r = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
-                       capture_output=True, text=True, timeout=120)
-    return (r.stdout + r.stderr).strip()[-200:] or "done"
+    try:
+        r = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ps1)],
+                           capture_output=True, text=True, timeout=120)
+        return (r.stdout + r.stderr).strip()[-200:] or "done"
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+        return f"win reset failed: {e}"
 
 
 def main() -> None:
@@ -99,15 +105,33 @@ def main() -> None:
 
     deaths = 0
     backoff = 2.0
-    while True:
+    stop_flag = [False]
+    active_proc: list[subprocess.Popen | None] = [None]
+
+    def _on_sigterm(_signum, _frame):
+        stop_flag[0] = True
+        p = active_proc[0]
+        if p is not None:
+            log("SIGTERM — terminating server process tree")
+            _kill_process_tree(p)
+
+    try:
+        signal.signal(signal.SIGTERM, _on_sigterm)
+    except (ValueError, OSError):
+        pass
+
+    while not stop_flag[0]:
         log(f"starting server: {' '.join(server_argv[3:])}")
         t0 = time.perf_counter()
         proc = subprocess.Popen(server_argv, env=child_env, **popen_kw)
+        active_proc[0] = proc
         try:
             rc = proc.wait()
         except KeyboardInterrupt:
             log("KeyboardInterrupt — terminating server process tree")
             _kill_process_tree(proc)
+            return
+        if stop_flag[0]:
             return
         dt = time.perf_counter() - t0
         log(f"server exited rc={rc} after {dt:.0f}s")

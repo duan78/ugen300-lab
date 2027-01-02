@@ -284,12 +284,19 @@ def main() -> None:
     import hailo_platform.pyhailort._pyhailort as _pyr
     pyd_path = Path(_pyr.__file__)
     pyd_sha256 = hashlib.sha256(pyd_path.read_bytes()).hexdigest()
+    wheel_sha256 = None
+    wheel_dir = ROOT / "_dl" / "hailort-550" / "hailort-5.5.0" / "hailort" / "libhailort" / "bindings" / "python" / "platform" / "wheelout"
+    if wheel_dir.is_dir():
+        whls = sorted(wheel_dir.glob("hailort-5.5.0-*.whl"), key=lambda p: p.stat().st_mtime, reverse=True)
+        if whls:
+            wheel_sha256 = hashlib.sha256(whls[0].read_bytes()).hexdigest()
     out["meta"] = {
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "python": sys.executable,
         "pyd_path": str(pyd_path),
         "pyd_bytes": pyd_path.stat().st_size,
         "pyd_sha256": pyd_sha256,
+        "wheel_sha256": wheel_sha256,
         "total_checks": len(out["checks"]),
     }
     out["status"] = "ACCEPTED"

@@ -61,11 +61,17 @@ def restart() -> str:
         sh = ROOT / "scripts" / "linux" / "recover_ugen300.sh"
         if not sh.exists():
             return f"skip ({sh.name} missing)"
-        r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=120)
-        return (r.stdout + r.stderr).strip().replace("\n", " ")
-    r = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "restart_device.ps1")],
-                       capture_output=True, text=True, timeout=60)
-    return r.stdout.strip().replace("\n", " ")
+        try:
+            r = subprocess.run(["bash", str(sh)], capture_output=True, text=True, timeout=120)
+            return (r.stdout + r.stderr).strip().replace("\n", " ")
+        except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+            return f"linux reset failed: {e}"
+    try:
+        r = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "restart_device.ps1")],
+                           capture_output=True, text=True, timeout=60)
+        return r.stdout.strip().replace("\n", " ")
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError) as e:
+        return f"win reset failed: {e}"
 
 
 def main():
@@ -74,18 +80,21 @@ def main():
     ap.add_argument("--once", action="store_true")
     a = ap.parse_args()
     while True:
-        free, det = check_lock()
-        if not free:
-            log("skip: module busy (lock held)")
-        else:
-            ok, det = probe()
-            if ok:
-                log(f"OK {det}")
+        try:
+            free, det = check_lock()
+            if not free:
+                log("skip: module busy (lock held)")
             else:
-                log(f"FAIL {det} -> restart: {restart()}")
-                time.sleep(6)
-                ok2, det2 = probe()
-                log(f"after restart: {'OK' if ok2 else 'FAIL'} {det2}")
+                ok, det = probe()
+                if ok:
+                    log(f"OK {det}")
+                else:
+                    log(f"FAIL {det} -> restart: {restart()}")
+                    time.sleep(6)
+                    ok2, det2 = probe()
+                    log(f"after restart: {'OK' if ok2 else 'FAIL'} {det2}")
+        except Exception as e:  # noqa: BLE001 — keep watchdog alive across transient failures
+            log(f"ERROR in watchdog loop: {type(e).__name__}: {e}")
         if a.once:
             break
         time.sleep(a.interval)

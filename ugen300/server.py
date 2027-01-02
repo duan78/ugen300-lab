@@ -2596,13 +2596,20 @@ class WorkerSupervisor:
         self._stt_q = stt_q
 
         def _drain_stt_stderr():
+            import collections
+
+            stt_tail = getattr(self, "_stt_stderr_tail", None)
+            if stt_tail is None:
+                stt_tail = collections.deque(maxlen=50)
+                self._stt_stderr_tail = stt_tail
             try:
                 for ln in proc.stderr:
-                    ln = ln.rstrip()
-                    if ln:
-                        self._stderr_tail.append(f"[stt] {ln}")
-                        if len(self._stderr_tail) > 50:
-                            self._stderr_tail.pop(0)
+                    try:
+                        ln = ln.rstrip()
+                        if ln:
+                            stt_tail.append(f"[stt] {ln}")
+                    except Exception:  # noqa: BLE001
+                        continue
             except Exception:  # noqa: BLE001
                 pass
 
@@ -3979,6 +3986,7 @@ def create_server(
                         self.send_header("Content-Type", "text/event-stream")
                         self.send_header("Cache-Control", "no-cache")
                         self.send_header("Connection", "close")
+                        self.send_header("X-Request-Id", cid)
                         self._cors_headers()
                         self.end_headers()
                         self.close_connection = True
@@ -4049,6 +4057,7 @@ def create_server(
                         self.send_header("Content-Type", "text/event-stream")
                         self.send_header("Cache-Control", "no-cache")
                         self.send_header("Connection", "close")
+                        self.send_header("X-Request-Id", cid)
                         self._cors_headers()
                         self.end_headers()
                         self.close_connection = True
