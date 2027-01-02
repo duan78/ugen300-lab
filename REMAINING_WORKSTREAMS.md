@@ -133,11 +133,11 @@ La conclusion Windows (« UINT8 n'est pas en cause ; handoff USB suspecté ») e
 | **P0** | 2.5 Tests sans `ResourceWarning` + `preflight` | ✅ FAIT | 117/117, 0 warning, preflight locale-proof |
 | **P1** | 3.1 `SigLIP-2` texte + recherche multimodale | ✅ FAIT | top-1/top-5 100 %, tours alignées HF (0,97-1,00 / 0,90-0,93) |
 | **P1** | 3.4 Benchmark HTTP `upscale` + format sortie | ✅ FAIT | JPEG q95 : -42 % e2e, -85 % payload ; `out_format` + stages |
-| **P1** | 3.2 `Gemma-4 E2B` direct HN | ⏸ BLOQUÉ | licence HF + Docker DFC (Arnaud) |
+| **P1** | 3.2 `Gemma-4 E2B` direct HN | 🔴 RÉSOLU (PCIe-only) | licence HF OK, 12 HEFs installés — table de contextes USB saturée à 5/12 (`l4_gemma4_e2b_usb_verdict.json`) |
 | **P1** | 3.3 Repros HailoRT `0xC0000409` | ✅ SCRIPTS PRÊTS | non reproduits en iso ; non publiés (accord requis) |
 | **P2** | 4.1 Campagne Linux M1–M3 | ✅ FAIT (2027-01-01) | 10 Gbps confirmés, SHARED 1/2/4 procs, soak drift -0.38 %, 8 unlocks validés — synthèse §4.1 |
 | **P2** | 4.2 Endurance thermique `600 MHz` | ✅ FAIT | 12 min, 459 req, 0 erreur, 600 MHz constant, 41,6 °C |
-| **P2** | 4.3 Watchdog USB (optionnel) | ⏸ EN ATTENTE | décision utilisateur |
+| **P2** | 4.3 Résilience hôte (`serve_supervised.py`) | ✅ FAIT | wrapper sans élévation + reset firmware `hailortcli` + `taskkill /T /F` |
 
 ---
 
