@@ -1,0 +1,51 @@
+{
+  "timestamp": "2027-01-02T14:09:30",
+  "source_shape": [
+    3840,
+    5120,
+    3
+  ],
+  "jpeg_kb": 15954.2,
+  "modes": {
+    "full": {
+      "shape": [
+        3840,
+        5120,
+        3
+      ],
+      "median_ms": 113.0,
+      "min_ms": 112.35,
+      "speedup_vs_full": 1.0
+    },
+    "reduced_2": {
+      "shape": [
+        1920,
+        2560,
+        3
+      ],
+      "median_ms": 95.74,
+      "min_ms": 95.5,
+      "speedup_vs_full": 1.18
+    },
+    "reduced_4": {
+      "shape": [
+        960,
+        1280,
+        3
+      ],
+      "median_ms": 90.78,
+      "min_ms": 90.66,
+      "speedup_vs_full": 1.24
+    },
+    "reduced_8": {
+      "shape": [
+        480,
+        640,
+        3
+      ],
+      "median_ms": 83.99,
+      "min_ms": 83.87,
+      "speedup_vs_full": 1.35
+    }
+  }
+}

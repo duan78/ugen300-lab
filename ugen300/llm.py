@@ -1432,16 +1432,16 @@ class VLMEngine:
                 return res
             # cap reached on active image: fall through to force a fresh re-encode
         elif cache_image_kv and reuse_hot and clear:
-            cached_blob = self.kv_cache.get(kv_key)
-            if cached_blob is not None:
-                self._vlm.clear_context()
-                self.load_context(cached_blob)
-                self._hot_image, self._hot_turns = img_hash, 1
-                res = self.ask_followup(question, max_tokens=max_tokens, temperature=temperature)
-                res["reused_image_kv"] = True
-                res["kv_cache_hit"] = True
-                res["hot_turn"] = 1
-                return res
+            with self.kv_cache.open_buffer(kv_key) as cached_blob:
+                if cached_blob is not None:
+                    self._vlm.clear_context()
+                    self.load_context(cached_blob)
+                    self._hot_image, self._hot_turns = img_hash, 1
+                    res = self.ask_followup(question, max_tokens=max_tokens, temperature=temperature)
+                    res["reused_image_kv"] = True
+                    res["kv_cache_hit"] = True
+                    res["hot_turn"] = 1
+                    return res
         if clear:
             self._vlm.clear_context()
         self._hot_image, self._hot_turns = img_hash, 0
