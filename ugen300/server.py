@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import hmac
 import json
-import math
 import os
 import queue
 import re
@@ -40,6 +39,8 @@ from .device import ROOT, get_device, is_mock
 from .embeddings import NpuEmbedder
 from .ipc import ArenaFull, attach_arena, make_arena
 from .llm import ContextLengthError, KVCacheStore, LLMEngine, StopTokenFilter, ThinkSplitter, _clean_text
+from .http_utils import _estimate_audio_seconds, _parse_multipart, validate_chat_body
+from .image_utils import _decode_image_b64, _decode_image_raw, _jpeg_header_hw
 
 MAX_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MB safety cap
 
@@ -52,31 +53,6 @@ GEN_LINE_STALL_TIMEOUT_S = float(os.environ.get("UGEN_LINE_STALL_TIMEOUT_S", "12
 # slow half (turbo HEF, long clips). On npu-ct2 Small (~88 ms/window encode) the per-window
 # IPC dispatch dominates and a single batch encode + one CT2 decode is faster (25x vs 22x RT).
 STT_PIPELINE_MIN_S = 10.0
-
-
-def _estimate_audio_seconds(audio: bytes, filename: str) -> float:
-    """Best-effort duration for the pipeline-vs-batch routing decision. Parses the WAV header
-    when possible; otherwise assumes 16 kHz mono s16 PCM (10 s ~ 320 kB). Compressed inputs
-    fall back to the byte heuristic, which only skews short clips toward the batch path."""
-    if filename.lower().endswith(".wav") and len(audio) >= 44 \
-            and audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
-        try:
-            pos = 12
-            rate, channels, bits = 16000, 1, 16
-            while pos + 8 <= len(audio):
-                cid = audio[pos:pos + 4]
-                csz = int.from_bytes(audio[pos + 4:pos + 8], "little")
-                if cid == b"fmt " and pos + 24 <= len(audio):
-                    channels = int.from_bytes(audio[pos + 10:pos + 12], "little")
-                    rate = int.from_bytes(audio[pos + 12:pos + 16], "little")
-                    bits = int.from_bytes(audio[pos + 22:pos + 24], "little")
-                elif cid == b"data":
-                    data_len = min(csz, len(audio) - pos - 8)
-                    return data_len / max(1, rate * channels * max(1, bits // 8))
-                pos += 8 + csz + (csz & 1)
-        except Exception:  # noqa: BLE001
-            pass
-    return len(audio) / 32000.0
 
 
 class ModelNotFoundError(ValueError):
@@ -460,154 +436,6 @@ setInterval(refresh, 3000);
 </body>
 </html>
 """
-
-
-def _parse_multipart(body: bytes, content_type: str) -> dict[str, tuple[Optional[str], bytes]]:
-    """Minimal multipart/form-data parser: {field: (filename|None, bytes)}."""
-    import re
-
-    m = re.search(r'boundary="?([^";]+)"?', content_type)
-    if not m:
-        raise ValueError("multipart body without boundary")
-    delim = b"--" + m.group(1).encode("utf-8")
-    fields: dict[str, tuple[Optional[str], bytes]] = {}
-    for part in body.split(delim):
-        # R-08: strip only the exact single multipart CRLF delimiter around each part
-        if part.startswith(b"\r\n"):
-            part = part[2:]
-        if part.endswith(b"\r\n"):
-            part = part[:-2]
-        if not part or part == b"--" or part == b"--\r\n":
-            continue
-        header_blob, _, payload = part.partition(b"\r\n\r\n")
-        if not _:
-            continue
-        disp = ""
-        for line in header_blob.decode("utf-8", errors="replace").split("\r\n"):
-            if line.lower().startswith("content-disposition:"):
-                disp = line
-                break
-        name_m = re.search(r'name="([^"]*)"', disp)
-        file_m = re.search(r'filename="([^"]*)"', disp)
-        if name_m:
-            fields[name_m.group(1)] = (file_m.group(1) if file_m else None, payload)
-    return fields
-
-
-_UINT32_MAX = 4294967295
-_MAX_TOKENS_LIMIT = 65536
-_ROLES = {"system", "user", "assistant", "tool", "function", "developer"}
-
-
-def _is_int(val: Any) -> bool:
-    return isinstance(val, int) and not isinstance(val, bool)
-
-
-def _is_num(val: Any) -> bool:
-    return isinstance(val, (int, float)) and not isinstance(val, bool)
-
-
-def _finite(val: Any) -> bool:
-    # 8-R04: math.isfinite() raises OverflowError on JSON ints with > 308 digits; an int is always finite
-    return isinstance(val, int) or (isinstance(val, float) and math.isfinite(val))
-
-
-def validate_chat_body(body: Any) -> Optional[tuple[str, str]]:
-    """Validate OpenAI /v1/chat/completions parameters (6-C03 / 7-C08 / 8-C03).
-
-    `null` means "not provided" for every optional field (OpenAI SDKs send it), integer fields must
-    be real ints inside the C++ uint32 range, a zero penalty is accepted (= disabled) and fields
-    this server does not implement (`n`, `logprobs`, `tool_choice` other than auto/none, unknown
-    response_format types) are rejected with 400 instead of being ignored in silence.
-    Returns (message, param) or None."""
-    import math
-
-    if not isinstance(body, dict):
-        return ("Request body must be a JSON object", "body")
-    msgs = body.get("messages")
-    if not isinstance(msgs, list) or len(msgs) == 0:
-        return ("'messages' must be a non-empty list of objects", "messages")
-    for i, m in enumerate(msgs):
-        if not isinstance(m, dict):
-            return ("Each entry in 'messages' must be an object", "messages")
-        role = m.get("role")
-        if not isinstance(role, str) or role not in _ROLES:
-            return (f"messages[{i}].role must be one of {sorted(_ROLES)}", "messages")
-        content = m.get("content")
-        if content is not None and not isinstance(content, (str, list)):
-            return (f"messages[{i}].content must be a string, an array of parts or null", "messages")
-    tools = body.get("tools")
-    if tools is not None:
-        if not isinstance(tools, list) or not tools:
-            return ("'tools' must be a non-empty list of objects", "tools")
-        for i, t in enumerate(tools):
-            fn = t.get("function") if isinstance(t, dict) else None
-            if not isinstance(t, dict) or t.get("type", "function") != "function" or not isinstance(fn, dict)                     or not isinstance(fn.get("name"), str) or not fn["name"]:
-                return (f"tools[{i}] must be {{'type': 'function', 'function': {{'name': ...}}}}", "tools")
-            params = fn.get("parameters")
-            if params is not None and not isinstance(params, dict):
-                return (f"tools[{i}].function.parameters must be an object (JSON schema)", "tools")
-    tc = body.get("tool_choice")
-    if tc is not None and tc not in ("auto", "none"):
-        return ("'tool_choice' supports only 'auto' or 'none' on this server", "tool_choice")
-    if "stream" in body and body["stream"] is not None and not isinstance(body["stream"], bool):
-        return ("'stream' must be a boolean", "stream")
-    so = body.get("stream_options")
-    if so is not None and not isinstance(so, dict):
-        return ("'stream_options' must be an object", "stream_options")
-    for key in ("max_tokens", "max_completion_tokens"):
-        val = body.get(key)
-        if val is not None and (not _is_int(val) or not (1 <= val <= _MAX_TOKENS_LIMIT)):
-            return (f"'{key}' must be an integer in [1, {_MAX_TOKENS_LIMIT}]", key)
-    val = body.get("temperature")
-    if val is not None and (not _is_num(val) or not _finite(val) or not (0.0 <= float(val) <= 2.0)):
-        return ("'temperature' must be a number between 0.0 and 2.0", "temperature")
-    val = body.get("top_p")
-    if val is not None and (not _is_num(val) or not _finite(val) or not (0.0 < float(val) <= 1.0)):
-        return ("'top_p' must be a number in (0.0, 1.0]", "top_p")
-    val = body.get("top_k")
-    if val is not None and (not _is_int(val) or not (1 <= val <= 200000)):
-        return ("'top_k' must be an integer in [1, 200000]", "top_k")
-    for pen in ("frequency_penalty", "presence_penalty"):
-        val = body.get(pen)
-        if val is not None and (not _is_num(val) or not _finite(val) or not (-2.0 <= float(val) <= 2.0)):
-            return (f"'{pen}' must be a number between -2.0 and 2.0", pen)
-    val = body.get("seed")
-    if val is not None and (not _is_int(val) or not (0 <= val <= _UINT32_MAX)):
-        return (f"'seed' must be an integer in [0, {_UINT32_MAX}]", "seed")
-    val = body.get("n")
-    if val is not None and (not _is_int(val) or val != 1):
-        return ("'n' must be 1 (multiple choices are not supported)", "n")
-    val = body.get("logprobs")
-    if val:
-        return ("'logprobs' is not supported", "logprobs")
-    rf = body.get("response_format")
-    if rf is not None:
-        if not isinstance(rf, dict) or rf.get("type", "text") not in ("text", "json_object", "json_schema"):
-            return ("'response_format.type' must be 'text', 'json_object' or 'json_schema'", "response_format")
-        if rf.get("type") == "json_schema":
-            js = rf.get("json_schema")
-            if not isinstance(js, dict) or not isinstance(js.get("schema", {}), dict):
-                return ("'response_format.json_schema' must be an object with a 'schema'", "response_format")
-    pm = body.get("prefix_messages")
-    if pm is not None and (not isinstance(pm, list) or not all(isinstance(m, dict) for m in pm)):
-        return ("'prefix_messages' must be a list of message objects", "prefix_messages")
-    for owner, obj in (("required_keys", body), ("response_format.required_keys", body.get("response_format") if isinstance(body.get("response_format"), dict) else {})):
-        rk = obj.get("required_keys")
-        if rk is not None and (not isinstance(rk, list) or not all(isinstance(k, str) for k in rk)):
-            return (f"'{owner}' must be a list of strings", "required_keys")
-    et = body.get("enable_thinking")
-    if et is not None and not isinstance(et, bool) and et not in ("yes", "no", "true", "false", "auto"):
-        return ("'enable_thinking' must be a boolean", "enable_thinking")
-    stop = body.get("stop")
-    if stop is not None:
-        if isinstance(stop, str):
-            pass
-        elif isinstance(stop, list) and 0 < len(stop) <= 4 and all(isinstance(s, str) for s in stop):
-            pass
-        else:
-            return ("'stop' must be a string or a list of at most 4 strings", "stop")
-    return None
 
 
 def _is_hailo_fatal(e: BaseException) -> bool:
@@ -2119,76 +1947,6 @@ def _find_vision_hef(stem: str) -> str:
     raise FileNotFoundError(f"vision HEF {stem!r} not found under models/vision or models/zoo_bench")
 
 
-def _decode_image_raw(raw: bytes, max_dim: Optional[int] = None) -> "np.ndarray":
-    """P-06/P-07/P-17: Decode raw image bytes (png/jpg) to RGB uint8 via cv2.imdecode first
-    (fast + native EXIF orientation), falling back to PIL + ImageOps.exif_transpose.
-    """
-    from io import BytesIO
-
-    import numpy as np
-
-    try:
-        import cv2
-        buf = np.frombuffer(raw, dtype=np.uint8)
-        flags = cv2.IMREAD_COLOR
-        if max_dim is not None and max_dim <= 640 and raw[:2] == b"\xff\xd8":
-            wh = _jpeg_header_hw(raw)
-            if wh is not None:
-                dim = max(wh[0], wh[1])
-                if dim // 8 >= max_dim:
-                    flags = cv2.IMREAD_REDUCED_COLOR_8
-                elif dim // 4 >= max_dim:
-                    flags = cv2.IMREAD_REDUCED_COLOR_4
-                elif dim // 2 >= max_dim:
-                    flags = cv2.IMREAD_REDUCED_COLOR_2
-        bgr = cv2.imdecode(buf, flags)
-        if bgr is not None:
-            return np.ascontiguousarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB))
-    except Exception:  # noqa: BLE001
-        pass
-    from PIL import Image, ImageOps
-
-    img = Image.open(BytesIO(raw))
-    try:
-        img = ImageOps.exif_transpose(img)
-    except Exception:  # noqa: BLE001
-        pass
-    return np.ascontiguousarray(np.array(img.convert("RGB"), dtype=np.uint8))
-
-
-def _jpeg_header_hw(raw: bytes) -> Optional[tuple[int, int]]:
-    """P-06: fast JPEG SOF parser returning (height, width) without decoding pixels."""
-    i = 2
-    n = len(raw)
-    while i + 9 < n:
-        if raw[i] != 0xFF:
-            break
-        while i < n and raw[i] == 0xFF:
-            i += 1
-        if i >= n:
-            break
-        marker = raw[i]
-        i += 1
-        if marker in (0xD8, 0xD9) or (0xD0 <= marker <= 0xD7):
-            continue
-        if i + 2 > n:
-            break
-        seglen = (raw[i] << 8) | raw[i + 1]
-        if marker in (0xC0, 0xC1, 0xC2) and i + 7 <= n:
-            h = (raw[i + 3] << 8) | raw[i + 4]
-            w = (raw[i + 5] << 8) | raw[i + 6]
-            return h, w
-        i += seglen
-    return None
-
-
-def _decode_image_b64(b64: str) -> "np.ndarray":
-    """Decode base64 image bytes (png/jpg) to an RGB uint8 numpy array."""
-    import base64
-
-    return _decode_image_raw(base64.b64decode(b64))
-
-
 def _stt_worker_main(backend: str, model: Optional[str], ipc_shm: Optional[str] = None) -> None:
     """Auxiliary STT process (host backends). NEVER opens the VDevice: ctranslate2 natively
     crashes when a VDevice is open in the same process (verified 2026-12-31), so audio runs
@@ -2847,20 +2605,33 @@ class WorkerSupervisor:
         return self._worker_request_mux({"cmd": "embed", "input": inputs}, event="embeddings", timeout_s=120.0)["data"]
 
     def multimodal_embed(self, mode: str = "text", texts: Optional[list[str] | str] = None,
-                         image_b64: str = "") -> dict[str, Any]:
-        """X3: SigLIP-2 dual-tower multimodal embedding (image or text, 768-D)."""
+                         image_b64: str = "", image_raw: Optional[bytes] = None) -> dict[str, Any]:
+        """X3: SigLIP-2 dual-tower multimodal embedding (image or text, 768-D).
+
+        Binary image uploads use ``image_raw`` so the supervisor does not allocate an
+        intermediate base64 string before placing the payload in shared memory.
+        """
         import base64
 
         payload: dict[str, Any] = {"cmd": "multimodal_embed", "mode": mode}
         desc = None
         if mode == "image":
-            desc = self._put_rgb(image_b64, max_dim=512)
-            if desc is None and image_b64:
-                desc = self._put_payload(base64.b64decode(image_b64))
-            if desc is not None:
-                payload["img_shm"] = desc
+            if image_raw is not None:
+                desc = self._put_rgb_raw(image_raw, max_dim=512)
+                if desc is None:
+                    desc = self._put_payload(image_raw)
+                if desc is not None:
+                    payload["img_shm"] = desc
+                else:
+                    payload["image_b64"] = base64.b64encode(image_raw).decode("ascii")
             else:
-                payload["image_b64"] = image_b64
+                desc = self._put_rgb(image_b64, max_dim=512)
+                if desc is None and image_b64:
+                    desc = self._put_payload(base64.b64decode(image_b64))
+                if desc is not None:
+                    payload["img_shm"] = desc
+                else:
+                    payload["image_b64"] = image_b64
         else:
             payload["input"] = texts if texts is not None else []
         try:
@@ -3030,21 +2801,35 @@ class WorkerSupervisor:
             self._release_payload(desc)
 
     def vlm_analyze(self, image_b64: str, question: str, max_tokens: int = 128,
-                    temperature: float = 0.2, reuse_hot: bool = True) -> dict[str, Any]:
-        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap)."""
+                    temperature: float = 0.2, reuse_hot: bool = True,
+                    image_raw: Optional[bytes] = None) -> dict[str, Any]:
+        """VLM analysis against the currently resident VLM (hot-swapped via /v1/swap).
+
+        ``image_raw`` avoids a base64 round-trip for binary and multipart uploads.  The
+        base64 form remains the compatibility/fallback path when no arena is available.
+        """
         import base64
 
         payload = {
             "cmd": "vlm_analyze", "question": question,
             "max_tokens": max_tokens, "temperature": temperature, "reuse_hot": bool(reuse_hot),
         }
-        desc = self._put_rgb(image_b64)
-        if desc is None and image_b64:
-            desc = self._put_payload(base64.b64decode(image_b64))
-        if desc is not None:
-            payload["img_shm"] = desc
+        if image_raw is not None:
+            desc = self._put_rgb_raw(image_raw)
+            if desc is None:
+                desc = self._put_payload(image_raw)
+            if desc is not None:
+                payload["img_shm"] = desc
+            else:
+                payload["image_b64"] = base64.b64encode(image_raw).decode("ascii")
         else:
-            payload["image_b64"] = image_b64
+            desc = self._put_rgb(image_b64)
+            if desc is None and image_b64:
+                desc = self._put_payload(base64.b64decode(image_b64))
+            if desc is not None:
+                payload["img_shm"] = desc
+            else:
+                payload["image_b64"] = image_b64
         try:
             return self._worker_request_mux(payload, event="vlm", timeout_s=GEN_FIRST_LINE_TIMEOUT_S)
         finally:
@@ -4159,7 +3944,6 @@ def create_server(
                 return
 
             if parsed_path == "/v1/vlm/analyze" and req_ctype.startswith("image/"):
-                import base64 as _b64
                 import urllib.parse as _up
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
@@ -4170,10 +3954,11 @@ def create_server(
                     def _qv(k: str, d: str = "") -> str:
                         return (qs.get(k) or [d])[0]
                     res = sup.vlm_analyze(
-                        _b64.b64encode(raw).decode("ascii"),
+                        "",
                         _qv("question", "Describe the image."),
                         max_tokens=int(_qv("max_tokens", "128")),
                         temperature=float(_qv("temperature", "0.2")),
+                        image_raw=raw,
                     )
                     self._send_json(200, {"object": "vlm", "model": res.get("model"),
                                           "answer": res.get("answer"),
@@ -4187,7 +3972,6 @@ def create_server(
 
             # S-26: accept multipart/form-data on /v1/vision/infer, /v1/vlm/analyze, /v1/multimodal/embed
             if parsed_path in ("/v1/vision/infer", "/v1/vlm/analyze", "/v1/multimodal/embed") and req_ctype.startswith("multipart/form-data"):
-                import base64 as _b64
                 try:
                     length = int(self.headers.get("Content-Length", "0"))
                     if length > MAX_REQUEST_BYTES:
@@ -4202,7 +3986,6 @@ def create_server(
                     if not img_bytes:
                         self._send_json(400, {"error": {"message": "missing 'file' or 'image' field", "type": "invalid_request_error"}})
                         return
-                    img_b64 = _b64.b64encode(img_bytes).decode("ascii")
                     if parsed_path == "/v1/vision/infer":
                         task_name = _mf("task", "detect").lower()
                         known_tasks = {t["task"] for t in _VISION_TASKS_CATALOG}
@@ -4211,23 +3994,25 @@ def create_server(
                             return
                         res = sup.vision_infer(
                             _mf("hef", ""),
-                            img_b64,
+                            "",
                             score_thresh=float(_mf("score_thresh", "0.25")),
                             task=task_name,
                             embed=_mf("embed", "0").lower() in ("1", "true", "yes"),
                             out_format=_mf("out_format", "png"),
                             ocr_det=_mf("ocr_det", "full"),
                             preset=_mf("preset", ""),
+                            image_raw=img_bytes,
                         )
                         payload = {"object": "vision"}
                         payload.update({k: v for k, v in res.items() if k != "event"})
                         self._send_json(200, payload)
                     elif parsed_path == "/v1/vlm/analyze":
                         res = sup.vlm_analyze(
-                            img_b64,
+                            "",
                             _mf("question", "Describe the image."),
                             max_tokens=int(_mf("max_tokens", "128")),
                             temperature=float(_mf("temperature", "0.2")),
+                            image_raw=img_bytes,
                         )
                         self._send_json(200, {"object": "vlm", "model": res.get("model"),
                                               "answer": res.get("answer"),
@@ -4236,7 +4021,7 @@ def create_server(
                                               "ugen300_stats": {k: v for k, v in res.items()
                                                                 if k in ("ttft_ms", "total_ms", "output_tokens", "reused_image_kv", "hot_turn")}})
                     else:
-                        res = sup.multimodal_embed(mode="image", image_b64=img_b64)
+                        res = sup.multimodal_embed(mode="image", image_raw=img_bytes)
                         data = [{"object": "embedding", "index": i, "embedding": v}
                                 for i, v in enumerate(res.get("data", []))]
                         self._send_json(200, {"object": "list", "model": "siglip2-b-32-256",

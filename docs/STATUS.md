@@ -15,7 +15,7 @@
 | YOLOv8s reference | **19 ms**, **52 img/s** sync, **130 in batches of 8** | `bench/results/vision_yolov8s.json` |
 | SqueezeNet async pipeline | **589→1 371 img/s** (batch 8), **1 501** (batch 16) | `bench/results/async_pipeline.json` |
 | Rebuilt `pyhailort 5.5.0` binding | `pyd_sha256=b6118e3a…` · wheel `bcecc07a…` · **14/14** checks · patch `docs/patches/pyhailort-5.5.0-ugen300.patch` (19 files) | `bench/validate_rebuilt_wheel.py` |
-| Unit test suite (`MOCKUGEN=1`) | **325** discovered tests (hardware-free, Win + Linux CI) | `tests/` (`unittest discover`) |
+| Unit test suite (`MOCKUGEN=1`) | **328** discovered tests (hardware-free, Win + Linux CI) | `tests/` (`unittest discover`) |
 | Firmware / runtime / NNC clock | HailoRT **5.5.0**, FW **5.5.0**, NNC **600 MHz** ceiling (`300 / 450 / 600`), USB **10 Gbps** (Linux) / 1 GenAI per `VDevice` | `docs/HAILORT-5.5.0-UPGRADE.md` |
 
 ---
@@ -37,7 +37,7 @@ HTTP / SSE / WebSocket clients
 └──────────────────┘
 ```
 
-- **Supervisor (`ugen300/server.py`)**: HTTP/1.1 keep-alive server, auth (`--api-key` / `UGEN_API_KEY`), CORS, model resolution & HEF-header swap validation, request cancellation, watchdog timeouts, Web dashboard. Children spawn with `-P` + explicit `PYTHONPATH`.
+- **Supervisor (`ugen300/server.py`)**: HTTP/1.1 keep-alive server, auth (`--api-key` / `UGEN_API_KEY`), CORS, model resolution & HEF-header swap validation, request cancellation, watchdog timeouts, Web dashboard. Children spawn with `-P` + explicit `PYTHONPATH`. HTTP parsing/validation lives in `ugen300/http_utils.py` and image decoding in `ugen300/image_utils.py`; `server.py` re-exports the historical helper names.
 - **Shared-memory arena (`ugen300/ipc.py`)**: `PayloadArena` (default 96 MB, `--ipc-arena-mb`, disable with `UGEN_IPC_SHM=0`) carries large images/audio/embeddings by descriptor across Supervisor ↔ NPU worker ↔ STT worker with zero-copy views and automatic base64 fallback.
 - **NPU worker**: isolated process owning the sole `UGenDevice` / `VDevice` (`bench/.LOCK`). Exits via `os._exit` on fatal HailoRT status and is respawned cleanly by the supervisor.
 - **STT worker**: VDevice-free subprocess running CTranslate2 INT8 (or host `faster-whisper`) so rule 12 (never load CT2 in a process holding a `VDevice`) holds unconditionally.
@@ -117,7 +117,7 @@ The active remediation backlog comes from **[`UGEN300-AUDIT-8.md`](UGEN300-AUDIT
 | **8-C11** Routes (`_read_json` dict, `except Exception` VLM SSE, mappeur unique, `413`/`Content-Length`) | Fait | `test_8c03_json_list_root_and_bad_content_length_are_400`, `_413`, `top_n` ; sonde V2 |
 | **8-C12** `_is_hailo_fatal` par nom de statut (table 99 codes, `device.py` synchronisé) | Partiel | classification par CODE (hailo_platform 5.5.0 n'expose aucun enum de statut, vérifié) ; table partagée `device.HAILO_RESPAWN_CODES` ; `test_8c12_*` |
 | **8-C13** Preuves (validateur venv/meta/checks #11–#13, `bench_p04`, `check_readme_numbers` UTF-8) | Fait | `tests/test_audit8_bench_docs.py` (13) ; validateur et benches non exécutés sur le module (un seul processus NPU) |
-| **8-C14** Divers serveur (`_public()`, `X-Request-Id`, `_stt_stderr_tail`, `_post_tile`, `chat_stream`, `queue_depth`) | Partiel | `X-Request-Id` sur `/metrics` et STT texte, `_stt_stderr_tail`, `queue_depth` chat + VLM ; non traité : `_post_tile` (2e moitié), multipart `image_raw` |
+| **8-C14** Divers serveur (`_public()`, `X-Request-Id`, `_stt_stderr_tail`, `_post_tile`, `chat_stream`, `queue_depth`) | Partiel | `X-Request-Id` sur `/metrics` et STT texte, `_stt_stderr_tail`, `queue_depth` chat + VLM ; multipart `image_raw` traité (8-O06) ; non traité : `_post_tile` (2e moitié) |
 | **8-N01** Préfill non interruptible (mesure `abort()` pendant `write()`) | Fait | sonde D1–D4 : ≤ 0,63 s ; D5 : un préfill de 7 s n'est pas interrompu → respawn (`recover: 2`), mur documenté |
 | **8-N02** Benchs discriminants (`bench_o08`, `bench_o05`, `audit7_metal_probe.py`) | Fait | `tests/test_audit8_bench_docs.py` ; benches non exécutés sur le module |
 | **8-N03** STT hôte (respawn `faster-whisper`/`fw`, disjoncteur 3 échecs, `json.loads` protégé, délai borné) | Fait | `test_8n03_host_stt_circuit_breaker` (3 échecs → 60 s) ; mock uniquement |
@@ -130,7 +130,7 @@ The active remediation backlog comes from **[`UGEN300-AUDIT-8.md`](UGEN300-AUDIT
 | **8-O03** Cache KV disque par défaut + préchauffage + promotion RAM | Fait | sonde KV : TTFT 1 693 → 338 ms après construction différée |
 | **8-O04** Préfixe KV avec `tools` | Non traité | mur : `prefix_messages` + `tools` → `ValueError` explicite (8-N08/8-O04) |
 | **8-O05** `/v1/tokenize` hors boucle stdin + plafond 256 Kio | Fait | sonde T : 3 MiB → 413 ; T2 : 15 ms ; `aux_exec` |
-| **8-O06** Multipart `image_raw` sans base64 | Non traité | — |
+| **8-O06** Multipart `image_raw` sans base64 | Fait | `tests/test_server_raw_images.py` ; routes VLM/multimodal multipart vérifiées en HTTP mock, bytes bruts transmis à `image_raw` |
 | **8-O07** LoRA (`lora_name`) pour éviter respawn 5–6 s | Non traité | — |
 | **8-O08** Cascade de modèles (0,5 B routage + 1 B conversation) | Non traité | — |
 | **8-O09** File (`queued`/`started` SSE + `queue_depth` VLM/completions/STT) | Partiel | événements `queued`/`started` + `queue_depth` chat/VLM ; commentaires SSE ; non étendu à completions/STT |
