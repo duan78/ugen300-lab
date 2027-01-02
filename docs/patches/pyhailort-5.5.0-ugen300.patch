@@ -2140,6 +2140,25 @@
  
      m.def("get_format_data_bytes", &HailoRTCommon::get_format_data_bytes);
      m.def("get_dtype", &HailoRTBindingsCommon::get_dtype);
+@@ -989,10 +1033,14 @@
+                         vstream_info.quant_info);
+                 }
+             },
+-            [](py::tuple t) { // __setstate__
+-                hailo_vstream_info_t vstream_info;
+-                strcpy(vstream_info.name, t[0].cast<std::string>().c_str());
+-                strcpy(vstream_info.network_name, t[1].cast<std::string>().c_str());
++            [](py::tuple t) { // __setstate__ (B-06: bounded copy)
++                hailo_vstream_info_t vstream_info{};
++                const auto name_s = t[0].cast<std::string>();
++                const auto net_s = t[1].cast<std::string>();
++                std::strncpy(vstream_info.name, name_s.c_str(), sizeof(vstream_info.name) - 1);
++                vstream_info.name[sizeof(vstream_info.name) - 1] = '\0';
++                std::strncpy(vstream_info.network_name, net_s.c_str(), sizeof(vstream_info.network_name) - 1);
++                vstream_info.network_name[sizeof(vstream_info.network_name) - 1] = '\0';
+                 vstream_info.direction = t[2].cast<hailo_stream_direction_t>();
+                 vstream_info.format = t[3].cast<hailo_format_t>();
+                 if (HailoRTCommon::is_non_chip_nms(vstream_info)) {
 --- a/hailort/libhailort/bindings/python/src/quantization_api.cpp
 +++ b/hailort/libhailort/bindings/python/src/quantization_api.cpp
 @@ -13,6 +13,9 @@
@@ -2202,7 +2221,7 @@
      switch (src_dtype) {
          case HAILO_FORMAT_TYPE_UINT8:
              QuantizationBindings::quantize_input_buffer_from_uint8(src_buffer, dst_buffer, dst_dtype, shape_size, quant_info);
-@@ -250,4 +279,283 @@
+@@ -250,4 +279,284 @@
      return Quantization::is_qp_valid(quant_info);
  }
  
@@ -2230,8 +2249,9 @@
 +{
 +#if defined(UGEN_SIMD_X86)
 +#if defined(__GNUC__) || defined(__clang__)
-+    // C3 (FULL-AUDIT): avoids GCC target-specific _xgetbv() mismatch without -mxsave
-+    return __builtin_cpu_supports("avx2");
++    // C3/P-16: cache __builtin_cpu_supports("avx2") so hot calls never re-query cpuid
++    static const bool has = __builtin_cpu_supports("avx2");
++    return has;
 +#else
 +    static const bool has = []() {
 +        unsigned int regs[4] = {0, 0, 0, 0};

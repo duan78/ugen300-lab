@@ -3123,6 +3123,7 @@ def create_server(
             self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("X-Request-Id", self.headers.get("X-Request-Id") or uuid.uuid4().hex[:16])
             self._cors_headers()
             self.end_headers()
             self.wfile.write(data)
@@ -3689,8 +3690,21 @@ def create_server(
                     inputs = body.get("input", [])
                     if isinstance(inputs, str):
                         inputs = [inputs]
+                    enc_fmt = str(body.get("encoding_format") or "float").lower()
                     vecs = sup.embed(inputs)
-                    data = [{"object": "embedding", "index": i, "embedding": v} for i, v in enumerate(vecs)]
+                    if enc_fmt == "base64":
+                        import base64 as _b64
+                        import struct as _st
+                        data = [
+                            {
+                                "object": "embedding",
+                                "index": i,
+                                "embedding": _b64.b64encode(_st.pack(f"<{len(v)}f", *v)).decode("ascii"),
+                            }
+                            for i, v in enumerate(vecs)
+                        ]
+                    else:
+                        data = [{"object": "embedding", "index": i, "embedding": v} for i, v in enumerate(vecs)]
                     self._send_json(200, {"object": "list", "model": body.get("model", "ugen300-embed"), "data": data})
                 except Exception as e:  # noqa: BLE001
                     self._send_json(500, {"error": str(e)})
